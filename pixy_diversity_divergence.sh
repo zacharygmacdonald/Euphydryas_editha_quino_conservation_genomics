@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Author: Zachary G. MacDonald (zmacdona@ucr.edu)
+# Claude (Anthropic) was used to standardize and format this script.
 
 # ============================================================
 #  pixy_diversity_divergence.sh. Nucleotide diversity, divergence, differentiation, Watterson's
@@ -50,7 +52,7 @@
 # (MASKED, POPDIR, OUTDIR, CHROMS, CHRNAME, WINDOWS, NCORES, PIXY_ENV,
 # POPSETS) so the same script runs on small inputs.
 # OUTPUTS
-#   outputs/v2/pixy/<grouping>_<window>kb/<chr>_{pi,dxy,fst,watterson_theta,tajima_d}.txt
+#   outputs/pixy/<grouping>_<window>kb/<chr>_{pi,dxy,fst,watterson_theta,tajima_d}.txt
 # ============================================================
 
 ### bcftools is needed to list the samples in the call set, so that the
@@ -60,9 +62,9 @@
 set -euo pipefail
 BASE="${BASE:-..}"   # project root; override with BASE=/path
 CHROMS="${CHROMS:-${BASE}/all_sites/chromosomes.txt}"
-MASKED="${MASKED:-${BASE}/outputs/v2/masked}"
-POPDIR="${POPDIR:-${BASE}/outputs/v2/pops}"
-OUTDIR="${OUTDIR:-${BASE}/outputs/v2/pixy}"
+MASKED="${MASKED:-${BASE}/outputs/masked}"
+POPDIR="${POPDIR:-${BASE}/outputs/pops}"
+OUTDIR="${OUTDIR:-${BASE}/outputs/pixy}"
 PIXY_ENV="${PIXY_ENV:-my_pixy_2.2.4}"
 
 WINDOWS="${WINDOWS:-10000 20000}"

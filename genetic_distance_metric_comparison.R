@@ -1,3 +1,6 @@
+### Author: Zachary G. MacDonald (zmacdona@ucr.edu)
+### Claude (Anthropic) was used to standardize and format this script.
+
 ###  genetic_distance_metric_comparison.R. Does the choice of genetic distance metric change the answer?
 ### genetic_distance_ibs.sh computed 1 - IBS as the primary distance and wrote the IBS matrix and a
 ### 500,000 marker thinned fileset beside it so that alternative metrics could
@@ -38,7 +41,7 @@
 
 suppressPackageStartupMessages({library(vegan); library(data.table)})
 BASE <- Sys.getenv("BASE", "..")
-V2   <- file.path(BASE, "outputs/v2")
+OUTPUTS   <- file.path(BASE, "outputs")
 args <- commandArgs(trailingOnly = TRUE)
 if (length(args) < 2) stop("usage: genetic_distance_metric_comparison.R OUT_DIR TRAW")
 OUT <- args[1]; TRAW <- args[2]
@@ -50,9 +53,9 @@ set.seed(SEED)
 
 ### the PLINK matrices
 
-ids <- read.table(file.path(V2, "landscape/quino_ibd.mdist.id"), stringsAsFactors = FALSE)[, 2]
-D1 <- as.matrix(read.table(file.path(V2, "landscape/quino_ibd.mdist")))
-S  <- as.matrix(read.table(file.path(V2, "landscape/quino_ibd.mibs")))
+ids <- read.table(file.path(OUTPUTS, "landscape/quino_ibd.mdist.id"), stringsAsFactors = FALSE)[, 2]
+D1 <- as.matrix(read.table(file.path(OUTPUTS, "landscape/quino_ibd.mdist")))
+S  <- as.matrix(read.table(file.path(OUTPUTS, "landscape/quino_ibd.mibs")))
 dimnames(D1) <- dimnames(S) <- list(ids, ids)
 n <- length(ids)
 cat(sprintf("individuals: %d\n", n))
@@ -73,7 +76,7 @@ X <- as.matrix(tr[, ..gcols])
 ### With --double-id both halves are the full sample name, so splitting on the
 ### first underscore mangles names that contain underscores, which these all
 ### do. Taking the order from the.fam avoids parsing the header at all.
-fam <- read.table(file.path(V2, "landscape/quino_ibd_thin.fam"), stringsAsFactors = FALSE)
+fam <- read.table(file.path(OUTPUTS, "landscape/quino_ibd_thin.fam"), stringsAsFactors = FALSE)
 if (length(gcols) != nrow(fam))
   stop("the dosage file has ", length(gcols), " genotype columns and the fam has ", nrow(fam))
 colnames(X) <- fam[[2]]

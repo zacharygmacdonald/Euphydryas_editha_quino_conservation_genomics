@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Author: Zachary G. MacDonald (zmacdona@ucr.edu)
+# Claude (Anthropic) was used to standardize and format this script.
 
 # ============================================================
 #  genotype_and_site_filters.sh. Masked Quino all-sites call set, one file per autosome.
@@ -12,7 +14,7 @@
 # One array task per autosome, in the order of all_sites/chromosomes.txt with
 # chrZ skipped (chrZ is not genotyped).
 # STEPS, in order
-#  1. Subset to the 59 (outputs/v2/quino_keep.txt, from depth_bounds_per_individual.sh) and trim ALT
+#  1. Subset to the 59 (outputs/quino_keep.txt, from depth_bounds_per_individual.sh) and trim ALT
 #     alleles no Quino individual carries (bcftools view -S -a). A record
 #     whose ALT becomes "." is invariant in Quino.
 #  2. Strip INFO and FILTER, which were computed from all 311 samples, and
@@ -73,9 +75,9 @@
 # (records starting inside it only), so the same script can be pointed at a
 # subset. The defaults are the production values.
 # OUTPUTS, per autosome
-#   outputs/v2/masked/<chr>.quino_masked.vcf.gz (+.tbi)
-#   outputs/v2/masked/stats/<chr>.sites.tsv       site counts at each step
-#   outputs/v2/masked/stats/<chr>.genotypes.tsv   per-individual genotype counts
+#   outputs/masked/<chr>.quino_masked.vcf.gz (+.tbi)
+#   outputs/masked/stats/<chr>.sites.tsv       site counts at each step
+#   outputs/masked/stats/<chr>.genotypes.tsv   per-individual genotype counts
 # ============================================================
 
 
@@ -83,9 +85,9 @@ set -euo pipefail
 BASE="${BASE:-..}"   # project root; override with BASE=/path
 ALLSITES="${ALLSITES:-${BASE}/all_sites}"
 CHROMS="${CHROMS:-${ALLSITES}/chromosomes.txt}"
-KEEP="${KEEP:-${BASE}/outputs/v2/quino_keep.txt}"
-BOUNDS="${BOUNDS:-${BASE}/outputs/v2/depth/depth_bounds.tsv}"
-OUTDIR="${OUTDIR:-${BASE}/outputs/v2/masked}"
+KEEP="${KEEP:-${BASE}/outputs/quino_keep.txt}"
+BOUNDS="${BOUNDS:-${BASE}/outputs/depth/depth_bounds.tsv}"
+OUTDIR="${OUTDIR:-${BASE}/outputs/masked}"
 REGION="${REGION:-}"
 
 EXPECT="${EXPECT:-59}"   # Quino individuals

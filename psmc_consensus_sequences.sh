@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Author: Zachary G. MacDonald (zmacdona@ucr.edu)
+# Claude (Anthropic) was used to standardize and format this script.
 
 # ============================================================
 #  psmc_consensus_sequences.sh. Diploid consensus sequences for the PSMC individuals, one
@@ -35,8 +37,8 @@
 # SAMPLES, FAI, CHROMS, OUTDIR, CHRNAME) so the same script can be pointed at
 # a subset.
 # OUTPUTS
-#   outputs/v2/psmc/consensus/<sample>/<chr>.fa    per individual, per autosome
-#   outputs/v2/psmc/consensus/counts/<chr>.tsv     callable, het, and N per individual
+#   outputs/psmc/consensus/<sample>/<chr>.fa    per individual, per autosome
+#   outputs/psmc/consensus/counts/<chr>.tsv     callable, het, and N per individual
 # ============================================================
 
 
@@ -44,10 +46,10 @@ set -euo pipefail
 BASE="${BASE:-..}"   # project root; override with BASE=/path
 CHROMS="${CHROMS:-${BASE}/all_sites/chromosomes.txt}"
 FAI="${FAI:-${BASE}/reference/ilEupEdit1.0.hap1.fna.fai}"
-MASKED="${MASKED:-${BASE}/outputs/v2/masked}"
-COUNTS="${COUNTS:-${BASE}/outputs/v2/callable/counts}"
-SAMPLES="${SAMPLES:-${BASE}/outputs/v2/psmc/psmc_samples.txt}"
-OUTDIR="${OUTDIR:-${BASE}/outputs/v2/psmc/consensus}"
+MASKED="${MASKED:-${BASE}/outputs/masked}"
+COUNTS="${COUNTS:-${BASE}/outputs/callable/counts}"
+SAMPLES="${SAMPLES:-${BASE}/outputs/psmc/psmc_samples.txt}"
+OUTDIR="${OUTDIR:-${BASE}/outputs/psmc/consensus}"
 
 echo "Started: $(date)"
 echo "Host:    $(hostname)"

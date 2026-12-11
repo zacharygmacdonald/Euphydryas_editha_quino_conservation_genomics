@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# Author: Zachary G. MacDonald (zmacdona@ucr.edu)
+# Claude (Anthropic) was used to standardize and format this script.
 # ============================================================
 #  pixy_genomewide_summaries.py. Genome-wide values from the per-chromosome pixy output of pixy_diversity_divergence.sh.
 # WHY NOT AVERAGE THE WINDOWS. Every statistic here is a ratio, and windows
@@ -41,7 +43,7 @@ import os
 import sys
 from collections import defaultdict
 BASE = os.environ.get("BASE", "..")
-PIXY = sys.argv[1] if len(sys.argv) > 1 else f"{BASE}/outputs/v2/pixy"
+PIXY = sys.argv[1] if len(sys.argv) > 1 else f"{BASE}/outputs/pixy"
 OUT = sys.argv[2] if len(sys.argv) > 2 else f"{PIXY}/genome_wide"
 MAX_STDEV_DIFF = 1e-3      # largest relative difference tolerated against pixy's own value
 

@@ -1,9 +1,11 @@
 #!/usr/bin/env bash
+# Author: Zachary G. MacDonald (zmacdona@ucr.edu)
+# Claude (Anthropic) was used to standardize and format this script.
 
 # ============================================================
 #  depth_bounds_per_individual.sh. Quino sample list and per-individual depth bounds.
 # First script of the pipeline. Everything downstream reads either the raw
-# all-sites call set or outputs/v2, and writes only to outputs/v2, so the
+# all-sites call set or outputs, and writes only to outputs, so the
 # original pipeline and its running jobs are untouched.
 # SAMPLE LIST. Built here from the metadata rather than read from an earlier
 # output: Quino localities (location_ID beginning with Q), excluding rows
@@ -45,13 +47,13 @@
 # BGZF block as the end of the file: it prints an error but exits 0, so the
 # script would carry on with part of a chromosome. Its stderr is therefore
 # captured per chromosome, and any message at all stops the script.
-# environment (for example ALLSITES, FAI, META, V2, EXPECT, NAUTO, WIN) so the
+# environment (for example ALLSITES, FAI, META, OUTPUTS, EXPECT, NAUTO, WIN) so the
 # same script can be pointed at a subset. The defaults are the production
 # values.
 # OUTPUTS
-#   outputs/v2/quino_keep.txt          the 59 individuals, one per line
-#   outputs/v2/depth/sample_regions/   sampled windows, one file per autosome
-#   outputs/v2/depth/depth_bounds.tsv  one row per individual
+#   outputs/quino_keep.txt          the 59 individuals, one per line
+#   outputs/depth/sample_regions/   sampled windows, one file per autosome
+#   outputs/depth/depth_bounds.tsv  one row per individual
 # ============================================================
 
 
@@ -62,9 +64,9 @@ CHROMS="${CHROMS:-${ALLSITES}/chromosomes.txt}"
 FAI="${FAI:-${BASE}/reference/ilEupEdit1.0.hap1.fna.fai}"
 META="${META:-${BASE}/Euphydryas_metadata_vcf_order.csv}"
 
-V2="${V2:-${BASE}/outputs/v2}"
-KEEP="${V2}/quino_keep.txt"
-OUTDIR="${V2}/depth"
+OUTPUTS="${OUTPUTS:-${BASE}/outputs}"
+KEEP="${OUTPUTS}/quino_keep.txt"
+OUTDIR="${OUTPUTS}/depth"
 REGDIR="${OUTDIR}/sample_regions"
 BOUNDS="${OUTDIR}/depth_bounds.tsv"
 
@@ -271,7 +273,7 @@ fi
 # remain beside the new ones.
 # ------------------------------------------------------------
 
-mkdir -p "${V2}"
+mkdir -p "${OUTPUTS}"
 rm -rf "${REGDIR}"
 mv "${WORK}/sample_regions" "${REGDIR}"
 mv "${WORK}/quino_keep.txt" "${KEEP}"

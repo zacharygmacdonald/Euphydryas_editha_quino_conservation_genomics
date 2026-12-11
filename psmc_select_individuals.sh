@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Author: Zachary G. MacDonald (zmacdona@ucr.edu)
+# Claude (Anthropic) was used to standardize and format this script.
 # ============================================================
 #  psmc_select_individuals.sh. Select individuals for PSMC: at each Quino locality, the
 # individual with the most callable autosomal sequence.
@@ -9,10 +11,10 @@
 # counts, so the BEDs need not be re-read here.
 # Localities come from the metadata (location_ID), read with Python's csv
 # module, since the file is quoted CSV with CRLF endings and commas inside
-# quoted fields. Only individuals in outputs/v2/quino_keep.txt are
+# quoted fields. Only individuals in outputs/quino_keep.txt are
 # considered. Ties in callable span are broken by sample name, so the
 # selection is reproducible.
-# Writes outputs/v2/psmc/psmc_samples.txt, read by array index in psmc_consensus_sequences.sh and psmc_demographic_history.sh.
+# Writes outputs/psmc/psmc_samples.txt, read by array index in psmc_consensus_sequences.sh and psmc_demographic_history.sh.
 # Its line count must match the --array range of psmc_demographic_history.sh; this script
 # stops if it does not. Outputs are written to temporary files and moved
 # into place only after all checks pass.
@@ -25,10 +27,10 @@
 set -euo pipefail
 BASE="${BASE:-..}"   # project root; override with BASE=/path
 META="${META:-${BASE}/Euphydryas_metadata_vcf_order.csv}"
-KEEP="${KEEP:-${BASE}/outputs/v2/quino_keep.txt}"
+KEEP="${KEEP:-${BASE}/outputs/quino_keep.txt}"
 CHROMS="${CHROMS:-${BASE}/all_sites/chromosomes.txt}"
-COUNTS="${COUNTS:-${BASE}/outputs/v2/callable/counts}"
-PSMCDIR="${PSMCDIR:-${BASE}/outputs/v2/psmc}"
+COUNTS="${COUNTS:-${BASE}/outputs/callable/counts}"
+PSMCDIR="${PSMCDIR:-${BASE}/outputs/psmc}"
 PSMC14="${PSMC14:-${SCRIPTS:-.}/psmc_demographic_history.sh}"
 EXPECT_LOC="${EXPECT_LOC:-25}"   # Quino localities represented among the 59
 

@@ -1,9 +1,12 @@
+### Author: Zachary G. MacDonald (zmacdona@ucr.edu)
+### Claude (Anthropic) was used to standardize and format this script.
+
 ###  assisted_migration_source_combinations.R. Donor localities for the projected refuge south of the San
 ### Francisco Bay Area.
-### NOTHING IS REFITTED. The two RDA fits saved by genomic_offset_axis_weights.R supply the canonical
-### coefficients, and each model uses ITS OWN axis weights, which is the
-### correction genomic_offset_axis_weights.R made. The script stops unless it reproduces genomic_offset_future_climate.R's
-### published climate offsets.
+### NOTHING IS REFITTED. The canonical coefficients and each model's own axis
+### weights come from the fit saved by gea_rda_lfmm.R, and each model is
+### weighted by its own eigenvalues. The script stops unless it reproduces the
+### climate offsets written by genomic_offset_future_climate.R.
 ### THE PATCH IS ONE ENVIRONMENT PER SCENARIO: the mean of each of the seven
 ### predictors across the patch cells, assembled as build_future() does, with
 ### the five climate variables from that scenario and EVI_median and heatload
@@ -18,14 +21,14 @@
 ### therefore set equal to each source locality's own present values, so those
 ### two contribute nothing and the comparison is on climate alone. The patch
 ### values and the sampled range are reported, as the reason for doing so.
-### THIS CHANGES NOTHING ELSEWHERE, and that was checked rather than assumed.
-### In the existing future offsets the held predictors are identical between
-### the present and every future scenario, so their contribution is exactly
-### zero: the largest difference between the two columns is 0.000e+00, and
-### recomputing those offsets from the five climate predictors alone reproduces
-### the published values to 1e-16. Table S6 compares present-day sites, where
-### the two predictors do differ between source and recipient, so it keeps all
-### seven. Neither is touched here.
+### THE CLIMATE-ONLY TREATMENT AFFECTS NOTHING ELSE, which the script checks
+### rather than assumes. In the future climate offsets the held predictors are
+### identical between the present and every future scenario, so their
+### contribution is exactly zero, and recomputing those offsets from the five
+### climate predictors alone returns the same values to within 1e-16. A
+### comparison between two present-day sites is different: there the two held
+### predictors do differ between source and recipient, so such a comparison
+### keeps all seven.
 ### BOOTSTRAP NOT RUN, by instruction. The top-ranked localities already share
 ### nothing between SSP2-4.5 and SSP5-8.5, so the cross-scenario condition in
 ### the verdict fails before any resampling, and bootstrap intervals cannot
@@ -37,8 +40,15 @@
 ### Usage: Rscript assisted_migration_source_combinations.R OUT_DIR
 
 suppressPackageStartupMessages({library(terra)})
+### offset_common.R holds the shared offset weighting, placement, and distance
+### and sits beside this script. Set SCRIPT_DIR if it is kept elsewhere.
+SCRIPT_DIR <- local({
+  a <- grep("^--file=", commandArgs(FALSE), value = TRUE)
+  if (length(a)) dirname(sub("^--file=", "", a[1])) else "."
+})
+source(file.path(Sys.getenv("SCRIPT_DIR", SCRIPT_DIR), "offset_common.R"))
 BASE <- Sys.getenv("BASE", "..")
-V2   <- file.path(BASE, "outputs/v2")
+OUTPUTS   <- file.path(BASE, "outputs")
 args <- commandArgs(trailingOnly = TRUE)
 if (!length(args)) stop("usage: assisted_migration_source_combinations.R OUT_DIR")
 OUT <- args[1]; dir.create(OUT, recursive = TRUE, showWarnings = FALSE)
@@ -48,7 +58,10 @@ PRESENT <- file.path(SDM, "ccgp/predictors/final_predictors/climatena_300m_reduc
 SCEN <- c(ssp245 = file.path(SDM, "climatena_data/ssp245_2071-2100.tif"),
           ssp370 = file.path(SDM, "climatena_data/ssp370_2071-2100.tif"),
           ssp585 = file.path(SDM, "climatena_data/ssp585_2071-2100.tif"))
-REFUGIA <- file.path(BASE, "data/future_refugia_Ken/refugia_TSS_futures_mess0.tif")
+### The projected refuge raster, from the distribution modelling. It is not in
+### this repository; point REFUGIA_TIF at it.
+REFUGIA <- Sys.getenv("REFUGIA_TIF",
+                      file.path(BASE, "data/future_refugia/refugia_TSS_futures_mess0.tif"))
 USE <- c(continentality = "Normal_1991_2020_TD", temp_winter = "Normal_1991_2020_Tave_wt",
          temp_summer = "Normal_1991_2020_Tave_sm", precip_winter = "Normal_1991_2020_PPT_wt",
          precip_summer = "Normal_1991_2020_PPT_sm", EVI_median = "EVI",
@@ -61,14 +74,13 @@ VERSIONS <- "climate_only"      # the only analysis; see the header
 
 ### the fits, and genomic_offset_future_climate.R's standardisation
 
-gea <- readRDS(file.path(V2, "GEA/quino_gea.rds"))
-wobj <- readRDS(file.path(V2, "offset_corrected/offset_axis_weights.rds"))
+gea <- readRDS(file.path(OUTPUTS, "GEA/quino_gea.rds"))
+stopifnot(offset_axis_count(gea) == NAX)
 MODELS <- list(
-  conditioned_PC1_3 = list(B = gea$coef_part,
-                           W = as.numeric(wobj$conditioned)[seq_len(NAX)]),
-  unconditioned     = list(B = gea$coef_full,
-                           W = as.numeric(wobj$unconditioned)[seq_len(NAX)]))
-for (m in names(MODELS)) MODELS[[m]]$W <- MODELS[[m]]$W / sum(MODELS[[m]]$W)
+  conditioned_PC1_3 = list(B = offset_coefficients(gea, "conditioned"),
+                           W = offset_axis_weights(gea, "conditioned",   NAX)),
+  unconditioned     = list(B = offset_coefficients(gea, "unconditioned"),
+                           W = offset_axis_weights(gea, "unconditioned", NAX)))
 
 present <- rast(PRESENT)[[USE]]; names(present) <- names(USE)
 build_future <- function(f) {
@@ -87,12 +99,11 @@ loc <- meta$location_ID
 Zl <- t(sapply(split(seq_len(nrow(Zi)), loc), function(i) colMeans(Zi[i, , drop = FALSE])))
 colnames(Zl) <- names(USE); LOCS <- rownames(Zl)
 
-posf <- function(B, Z) { k <- intersect(rownames(B), colnames(Z))
-  as.matrix(Z[, k, drop = FALSE]) %*% B[k, seq_len(NAX), drop = FALSE] }
-wd <- function(a, b, W) sqrt(sum(W * (a - b)^2))
+posf <- function(B, Z) rda_position(B, Z, NAX)
+wd <- function(a, b, W) weighted_offset(a, b, W)
 
-### the published offsets must come back out, with the corrected weights
-chk <- read.csv(file.path(V2, "offset_corrected/offset_by_individual_corrected.csv"),
+### the offsets of the preceding step must come back out
+chk <- read.csv(file.path(OUTPUTS, "offset/offset_by_individual.csv"),
                 stringsAsFactors = FALSE)
 chk <- chk[match(gea$samples, chk$sample), ]
 for (S in names(SCEN)) {
@@ -102,11 +113,11 @@ for (S in names(SCEN)) {
     mine <- sqrt(as.numeric(((posf(B, Zf) - posf(B, Zi))^2) %*% W))
     col <- if (mn == "conditioned_PC1_3") paste0("offset_", S) else paste0("offset_", S, "_uncond")
     d <- max(abs(mine - chk[[col]]))
-    if (d > 1e-8) stop("the corrected offsets are not reproduced for ",
+    if (d > 1e-8) stop("the climate offsets are not reproduced for ",
                        mn, " ", S, ": ", d)
   }
 }
-cat("the corrected offsets are reproduced for both models and all three scenarios\n")
+cat("the climate offsets are reproduced for both models and all three scenarios\n")
 
 ### 1. the patch
 

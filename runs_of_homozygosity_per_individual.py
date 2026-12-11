@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# Author: Zachary G. MacDonald (zmacdona@ucr.edu)
+# Claude (Anthropic) was used to standardize and format this script.
 # ============================================================
 #  runs_of_homozygosity_per_individual.py. Per-individual detail for the runs of homozygosity, and the
 # tests that say whether the pattern is biological or technical.
@@ -33,7 +35,7 @@ import sys
 import random
 BASE = os.environ.get("BASE", "..")
 INPUTS = os.environ.get("INPUTS", "inputs")
-ROH = sys.argv[1] if len(sys.argv) > 1 else f"{BASE}/outputs/v2/roh"
+ROH = sys.argv[1] if len(sys.argv) > 1 else f"{BASE}/outputs/roh"
 OUT = sys.argv[2] if len(sys.argv) > 2 else f"{ROH}/roh_per_individual.tsv"
 MINQUAL = float(os.environ.get("MINQUAL", "30"))
 GENOME = int(os.environ.get("GENOME", "576167126"))
@@ -72,17 +74,17 @@ def main():
             except ValueError:
                 pass
     depth, callable_bp, callable_frac = {}, {}, {}
-    for i, line in enumerate(open(f"{BASE}/outputs/v2/depth/depth_bounds.tsv")):
+    for i, line in enumerate(open(f"{BASE}/outputs/depth/depth_bounds.tsv")):
         if i:
             p = line.split("\t"); depth[p[0]] = float(p[2])
-    for i, line in enumerate(open(f"{BASE}/outputs/v2/callable/heterozygosity.tsv")):
+    for i, line in enumerate(open(f"{BASE}/outputs/callable/heterozygosity.tsv")):
         if i:
             p = line.split("\t")
             callable_bp[p[0]] = int(p[1]); callable_frac[p[0]] = float(p[6])
     group = {}
     for name, f in (("elevation", "pop_elevation.txt"), ("county", "pop_county.txt")):
         group[name] = {}
-        for line in open(f"{BASE}/outputs/v2/pops/{f}"):
+        for line in open(f"{BASE}/outputs/pops/{f}"):
             s, g = line.split()
             group[name][s] = g
 

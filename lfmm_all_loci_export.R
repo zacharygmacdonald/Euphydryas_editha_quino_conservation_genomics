@@ -1,3 +1,6 @@
+### Author: Zachary G. MacDonald (zmacdona@ucr.edu)
+### Claude (Anthropic) was used to standardize and format this script.
+
 ### ============================================================
 ###  lfmm_all_loci_export.R. Every tested locus for every latent-factor analysis, written
 ### as parts for the wrapper to concatenate and compress.
@@ -25,7 +28,7 @@
 
 suppressPackageStartupMessages(library(data.table))
 BASE <- Sys.getenv("BASE", "..")
-V2   <- file.path(BASE, "outputs/v2")
+OUTPUTS   <- file.path(BASE, "outputs")
 args <- commandArgs(trailingOnly = TRUE)
 if (!length(args)) stop("usage: lfmm_all_loci_export.R WORKDIR")
 WORK <- args[1]
@@ -58,7 +61,7 @@ put <- function(analysis, predictor, chrom, pos, p, padj) {
 }
 
 ### ---- the full-59 joint test, and the locus split the predictors reuse ----
-g <- readRDS(file.path(V2, "GEA/quino_gea.rds"))
+g <- readRDS(file.path(OUTPUTS, "GEA/quino_gea.rds"))
 full_loci <- g$loci
 full_chr  <- sub(":.*$", "", full_loci)
 full_pos  <- as.numeric(sub("^.*:", "", full_loci))
@@ -66,7 +69,7 @@ put("full_joint", "", full_chr, full_pos, g$lfmm_p, g$lfmm_padj)
 rm(g); gc(full = TRUE)
 
 ### ---- the seven per-predictor tests ----
-b <- readRDS(file.path(V2, "GEA_byvar2/quino_lfmm_byvar.rds"))
+b <- readRDS(file.path(OUTPUTS, "GEA_byvar2/quino_lfmm_byvar.rds"))
 if (!identical(b$loci, full_loci))
   stop("the per-predictor fit does not share the full-59 locus set")
 for (k in seq_along(b$predictors)) {
@@ -78,7 +81,7 @@ for (k in seq_along(b$predictors)) {
 rm(b, full_loci, full_chr, full_pos); gc(full = TRUE)
 
 ### ---- Riverside at the chosen K ----
-r <- readRDS(file.path(V2, "GEA_riverside_k1/quino_gea.rds"))
+r <- readRDS(file.path(OUTPUTS, "GEA_riverside_k1/quino_gea.rds"))
 rl <- r$loci
 put("riverside_k1", "", sub(":.*$", "", rl), as.numeric(sub("^.*:", "", rl)),
     r$lfmm_p, r$lfmm_padj)

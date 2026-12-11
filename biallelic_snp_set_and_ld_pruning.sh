@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Author: Zachary G. MacDonald (zmacdona@ucr.edu)
+# Claude (Anthropic) was used to standardize and format this script.
 
 # ============================================================
 #  biallelic_snp_set_and_ld_pruning.sh. Quino variant set and its LD-pruned subset, from the masked
@@ -44,22 +46,22 @@
 # data and a subset of it. The defaults are the
 # production values.
 # OUTPUTS
-#   outputs/v2/variants/chroms/<chr>.snps.vcf.gz (+.tbi)     per autosome
-#   outputs/v2/variants/chroms/<chr>.counts.tsv               per autosome
-#   outputs/v2/variants/quino_variants.vcf.gz (+.tbi)        all autosomes
-#   outputs/v2/variants/quino.{bed,bim,fam}                   PLINK, all SNPs
-#   outputs/v2/variants/quino.prune.{in,out}                  pruning lists
-#   outputs/v2/variants/quino_pruned.{bed,bim,fam}            PLINK, pruned
-#   outputs/v2/variants/quino_pruned.vcf.gz (+.tbi)          VCF, pruned
+#   outputs/variants/chroms/<chr>.snps.vcf.gz (+.tbi)     per autosome
+#   outputs/variants/chroms/<chr>.counts.tsv               per autosome
+#   outputs/variants/quino_variants.vcf.gz (+.tbi)        all autosomes
+#   outputs/variants/quino.{bed,bim,fam}                   PLINK, all SNPs
+#   outputs/variants/quino.prune.{in,out}                  pruning lists
+#   outputs/variants/quino_pruned.{bed,bim,fam}            PLINK, pruned
+#   outputs/variants/quino_pruned.vcf.gz (+.tbi)          VCF, pruned
 # ============================================================
 
 
 set -euo pipefail
 BASE="${BASE:-..}"   # project root; override with BASE=/path
 CHROMS="${CHROMS:-${BASE}/all_sites/chromosomes.txt}"
-KEEP="${KEEP:-${BASE}/outputs/v2/quino_keep.txt}"
-MASKED="${MASKED:-${BASE}/outputs/v2/masked}"
-OUTDIR="${OUTDIR:-${BASE}/outputs/v2/variants}"
+KEEP="${KEEP:-${BASE}/outputs/quino_keep.txt}"
+MASKED="${MASKED:-${BASE}/outputs/masked}"
+OUTDIR="${OUTDIR:-${BASE}/outputs/variants}"
 MODE="${MODE:-chrom}"
 NAUTO="${NAUTO:-30}"
 EXPECT="${EXPECT:-59}"
@@ -145,7 +147,7 @@ if [[ "${MODE}" == "chrom" ]]; then
     [[ "${PS[0]}" -eq 0 && "${PS[1]}" -eq 0 ]] || { echo "ERROR: selection exited ${PS[*]}"; exit 1; }
     run index1 bcftools index -c "${WORK}/biallelic.bcf"
 
-    # Step 3: frequency filters, a separate command
+    # Frequency filters, kept as a separate command from the selection above
     run filter bcftools view \
         -i "INFO/F_MISSING<${MAXMISS} && INFO/AC>=${MINMAC} && INFO/AN-INFO/AC>=${MINMAC}" \
         -Oz -o "${WORK}/snps.vcf.gz" "${WORK}/biallelic.bcf"

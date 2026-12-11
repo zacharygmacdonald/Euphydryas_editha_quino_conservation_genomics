@@ -8,6 +8,14 @@ Biology and Evolution 41: msad270; https://github.com/harvardinformatics/snpArch
 That pipeline handled read alignment and per-sample variant calling, so neither
 is repeated here.
 
+## Authorship
+
+Zachary G. MacDonald (zmacdona@ucr.edu) wrote the analysis scripts: everything
+in the top folder and in `local_r_scripts/`. Kentaro Matsunaga
+(kenmat@g.ucla.edu) wrote `sdm_scripts/`, the species distribution and
+connectivity modelling. Claude (Anthropic) was used to standardize and format
+the scripts.
+
 The work was done in two places, and this repository keeps them apart.
 
 - The scripts in the top folder ran on a Slurm cluster. They go from the gVCFs
@@ -19,7 +27,13 @@ The work was done in two places, and this repository keeps them apart.
 - `sdm_scripts/` holds the species distribution and connectivity modelling,
   done by another author: the host-plant and Quino distribution models, the
   resistance surfaces, and the Circuitscape runs. Its own README gives the
-  order and setup.
+  order and setup, and is the place to look for what that half reads and
+  writes. Two of its shared files, `quino_common.R` and
+  `circuitscape/cs_common.R`, are still to come, so those scripts do not run
+  yet. Two things elsewhere in this repository depend on its outputs: the
+  resistance distance matrices that `local_r_scripts/mlpe_landscape_models.R`
+  reads, and the projected refuge raster that the two assisted-migration
+  scripts read through `REFUGIA_TIF`.
 
 The cluster scripts were written for Slurm. The scheduler directives and the
 `module load` lines have been removed, so each one is a plain shell, R, or
@@ -61,12 +75,16 @@ the identifiers already used throughout.
 
 ## Data that is not in this repository
 
+No latitudes or longitudes are provided anywhere in this repository, because
+the Quino Checkerspot is federally endangered. Coordinates are available from
+the U.S. Fish and Wildlife Service Carlsbad Fish and Wildlife Office on request.
+
 | What | Why not here | Where the scripts expect it |
 |---|---|---|
 | Per-sample gVCFs, the joint call set, and all VCFs | Size, archived separately | `$BASE/all_sites/` |
 | Reference assembly `ilEupEdit1.0.hap1` and its index | Size, published separately | `$BASE/reference/` |
 | Sample metadata CSV | Holds locality coordinates for a federally endangered species | `$BASE/Euphydryas_metadata_vcf_order.csv` |
-| Translocation site coordinates | Locate a federally endangered species | `$INPUTS/translocation_sites.csv`, columns `site, role, lat, lon`, the two sources first and the seven recipients after, `role` exactly `recipient` for the recipients. See the note below on the two source names |
+| Translocation site coordinates | Locate a federally endangered species | `SITES_FILE`, laid out as described under The withheld site file below |
 | Occurrence records for the species distribution model | Third-party records, and they are coordinates | `$SDM_DIR/ccgp/results/Occidryas_editha/occ_modelled.rds` |
 | ClimateNA present normals and future projections | Third-party layers, licensed separately | `$SDM_DIR/ccgp/predictors/final_predictors/`, `$SDM_DIR/climatena_data/` |
 | Projected refugia raster | Third-party layer | `$BASE/data/future_refugia/refugia_TSS_futures_mess0.tif` |
@@ -74,23 +92,28 @@ the identifiers already used throughout.
 
 ### The withheld site file
 
-The three scripts that read it differ in what they call the two sources, which
-is inherited from how they were run for the paper, so pass the file each one
-expects through `SITES_FILE`:
+`genomic_offset_translocations.R` and `genomic_offset_locality_pairs.R` read the
+translocation site coordinates, which are not in this repository because they
+locate a federally endangered species. Supply them through `SITES_FILE` as a
+CSV with the columns below, and the same file serves both scripts.
 
-- `genomic_offset_axis_weights.R` looks up rows by name and expects `Anza` and
-  `McMillan`. It also takes rows 3 to 9 as the recipients, so the order matters.
-- `genomic_offset_locality_pairs.R` uses the names only as labels, and was run
-  with `Anza` and `McMillan`.
-- `genomic_offset_translocations.R` writes the names into its environment table,
-  and was run with `Anza_permit` and `McMillan_permit`, because the source
-  coordinates there are the permit coordinates rather than where the source
-  individuals were sampled.
+| Column | What it holds |
+|---|---|
+| `site` | the name used for the site in every output |
+| `role` | `source` or `recipient` |
+| `lat`, `lon` | WGS84 decimal degrees |
+| `source_site` | for a recipient, which source supplied it; may be left empty when there is only one source |
+| `locality` | for a source, the identifier of the sampled locality it came from |
+
+No site is named in the code: the pairing, and the locality each source
+population was sampled at, both come out of this file. Every site, source and
+recipient alike, is placed at its own coordinate. The `locality` column is used
+only to put each source's site and its sampled locality side by side in
+`translocation_environment.csv`; the offsets do not use it.
 
 ## Run order
 
-This is the order that was rerun and checked end to end. Scripts within one
-numbered step do not depend on each other.
+Scripts within one numbered step do not depend on each other.
 
 1. `joint_genotyping.sh`
 2. `depth_bounds_per_individual.sh`
@@ -120,106 +143,94 @@ numbered step do not depend on each other.
 25. `offset_elevation_and_climate_checks.R`
 26. `genomic_offset_translocations.R`
 27. `genomic_offset_locality_pairs.R`
-28. `genomic_offset_axis_weights.R`
-29. `supplementary_offset_table.R`
-30. `assisted_migration_source_combinations.R`
-31. `assisted_migration_tables.R`
-32. `assisted_migration_permutation_null.R`
-33. `assisted_migration_append_null.R`
-34. `patch_distance_to_refuge.R`
-35. `package_paper_data.R`
-36. `fst_windows_and_chromosome_divergence.sh`, which runs the matching `.py`
-37. `package_paper_data.R` again
-38. `lfmm_manhattan_plots.R`
+28. `assisted_migration_source_combinations.R`
+29. `assisted_migration_permutation_null.R`
+30. `package_paper_data.R`
+31. `fst_windows_and_chromosome_divergence.py`
+32. `lfmm_manhattan_plots.R`
 
 Three orderings are worth explaining.
 
-`genomic_offset_future_climate.R` needs the unconditioned ordination's own axis
-weights, and `genomic_offset_axis_weights.R`, which writes them to disk, builds
-its tables from the earlier script's output. The circle is closed by taking
-those weights from the fit itself: `gea_rda_lfmm.R` saves `eig_prop_full`, the
-unconditioned model's axis proportions, so the earlier script reads them from
-the fit when the weights file does not exist yet and from the file when it
-does. The two give the same numbers, because both renormalise the same four
-eigenvalues. It stops rather than fall back on the conditioned model's weights,
-which is the error that made this fix necessary.
+The four offset scripts each need a model's own axis weights, and they take
+them from the fit: `gea_rda_lfmm.R` saves both ordinations and both sets of
+eigenvalue proportions, and `offset_common.R` returns the proportions of the
+model it is asked for and stops if they are absent. Nothing refits.
 
 `fst_windows_and_chromosome_divergence.py` reads the windowed pixy tables out
-of `paper_data` rather than recomputing them, so the packaging script runs
-twice: once to assemble those tables, and once more afterwards to pick up the
-four files the window analysis writes. The second pass rewrites everything the
-first pass wrote, with the same contents, and adds those four.
+of `paper_data` rather than recomputing them, so the packaging script has to
+run before it. Its own four tables stay in `outputs/checks/`, since no figure
+script reads them, so the packaging script does not need a second pass.
 
 `lfmm_manhattan_plots.R` runs last because it draws from the packaged tables.
 
 ### The desktop scripts
 
 These run after the cluster chain, in any order, except that
-`specimen_table.R` must precede `supplementary_tables_workbook.R`, which reads
-its workbook, and `mlpe_landscape_models.R` must precede it as well, for the
-same reason. `map_extent_indicators.R` draws over the output of
-`sampling_map_figure.R`.
+`mlpe_landscape_models.R` must precede any figure that reads its tables.
 
 `kinship_and_related_pairs.R` is the exception, and sits inside the cluster
 chain rather than after it. It reads the pruned PLINK set that step 5 writes,
-for the 62 individuals that survived the missingness filter, and estimates
-kinship among them. Dropping one of each pair above the half-sibling threshold
-is what reduces the sample to the 59 individuals every later step uses. It was
-run at that point, and its result is already baked into the keep list the
-cluster scripts read.
+for the individuals that survived the missingness filter, and estimates kinship
+among them. Dropping one of each pair above the half-sibling threshold is what
+reduces the sample to the set every later step uses, so its result is already
+in the keep list the cluster scripts read.
+
+`lfmm_manhattan_plots.R` serves both resolutions. Run it with
+`LFMM_RESOLUTION=all` on the cluster, where the table of every tested locus
+needs the memory, and with `LFMM_RESOLUTION=thinned` anywhere, which draws the
+same panels from the thinned table as a vector figure.
 
 ## What each script does
 
 | Script | What it does | Reads | Writes |
 |---|---|---|---|
 | `joint_genotyping.sh` | Joint genotyping of all sites, variant and invariant, from the per-sample gVCFs, one job per scaffold | gVCFs, reference | `all_sites/` |
-| `depth_bounds_per_individual.sh` | Genome-wide depth per individual, and the 1st and 99th percentile bounds used for masking, with a floor of 5x | all-sites VCFs | `outputs/v2/depth/` |
-| `genotype_and_site_filters.sh` | Per-genotype masking on each individual's own depth bounds and on GQ or RGQ below 20, trims ALT alleles no Quino individual carries, drops indels, spanning deletions and multiallelic records, applies QUAL at least 30 to records still carrying a SNP after masking, and drops records where 90 percent or more of at least 10 called genotypes are heterozygous | all-sites VCFs, metadata | `outputs/v2/masked/` |
-| `callable_sites_and_heterozygosity.sh` | Exact callable intervals per individual, and individual heterozygosity over callable sites | masked VCFs | `outputs/v2/callable/` |
-| `biallelic_snp_set_and_ld_pruning.sh` | The biallelic SNP set, missingness below 0.25, minor allele count at least 2, the kinship and missingness exclusions applied, then LD pruning at r2 0.2 in 50 SNP windows | masked VCFs | `outputs/v2/variants/` |
-| `linkage_disequilibrium_decay.sh` | r2 against physical distance, binned, from thinned SNPs | pruned SNP set | `outputs/v2/ld_decay/` |
-| `clustering_faststructure.sh` | fastSTRUCTURE over a range of K, with the marginal likelihood per K | pruned SNP set | `outputs/v2/fastSTRUCTURE/` |
-| `clustering_admixture.sh` | ADMIXTURE over a range of K with cross-validation, keeping the best of several seeds per K by log likelihood | pruned SNP set | `outputs/v2/admixture/` |
-| `genetic_distance_ibs.sh` | The 1 minus IBS genetic distance matrix between individuals, and the thinned PLINK set the metric comparison uses | pruned SNP set | `outputs/v2/landscape/` |
-| `genetic_distance_metric_comparison.R` | 1 minus IBS, Euclidean distance on allele dosages, the proportion of shared alleles, and Rousset's a, compared pairwise by Mantel test with 9,999 permutations | thinned set, metadata | `outputs/v2/landscape/` |
-| `population_group_files.sh` | The sample-to-group assignments pixy uses, by locality, county, and elevation band | metadata, elevations | `outputs/v2/pops/` |
-| `pixy_diversity_divergence.sh` | pixy per window: pi, dXY, FST, and Tajima's D components, per chromosome and grouping | masked VCFs, group files | `outputs/v2/pixy/` |
-| `pixy_genomewide_summaries.py` | Genome-wide pi, dXY, and FST by summing components across windows rather than averaging window values, plus Watterson's theta per group | pixy windows | `outputs/v2/pixy/genome_wide/` |
-| `tajima_d_block_bootstrap.py` | Tajima's D per group with confidence intervals from a 1 Mb block bootstrap, and at equal sample size for the elevation contrast | pixy windows | `outputs/v2/figure_data/` |
-| `runs_of_homozygosity.sh` | Runs of homozygosity, with and without the genotype mask, over callable sites | masked VCFs, callable intervals | `outputs/v2/roh/` |
-| `runs_of_homozygosity_per_individual.py` | Per-individual run counts, total run length, and F_ROH by length class | ROH calls, elevations | `outputs/v2/roh/roh_per_individual.tsv` |
-| `runs_of_homozygosity_ages.py` | The age in generations implied by each run-length class, across a range of recombination rates, since no genetic map exists for this species | ROH calls | `outputs/v2/checks/` |
-| `psmc_select_individuals.sh` | One individual per locality, chosen by callable span, refusing to proceed unless the count matches | callable intervals | `outputs/v2/psmc/` |
-| `psmc_consensus_sequences.sh` | Diploid consensus sequences and psmcfa input at 100 bp bins | masked VCFs, reference | `outputs/v2/psmc/consensus/` |
-| `psmc_demographic_history.sh` | PSMC per individual, 64 intervals under 28 free parameters, at each recombination setting | psmcfa | `outputs/v2/psmc/` |
-| `psmc_trajectories_and_diagnostics.py` | Scaled population size trajectories, the fitted theta, rho and their ratio per individual, and the per-interval recombination event counts that set where a trajectory can be read | PSMC output, `$INPUTS/scaling_decisions.tsv` | `outputs/v2/checks/` |
-| `variant_sharing_between_groups.py` | Private, shared, and fixed allele counts between groups, from the masked genotypes | pruned SNP set, group files | `outputs/v2/figure_data/` |
-| `locality_environmental_values.py` | Environmental values at each locality, extracted from the climate rasters | rasters, metadata | `outputs/v2/mlpe_inputs/` |
-| `gea_rda_lfmm.sh` | Builds the genotype matrix for the association analysis, then runs the R script | pruned SNP set | `outputs/v2/GEA/` |
+| `depth_bounds_per_individual.sh` | Genome-wide depth per individual, and the 1st and 99th percentile bounds used for masking, with a floor of 5x | all-sites VCFs | `outputs/depth/` |
+| `genotype_and_site_filters.sh` | Per-genotype masking on each individual's own depth bounds and on GQ or RGQ below 20, trims ALT alleles no Quino individual carries, drops indels, spanning deletions and multiallelic records, applies QUAL at least 30 to records still carrying a SNP after masking, and drops records where 90 percent or more of at least 10 called genotypes are heterozygous | all-sites VCFs, metadata | `outputs/masked/` |
+| `callable_sites_and_heterozygosity.sh` | Exact callable intervals per individual, and individual heterozygosity over callable sites | masked VCFs | `outputs/callable/` |
+| `biallelic_snp_set_and_ld_pruning.sh` | The biallelic SNP set, missingness below 0.25, minor allele count at least 2, the kinship and missingness exclusions applied, then LD pruning at r2 0.2 in 50 SNP windows | masked VCFs | `outputs/variants/` |
+| `linkage_disequilibrium_decay.sh` | r2 against physical distance, binned, from thinned SNPs | pruned SNP set | `outputs/ld_decay/` |
+| `clustering_faststructure.sh` | fastSTRUCTURE over a range of K, with the marginal likelihood per K | pruned SNP set | `outputs/fastSTRUCTURE/` |
+| `clustering_admixture.sh` | ADMIXTURE over a range of K with cross-validation, keeping the best of several seeds per K by log likelihood | pruned SNP set | `outputs/admixture/` |
+| `genetic_distance_ibs.sh` | The 1 minus IBS genetic distance matrix between individuals, and the thinned PLINK set the metric comparison uses | pruned SNP set | `outputs/landscape/` |
+| `genetic_distance_metric_comparison.R` | 1 minus IBS, Euclidean distance on allele dosages, the proportion of shared alleles, and Rousset's a, compared pairwise by Mantel test with 9,999 permutations | thinned set, metadata | `outputs/landscape/` |
+| `population_group_files.sh` | The sample-to-group assignments pixy uses, by locality, county, and elevation band | metadata, elevations | `outputs/pops/` |
+| `pixy_diversity_divergence.sh` | pixy per window: pi, dXY, FST, and Tajima's D components, per chromosome and grouping | masked VCFs, group files | `outputs/pixy/` |
+| `pixy_genomewide_summaries.py` | Genome-wide pi, dXY, and FST by summing components across windows rather than averaging window values, plus Watterson's theta per group | pixy windows | `outputs/pixy/genome_wide/` |
+| `tajima_d_block_bootstrap.py` | Tajima's D per group with confidence intervals from a 1 Mb block bootstrap, and at equal sample size for the elevation contrast | pixy windows | `outputs/figure_data/` |
+| `runs_of_homozygosity.sh` | Runs of homozygosity, with and without the genotype mask, over callable sites | masked VCFs, callable intervals | `outputs/roh/` |
+| `runs_of_homozygosity_per_individual.py` | Per-individual run counts, total run length, and F_ROH by length class | ROH calls, elevations | `outputs/roh/roh_per_individual.tsv` |
+| `runs_of_homozygosity_ages.py` | The age in generations implied by each run-length class, across a range of recombination rates, since no genetic map exists for this species | ROH calls | `outputs/checks/` |
+| `psmc_select_individuals.sh` | One individual per locality, chosen by callable span, refusing to proceed unless the count matches | callable intervals | `outputs/psmc/` |
+| `psmc_consensus_sequences.sh` | Diploid consensus sequences and psmcfa input at 100 bp bins | masked VCFs, reference | `outputs/psmc/consensus/` |
+| `psmc_demographic_history.sh` | PSMC per individual, 64 intervals under 28 free parameters, at each recombination setting | psmcfa | `outputs/psmc/` |
+| `psmc_trajectories_and_diagnostics.py` | Scaled population size trajectories, the fitted theta, rho and their ratio per individual, and the per-interval recombination event counts that set where a trajectory can be read | PSMC output, `$INPUTS/scaling_decisions.tsv` | `outputs/checks/` |
+| `variant_sharing_between_groups.py` | Private, shared, and fixed allele counts between groups, from the masked genotypes | pruned SNP set, group files | `outputs/figure_data/` |
+| `locality_environmental_values.py` | Environmental values at each locality, extracted from the climate rasters | rasters, metadata | `outputs/mlpe_inputs/` |
+| `gea_rda_lfmm.sh` | Builds the genotype matrix for the association analysis, then runs the R script | pruned SNP set | `outputs/GEA/` |
 | `gea_rda_lfmm.R` | Redundancy analysis, unconditioned and conditioned on geography, and LFMM2 with a joint test over predictors and a per-predictor test, under genomic control | genotype matrix, environment | the directory given as its third argument |
-| `lfmm_diagnostics_and_thresholds.R` | Genomic inflation factors, p-value histograms, QQ points, and the significance threshold per predictor | LFMM2 fits | `outputs/v2/checks/` |
-| `lfmm_all_loci_export.R` | Every tested locus with its p-value, with no thinning | LFMM2 fits | `outputs/v2/figure_data/` |
-| `genomic_offset_future_climate.R` | Genomic offset per individual and per locality under three future scenarios, eigenvalue-weighted over the constrained axes | RDA fit, future rasters | `outputs/v2/offset/` |
-| `offset_elevation_and_climate_checks.R` | Whether the offset tracks elevation or the magnitude of projected climate change, and elevation's association once that magnitude is controlled for; also how strongly the genotype principal components track each predictor | offsets, environment, elevations | `outputs/v2/checks/` |
-| `genomic_offset_translocations.R` | Offset for the past translocations, each source to each recipient site, with the environmental and genetic distance alongside | RDA fits, offsets, 1 minus IBS, site coordinates | `outputs/v2/translocation_offset/` |
-| `genomic_offset_locality_pairs.R` | Offset for every ordered pair of localities under both models, and the positions of localities and sites on the constrained axes | RDA fits, offsets | `outputs/v2/rda_figure_inputs/` |
-| `genomic_offset_axis_weights.R` | Refits both ordinations, saves each one's axis eigenvalues, scores and fitted object, and recomputes every offset so that each model uses its own weights | genotype matrix, environment, earlier offsets | `outputs/v2/offset_corrected/` |
-| `supplementary_offset_table.R` | The per-locality offset table for the supplement, after checking it reproduces the published correlations | offsets, environment, elevations | `outputs/v2/supp/Table_climate_offsets.csv` |
-| `assisted_migration_source_combinations.R` | Candidate source localities and source mixtures for the projected refuge patch, scored by offset, under the climate-only model | RDA fits, refugia raster | `outputs/v2/donor_matching/` |
-| `assisted_migration_tables.R` | The two supplement tables, of single sources and of source combinations | source matching results, pair offsets | `outputs/v2/donor_matching/` |
-| `assisted_migration_permutation_null.R` | Permutation null for the source-mixing result, asking whether a mixture beats single sources more often than chance | source matching results | `outputs/v2/donor_matching/` |
-| `assisted_migration_append_null.R` | Adds the null test columns to the combinations table | null results | `outputs/v2/donor_matching/` |
-| `patch_distance_to_refuge.R` | Great-circle distance from the largest projected refuge patch to the northernmost occurrence record and to the northernmost sequenced locality, to the patch centroid and to the nearest patch cell | refugia raster, occurrence records, metadata | `outputs/v2/patch_distance/` |
-| `fst_windows_and_chromosome_divergence.sh` and `.py` | The twenty highest-F_ST 10 kb windows per contrast and their overlap, under two rankings, and per-chromosome dXY against chromosome length | packaged pixy window tables | `outputs/v2/checks/` |
-| `package_paper_data.R` | Collects every result the figures and tables are built from into one folder, with a manifest and a README | all of the above | `outputs/v2/paper_data/` |
-| `lfmm_manhattan_plots.R` | Per-predictor Manhattan plots over every tested locus, at 600 dpi | packaged p-values and thresholds | `outputs/v2/figures/` |
+| `lfmm_diagnostics_and_thresholds.R` | Genomic inflation factors, p-value histograms, QQ points, and the significance threshold per predictor | LFMM2 fits | `outputs/checks/` |
+| `lfmm_all_loci_export.R` | Every tested locus with its p-value, with no thinning | LFMM2 fits | `outputs/figure_data/` |
+| `offset_common.R` | Not an analysis: the offset axis count, each model's own axis weights by name, the ordination positions, the weighted distance, and the standardisation, sourced by every script that computes an offset | | |
+| `genomic_offset_future_climate.R` | Genomic offset per individual and per locality under three future scenarios, eigenvalue-weighted over the constrained axes | RDA fit, future rasters | `outputs/offset/` |
+| `offset_elevation_and_climate_checks.R` | Whether the offset tracks elevation or the magnitude of projected climate change, and elevation's association once that magnitude is controlled for; also how strongly the genotype principal components track each predictor | offsets, environment, elevations | `outputs/checks/` |
+| `genomic_offset_translocations.R` | Offset for the past translocations, each source to each recipient site, with the environmental and genetic distance alongside | RDA fits, offsets, 1 minus IBS, site coordinates | `outputs/translocation_offset/` |
+| `genomic_offset_locality_pairs.R` | Offset for every ordered pair of localities under both models, and the positions of localities and sites on the constrained axes | RDA fits, offsets | `outputs/rda_figure_inputs/` |
+| `assisted_migration_source_combinations.R` | Candidate source localities and source mixtures for the projected refuge patch, scored by offset, under the climate-only model | RDA fits, refugia raster | `outputs/donor_matching/` |
+| `assisted_migration_permutation_null.R` | Permutation null for the source-mixing result, asking whether a mixture beats single sources more often than chance, and the complete combinations table: the best combination of each size with its offset, its reduction against the best single source, the null distribution, and the founder-level offset | source matching results | `outputs/donor_matching/` |
+| `fst_windows_and_chromosome_divergence.py` | The twenty highest-F_ST 10 kb windows per contrast and their overlap, under two rankings, and per-chromosome dXY against chromosome length | packaged pixy window tables | `outputs/checks/` |
+| `package_paper_data.R` | Collects the files the figure scripts read into one folder, with a manifest and a README describing each. An analysis output that no figure reads is not copied here | all of the above | `outputs/paper_data/` |
+| `lfmm_manhattan_plots.R` | Per-predictor Manhattan plots over every tested locus, at 600 dpi | packaged p-values and thresholds | `outputs/figures/` |
 
 ### The desktop scripts
 
 | Script | What it does | Reads | Writes |
 |---|---|---|---|
 | `kinship_and_related_pairs.R` | Kinship between every pair of the 62 individuals, by the KING-robust estimator, and the pairs above the half-sibling threshold whose exclusion gives the final 59 | pruned PLINK set, metadata, elevations | `quino_kinship.csv`, `quino_related_pairs.csv`, `quino_keep_unrelated.txt` |
+| `figure_common.R` | Not an analysis: `save_fig`, which writes every figure as a PDF and a JPEG, and `nice_axis`, sourced by the figure scripts beside it | | |
+| `lfmm_diagnostic_figures.R` | p-value histograms, quantile-quantile plots, and the genomic inflation factors, which show whether the latent factors control population structure | `paper_data` | figures |
 | `pca_and_permutation_test.R` | Principal components on complete-case genotypes, the permutation null for the eigenvalues, the reclustering into five groups, and the test of whether those groups are closer geographically than chance | pruned PLINK set, metadata, elevations | `quino_PCA.csv`, `quino_PC_clusters.csv`, `quino_PCA_summary.txt`, figures |
+| `structure_figure.R` | ADMIXTURE and fastSTRUCTURE ancestry proportions as stacked bars at each K, in one sample order, with each program's model selection criterion beside them | `paper_data` | figures |
 | `mlpe_landscape_models.R` | Maximum-likelihood population-effects mixed models of genetic distance against distance, resistance, and environment, with model selection, variance partitioning, variable importance, and the permutation test of the environmental term | 1 minus IBS matrix, locality environment, resistance distances, elevations | `quino_MLPE_*.csv`, `quino_MLPE_tables.xlsx`, figures |
 | `diversity_and_inbreeding_figure.R` | Heterozygosity, nucleotide diversity, Tajima's D, and F_ROH by group, as bars with confidence intervals where the paper reports them | `paper_data` | figure, `quino_diversity_panels.csv` |
 | `differentiation_figure.R` | F_ST, dXY, and the genetic distance tree between groups | `paper_data` | figure |
@@ -228,13 +239,8 @@ cluster scripts read.
 | `roh_length_class_figure.R` | Runs of homozygosity by length class, per group | `paper_data` | figure, `quino_roh_length_classes.csv` |
 | `psmc_trajectory_figures.R` | Effective population size through time, for the main setting and the two sensitivities | `paper_data` | figures |
 | `rda_ordination_figure.R` | The redundancy analysis ordination, with site and predictor scores | `paper_data` | figure |
-| `lfmm_diagnostic_and_manhattan_figures.R` | p-value histograms, quantile-quantile plots, the genomic inflation factors, and the Manhattan plots of the thinned LFMM2 results | `paper_data` | figures |
 | `translocation_offset_figure.R` | Genomic offset for the translocation recipients and the locality pairs | `paper_data` | figure |
 | `sampling_map_figure.R` | The sampling map over the suitability surface and satellite imagery | `paper_data`, GBIF records, suitability raster, outlines | figure |
-| `map_extent_indicators.R` | The extent boxes drawn on the map insets | the two extent shapefiles | figure overlay |
-| `specimen_table.R` | The per-specimen table, with locality, elevation, depth, callable sequence, and heterozygosity | `paper_data`, metadata, elevations | `quino_specimen_metadata.xlsx` |
-| `supplementary_tables_workbook.R` | Every supplementary table collected into one workbook | `paper_data`, the MLPE workbook, the specimen workbook, the modelling tables | `supplemental_tables.xlsx` |
-| `supplementary_text_numbers.R` | The numbers quoted in the supplementary text, recomputed from the packaged tables so they can be checked | `paper_data` | `quino_supplement_numbers.txt` |
 
 Two of the desktop scripts are not here. `concept_plots.R` draws a conceptual
 diagram of isolation by distance, resistance, and environment that matches no
@@ -250,9 +256,9 @@ Tajima's D, and where Tajima's D is taken at equal sample size.
 |---|---|
 | Figure 1a, the sampling map | `local_r_scripts/sampling_map_figure.R` |
 | Figure 1e, the principal components | `local_r_scripts/pca_and_permutation_test.R` |
+| Figure 1, the ancestry proportions | `local_r_scripts/structure_figure.R` |
 | Figure 2a to 2d, diversity and inbreeding | `local_r_scripts/diversity_and_inbreeding_figure.R` |
 | Figure 2e and 2f, variant sharing | `local_r_scripts/variant_sharing_figure.R` |
-| Figure 3, the distribution model and refugia | `sdm_scripts/`, with the insets from `local_r_scripts/map_extent_indicators.R` |
 | Figure 4a to 4c, differentiation and the landscape models | `local_r_scripts/differentiation_figure.R`, `local_r_scripts/mlpe_landscape_models.R` |
 | Figure 4d and 4e, genomic offset | `local_r_scripts/translocation_offset_figure.R` |
 | Table 1, the landscape models | `local_r_scripts/mlpe_landscape_models.R` |
@@ -261,14 +267,9 @@ Tajima's D, and where Tajima's D is taken at equal sample size.
 | Appendix Figure S5, divergence along the genome | `local_r_scripts/divergence_along_genome_figure.R` |
 | Appendix Figures S6 to S8, demographic history | `local_r_scripts/psmc_trajectory_figures.R` |
 | Appendix Figures S9 to S12, the distribution model | `sdm_scripts/` |
-| Appendix Figures S13 to S15, the LFMM2 Manhattan plots | `local_r_scripts/lfmm_diagnostic_and_manhattan_figures.R`, and `lfmm_manhattan_plots.R` for the full-locus versions |
 | Appendix Figure S16, the ordination | `local_r_scripts/rda_ordination_figure.R` |
-| Appendix Table S1, the specimens | `local_r_scripts/specimen_table.R` |
 | Appendix Tables S2 to S4, model performance, habitat loss, and refugia agreement | `sdm_scripts/` |
 | Appendix Tables S5 to S8, the landscape models | `local_r_scripts/mlpe_landscape_models.R` |
-| Appendix Tables S9 to S12, offset and assisted migration | `supplementary_offset_table.R`, `assisted_migration_tables.R` |
-| Every supplementary table, collected | `local_r_scripts/supplementary_tables_workbook.R` |
-| The numbers quoted in the supplementary text | `local_r_scripts/supplementary_text_numbers.R` |
 
 ## Scripts that were run more than one way
 
@@ -280,10 +281,10 @@ reads the rest from the environment.
 
 | Run | Invocation |
 |---|---|
-| All 59 individuals, the main analysis | `OUTDIR=$BASE/outputs/v2/GEA KEEP=$INPUTS/sample_list_quino.txt MAF=0.05 GENO=0.1 N_PC=3 SEED=1 ./gea_rda_lfmm.sh` |
-| Per-predictor test, all 59 | `OUTDIR=$BASE/outputs/v2/GEA_byvar LFMM_BYVAR=1 N_PC=3 ./gea_rda_lfmm.sh`, and again to `GEA_byvar2`, which also saves the p-value matrix and the z-scores |
-| Riverside individuals only | `OUTDIR=$BASE/outputs/v2/GEA_riverside KEEP=$INPUTS/sample_list_riverside.txt N_PC=3 LFMM_BYVAR=1 LFMM_UNCOND=1 ./gea_rda_lfmm.sh` |
-| Riverside only, at K = 1, and the K sweep | `OUTDIR=$BASE/outputs/v2/GEA_riverside_k1 KEEP=$INPUTS/sample_list_riverside.txt N_PC=1 LFMM_K_SWEEP="1 2 3 4 5" ./gea_rda_lfmm.sh` |
+| All 59 individuals, the main analysis | `OUTDIR=$BASE/outputs/GEA KEEP=$INPUTS/sample_list_quino.txt MAF=0.05 GENO=0.1 N_PC=3 SEED=1 ./gea_rda_lfmm.sh` |
+| Per-predictor test, all 59 | `OUTDIR=$BASE/outputs/GEA_byvar LFMM_BYVAR=1 N_PC=3 ./gea_rda_lfmm.sh`, and again to `GEA_byvar2`, which also saves the p-value matrix and the z-scores |
+| Riverside individuals only | `OUTDIR=$BASE/outputs/GEA_riverside KEEP=$INPUTS/sample_list_riverside.txt N_PC=3 LFMM_BYVAR=1 LFMM_UNCOND=1 ./gea_rda_lfmm.sh` |
+| Riverside only, at K = 1, and the K sweep | `OUTDIR=$BASE/outputs/GEA_riverside_k1 KEEP=$INPUTS/sample_list_riverside.txt N_PC=1 LFMM_K_SWEEP="1 2 3 4 5" ./gea_rda_lfmm.sh` |
 
 `--keep` is applied before the allele frequency and missingness filters, so the
 Riverside runs compute both on the 30 individuals rather than on all 59.
@@ -302,7 +303,7 @@ Run once over both window sizes and all four groupings:
 `WINDOWS="10000 20000" POPSETS="elevation county locality" ./pixy_diversity_divergence.sh`,
 then again with `POPSETS=riverside_elev` for the within-Riverside elevation
 contrast. That gives eight grouping-by-window combinations, each written to
-`outputs/v2/pixy/<grouping>_<window>kb/`.
+`outputs/pixy/<grouping>_<window>kb/`.
 
 ### The offset scripts
 
@@ -310,14 +311,12 @@ Each takes its output directory as its only argument.
 
 | Script | Argument |
 |---|---|
-| `genomic_offset_future_climate.R` | `$BASE/outputs/v2/GEA/quino_gea.rds $BASE/Euphydryas_metadata_vcf_order.csv $BASE/outputs/v2/offset $SDM_DIR/ccgp/predictors/final_predictors/climatena_300m_reduced.tif ssp245=... ssp370=... ssp585=...` |
-| `offset_elevation_and_climate_checks.R` | `$BASE/outputs/v2/checks`, with `NPERM=20000` |
-| `genomic_offset_translocations.R` | `$BASE/outputs/v2/translocation_offset` |
-| `genomic_offset_locality_pairs.R` | `$BASE/outputs/v2/rda_figure_inputs` |
-| `genomic_offset_axis_weights.R` | `$BASE/outputs/v2/offset_corrected` |
-| `supplementary_offset_table.R` | `$BASE/outputs/v2/supp/Table_climate_offsets.csv` |
-| `assisted_migration_source_combinations.R` | `$BASE/outputs/v2/donor_matching` |
-| `assisted_migration_permutation_null.R` | `$BASE/outputs/v2/donor_matching 999` |
+| `genomic_offset_future_climate.R` | `$BASE/outputs/GEA/quino_gea.rds $BASE/Euphydryas_metadata_vcf_order.csv $BASE/outputs/offset $SDM_DIR/ccgp/predictors/final_predictors/climatena_300m_reduced.tif ssp245=... ssp370=... ssp585=...` |
+| `offset_elevation_and_climate_checks.R` | `$BASE/outputs/checks`, with `NPERM=20000` |
+| `genomic_offset_translocations.R` | `$BASE/outputs/translocation_offset` |
+| `genomic_offset_locality_pairs.R` | `$BASE/outputs/rda_figure_inputs` |
+| `assisted_migration_source_combinations.R` | `$BASE/outputs/donor_matching` |
+| `assisted_migration_permutation_null.R` | `$BASE/outputs/donor_matching 999`, with `DONOR_DIR` pointing at the source matching results if they are elsewhere |
 
 ## Software
 
@@ -396,13 +395,8 @@ job.
 | `offset_elevation_and_climate_checks.R` | | | 1 | 30 s |
 | `genomic_offset_translocations.R` | | | 1 | 22 s |
 | `genomic_offset_locality_pairs.R` | | | 1 | 22 s |
-| `genomic_offset_axis_weights.R` | | | 1 | 2 m 10 s |
-| `supplementary_offset_table.R` | | | 1 | 5 s |
 | `assisted_migration_source_combinations.R` | | | 1 | 37 s |
-| `assisted_migration_tables.R` | | | 1 | 1 s |
 | `assisted_migration_permutation_null.R` | | | 1 | 42 m |
-| `assisted_migration_append_null.R` | | | 1 | 1 s |
-| `patch_distance_to_refuge.R` | | | 1 | 54 s |
 | `package_paper_data.R` | | | 1 | 40 s |
 | `lfmm_manhattan_plots.R` | | | 1 | 24 m |
 

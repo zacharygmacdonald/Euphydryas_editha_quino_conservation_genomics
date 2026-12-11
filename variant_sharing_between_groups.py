@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# Author: Zachary G. MacDonald (zmacdona@ucr.edu)
+# Claude (Anthropic) was used to standardize and format this script.
 # ============================================================
 #  variant_sharing_between_groups.py. Sharing of polymorphic sites between groups, for a Venn-style
 # figure.
@@ -77,15 +79,15 @@ import sys
 
 import numpy as np
 BASE = os.environ.get("BASE", "..")
-PLINK = os.environ.get("PLINK", f"{BASE}/outputs/v2/variants/quino")
-POPDIR = os.environ.get("POPDIR", f"{BASE}/outputs/v2/pops")
-KEEP = os.environ.get("KEEP", f"{BASE}/outputs/v2/quino_keep.txt")
-OUT = sys.argv[1] if len(sys.argv) > 1 else f"{BASE}/outputs/v2/figure_data/v2_variant_sharing.csv"
+PLINK = os.environ.get("PLINK", f"{BASE}/outputs/variants/quino")
+POPDIR = os.environ.get("POPDIR", f"{BASE}/outputs/pops")
+KEEP = os.environ.get("KEEP", f"{BASE}/outputs/quino_keep.txt")
+OUT = sys.argv[1] if len(sys.argv) > 1 else f"{BASE}/outputs/figure_data/variant_sharing.csv"
 NDRAW = int(os.environ.get("NDRAW", os.environ.get("NSUB", "100")))
 N13 = int(os.environ.get("N13", "13"))
 META = os.environ.get("META", f"{BASE}/Euphydryas_metadata_vcf_order.csv")
-DIROUT = os.environ.get("DIROUT", f"{BASE}/outputs/v2/figure_data/v2_variant_sharing_direction.csv")
-LOCOUT = os.environ.get("LOCOUT", f"{BASE}/outputs/v2/figure_data/v2_group_localities.csv")
+DIROUT = os.environ.get("DIROUT", f"{BASE}/outputs/figure_data/variant_sharing_direction.csv")
+LOCOUT = os.environ.get("LOCOUT", f"{BASE}/outputs/figure_data/group_localities.csv")
 SEED = int(os.environ.get("SEED", "20260922"))
 SELFCHECK = os.environ.get("SELFCHECK", "1") == "1"
 

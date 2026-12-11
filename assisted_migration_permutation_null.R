@@ -1,3 +1,6 @@
+### Author: Zachary G. MacDonald (zmacdona@ucr.edu)
+### Claude (Anthropic) was used to standardize and format this script.
+
 ###  assisted_migration_permutation_null.R. Null test for the donor-mixing result in Table S12.
 ### THE QUESTION. A combination's offset is the offset of its mean climate,
 ### because the predicted position is linear in the environment. Whenever the
@@ -24,18 +27,25 @@
 ### which depends on the five climate columns alone and lets a combination be
 ### evaluated by averaging its members' climate deltas. The script checks this
 ### reproduces Table S12 exactly before using it.
-### IT STOPS IF THE OBSERVED ANALYSIS DOES NOT REPRODUCE TABLE S12, writing
+### THE COMBINATIONS TABLE IS WRITTEN HERE, COMPLETE. The best combination of
+### each size, its offset, its reduction against the best single source, the
+### null distribution, and the founder-level offset go into one table in one
+### pass, so no later step has to fill columns into a table already on disk.
+### IT STOPS IF THE SEARCH DOES NOT REPRODUCE THE SAVED COMBINATIONS, writing
 ### nothing.
 ### Usage: Rscript assisted_migration_permutation_null.R OUT_DIR [NPERM]
 
 suppressPackageStartupMessages({library(terra); library(vegan); library(genio); library(quadprog)})
 BASE <- Sys.getenv("BASE", "..")
-V2   <- file.path(BASE, "outputs/v2")
+OUTPUTS   <- file.path(BASE, "outputs")
 args <- commandArgs(trailingOnly = TRUE)
 if (!length(args)) stop("usage: assisted_migration_permutation_null.R OUT_DIR [NPERM]")
 OUT   <- args[1]
 NPERM <- if (length(args) >= 2) as.integer(args[2]) else 999L
 SEED  <- 20261204L
+### Where assisted_migration_source_combinations.R put its results. The same
+### directory by default, so the two steps chain without configuration.
+DONOR <- Sys.getenv("DONOR_DIR", OUT)
 dir.create(OUT, recursive = TRUE, showWarnings = FALSE)
 
 SDM <- Sys.getenv("SDM_DIR", "../sdm")
@@ -43,7 +53,10 @@ PRESENT <- file.path(SDM, "ccgp/predictors/final_predictors/climatena_300m_reduc
 SCEN <- c(ssp245 = file.path(SDM, "climatena_data/ssp245_2071-2100.tif"),
           ssp370 = file.path(SDM, "climatena_data/ssp370_2071-2100.tif"),
           ssp585 = file.path(SDM, "climatena_data/ssp585_2071-2100.tif"))
-REFUGIA <- file.path(BASE, "data/future_refugia_Ken/refugia_TSS_futures_mess0.tif")
+### The projected refuge raster, from the distribution modelling. It is not in
+### this repository; point REFUGIA_TIF at it.
+REFUGIA <- Sys.getenv("REFUGIA_TIF",
+                      file.path(BASE, "data/future_refugia/refugia_TSS_futures_mess0.tif"))
 USE <- c(continentality="Normal_1991_2020_TD", temp_winter="Normal_1991_2020_Tave_wt",
          temp_summer="Normal_1991_2020_Tave_sm", precip_winter="Normal_1991_2020_PPT_wt",
          precip_summer="Normal_1991_2020_PPT_sm", EVI_median="EVI", heatload="heatload_unmasked")
@@ -54,10 +67,10 @@ NAX <- 4; MINCELL <- 3; N_PC <- 3; THIN_BP <- 6000
 MODS <- c("conditioned_PC1_3","unconditioned")
 TAG <- c(ssp245="SSP245", ssp370="SSP370", ssp585="SSP585")
 
-### inputs, exactly as gea_rda_lfmm.R, genomic_offset_axis_weights.R and
+### inputs, built exactly as gea_rda_lfmm.R and
 ### assisted_migration_source_combinations.R build them
 
-gea <- readRDS(file.path(V2, "GEA/quino_gea.rds"))
+gea <- readRDS(file.path(OUTPUTS, "GEA/quino_gea.rds"))
 present <- rast(PRESENT)[[USE]]; names(present) <- names(USE)
 build_future <- function(f) { pr <- rast(f); cl <- pr[[CMAP]]; names(cl) <- names(CMAP)
   c(cl, present[[HELD]])[[names(USE)]] }
@@ -72,8 +85,8 @@ loc <- meta$location_ID
 Zl <- t(sapply(split(seq_len(nrow(Zi)), loc), function(i) colMeans(Zi[i,,drop=FALSE])))
 colnames(Zl) <- names(USE); LOCS <- rownames(Zl); NL <- length(LOCS)
 
-d  <- read_plink(file.path(V2,"GEA/quino_gea")); X <- t(d$X)
-dp <- read_plink(file.path(V2,"GEA/quino_gea_pruned")); Xp <- t(dp$X)[rownames(X),,drop=FALSE]
+d  <- read_plink(file.path(OUTPUTS,"GEA/quino_gea")); X <- t(d$X)
+dp <- read_plink(file.path(OUTPUTS,"GEA/quino_gea_pruned")); Xp <- t(dp$X)[rownames(X),,drop=FALSE]
 Xp_cc <- Xp[, colSums(is.na(Xp))==0, drop=FALSE]
 cmn <- colMeans(Xp, na.rm=TRUE); nai <- which(is.na(Xp), arr.ind=TRUE)
 if (nrow(nai)) Xp[nai] <- cmn[nai[,2]]
@@ -140,26 +153,34 @@ obs <- list()
 for (M in MODS) for (S in names(SCEN))
   obs[[paste(M,S)]] <- search_one(deltas(S), cw_obs[[M]]$B, cw_obs[[M]]$W)
 
-tabS12 <- read.csv(file.path(V2, "donor_matching/quino_assisted_migration_combinations.csv"),
-                   stringsAsFactors = FALSE)
-cat("\n=== gate: reproduce Table S12 ===\n")
+### The search above is repeated from assisted_migration_source_combinations.R
+### so that the null is evaluated with exactly the observed machinery. It must
+### therefore return the same best combination of each size as that script
+### saved, and the run stops if it does not.
+mixt <- read.csv(file.path(DONOR, "donor_mixtures.csv"), stringsAsFactors = FALSE)
+cat("\n=== gate: the search reproduces the saved combinations ===\n")
 bad <- 0
 for (M in MODS) for (S in names(SCEN)) {
   o <- obs[[paste(M,S)]]
-  g <- tabS12[tabS12$model == M & tabS12$scenario == TAG[[S]], ]
+  g <- mixt[mixt$model == M & mixt$scenario == S, ]
+  if (!nrow(g)) stop("no saved mixtures for ", M, " ", S)
   for (k in 1:3) {
-    want <- g$offset[g$combination_size == k]
-    got  <- c(o$best1, o$best2, o$best3)[k]
-    wr   <- g$percent_reduction_vs_best_single[g$combination_size == k]
-    gr   <- c(0, o$red2, o$red3)[k]
+    if (k == 1) { want <- unique(g$best_single_offset); wr <- 0 } else {
+      h <- g[g$n_localities == k, ]
+      if (!nrow(h)) stop("no saved size-", k, " mixture for ", M, " ", S)
+      j <- which.min(h$offset); want <- h$offset[j]; wr <- h$improvement_pct[j]
+    }
+    if (length(want) != 1) stop("the saved size-", k, " offset is not unique for ", M, " ", S)
+    got <- c(o$best1, o$best2, o$best3)[k]
+    gr  <- c(0, o$red2, o$red3)[k]
     ok <- abs(got-want) <= 1e-9 && abs(gr-wr) <= 1e-6
     if (!ok) { bad <- bad + 1
       cat(sprintf("  MISMATCH %s %s size %d: offset %.9f vs %.9f, reduction %.6f vs %.6f\n",
                   M, TAG[[S]], k, got, want, gr, wr)) }
   }
 }
-if (bad) stop(bad, " Table S12 values do not reproduce; nothing written")
-cat("  all 18 offsets and reductions reproduce exactly\n")
+if (bad) stop(bad, " saved values do not reproduce; nothing written")
+cat("  every offset and reduction reproduces exactly\n")
 
 ### 4. climate-only analogue: standardised Euclidean over the five climate vars
 
@@ -261,6 +282,34 @@ CLIMTAB <- do.call(rbind, lapply(names(SCEN), function(S) data.frame(
   best_triple=paste(clim_only[[S]]$who3, collapse="+"), offset_triple=clim_only[[S]]$best3,
   reduction_triple_pct=clim_only[[S]]$red3, stringsAsFactors=FALSE)))
 
+### The combinations table, complete. One row per scenario, model, and
+### combination size, carrying the offset and the reduction from the search
+### together with the null distribution and the founder-level offset, so the
+### table needs no later pass to fill columns in. Size 1 is a single source,
+### which has no mixture and therefore no null and no founder-level value.
+crows <- list()
+for (M in MODS) for (S in names(SCEN)) for (k in 1:3) {
+  o <- obs[[paste(M,S)]]
+  n <- NULLTAB[NULLTAB$model == M & NULLTAB$scenario == TAG[[S]] &
+               NULLTAB$combination_size == k, ]
+  f <- FOUND[FOUND$model == M & FOUND$scenario == TAG[[S]] &
+             FOUND$combination_size == k, ]
+  if (k > 1 && (nrow(n) != 1 || nrow(f) != 1))
+    stop("size ", k, " for ", M, " ", TAG[[S]], " has no single null or founder row")
+  crows[[length(crows)+1]] <- data.frame(
+    scenario = TAG[[S]], model = M, combination_size = k,
+    localities = paste(switch(k, o$who1, o$who2, o$who3), collapse="+"),
+    offset = c(o$best1, o$best2, o$best3)[k],
+    percent_reduction_vs_best_single = c(0, o$red2, o$red3)[k],
+    null_mean      = if (k > 1) n$null_mean_pct   else NA_real_,
+    null_lo        = if (k > 1) n$null_lower95    else NA_real_,
+    null_hi        = if (k > 1) n$null_upper95    else NA_real_,
+    p_value        = if (k > 1) n$p_one_tailed    else NA_real_,
+    founder_offset = if (k > 1) f$founder_level_offset else NA_real_,
+    stringsAsFactors = FALSE)
+}
+COMB <- do.call(rbind, crows)
+write.csv(COMB, file.path(OUT, "assisted_migration_combinations.csv"), row.names=FALSE)
 write.csv(NULLTAB, file.path(OUT, "donor_mixing_null_test.csv"), row.names=FALSE)
 write.csv(CLIMTAB, file.path(OUT, "donor_mixing_climate_only.csv"), row.names=FALSE)
 write.csv(HULL,    file.path(OUT, "donor_target_hull.csv"), row.names=FALSE)

@@ -1,34 +1,46 @@
+### Author: Zachary G. MacDonald (zmacdona@ucr.edu)
+### Claude (Anthropic) was used to standardize and format this script.
+
 ### List of required packages
-### data.table is needed here and not locally: the input is now every tested
-### locus, 89.6 million rows compressed, and read.csv would take hours on it.
+### data.table, because the full-resolution table runs to tens of millions of
+### rows compressed and read.csv would take hours on it.
 required.pkg <- c("data.table")
 if (length(required.pkg)) lapply(required.pkg, library, character.only = TRUE)
 
-### Set wd
+### The folder the paths below are relative to.
 setwd(Sys.getenv("BASE", ".."))
 
 ### Where along the genome the environmental associations fall, one panel per
 ### predictor and one for the joint test.
-### Every panel draws every locus in the input file, with nothing sampled,
-### dropped or thinned here. All loci are the same size and shaded by
-### chromosome; the dashed line is the p-value at which the false discovery rate
-### reaches 0.05 for that test, so the loci called significant are those above
-### it. The predictors differ only in their results, not in what was tested:
-### each was fitted to the same 9,849,361 loci.
+### Every panel draws every locus in the input table, with nothing sampled,
+### dropped, or thinned here. All loci are the same size and shaded by
+### chromosome; the dashed line is the p-value at which the false discovery
+### rate reaches 0.05 for that test, so the loci called significant are those
+### above it. The predictors differ only in their results, not in what was
+### tested: each is fitted to the same loci.
 ### p is the genomic-control-adjusted p-value, which is what the fits store and
 ### what the thresholds are set on, and p_adjusted the Benjamini and Hochberg
-### value. The all-loci input carries no p_raw column; the uncontrolled values
-### and their matching thresholds are in lfmm_pvalues_thinned.csv and
-### lfmm_gif_table.csv if they are ever wanted.
+### value.
+### TWO RESOLUTIONS, ONE SCRIPT. The table of every tested locus gives the
+### full-resolution figures and needs a raster device and a machine that can
+### hold it. The thinned table, a background sample along the genome plus every
+### significant locus, gives the same panels from a small file and can be drawn
+### as a vector. Set LFMM_RESOLUTION to choose; everything else is identical,
+### and output names carry the resolution so the two cannot be confused.
 
-### Paths
-PAPER     <- "outputs/v2/paper_data"
-### every tested locus, nothing thinned
-PVAL_CSV  <- file.path(PAPER, "lfmm_pvalues_all.csv.gz")
+### Settings
+PAPER      <- Sys.getenv("PAPER_DIR", "outputs/paper_data")
+RESOLUTION <- Sys.getenv("LFMM_RESOLUTION", "all")   # "all" or "thinned"
+if (!RESOLUTION %in% c("all", "thinned"))
+  stop("LFMM_RESOLUTION must be all or thinned")
+PVAL_CSV  <- file.path(PAPER, if (RESOLUTION == "all") "lfmm_pvalues_all.csv.gz"
+                              else "lfmm_pvalues_thinned.csv")
 GIF_CSV   <- file.path(PAPER, "lfmm_gif_table.csv")
 KEY_CSV   <- file.path(PAPER, "scaffold_key.csv")
-FIG_DIR   <- "outputs/v2/figures/LFMM"
+FIG_DIR   <- Sys.getenv("LFMM_FIG_DIR", "outputs/figures/LFMM")
 PANEL_DIR <- file.path(FIG_DIR, "panels")
+### Output names carry the resolution, and the device suits the point count.
+SUFFIX <- paste0("_", RESOLUTION)
 
 ### analyses drawn in the first figure, as named in the file
 ANALYSES <- c("full_joint", "riverside_k1")
@@ -36,7 +48,7 @@ ANALYSES <- c("full_joint", "riverside_k1")
 BAND <- c("grey35", "grey65")     ### alternating chromosomes
 LINE <- "#8C3B1E"                 ### the FDR line
 
-PRED_LAB <- c(continentality = "seasonality", temp_winter = "winter temp.",
+PRED_LAB <- c(continentality = "continentality", temp_winter = "winter temp.",
               temp_summer = "summer temp.", precip_winter = "winter precip.",
               precip_summer = "summer precip.", EVI_median = "veg. greenness",
               heatload = "solar heat load")
@@ -45,15 +57,23 @@ for (f in c(PVAL_CSV, GIF_CSV, KEY_CSV)) if (!file.exists(f)) stop("missing inpu
 dir.create(FIG_DIR,   showWarnings = FALSE, recursive = TRUE)
 dir.create(PANEL_DIR, showWarnings = FALSE, recursive = TRUE)
 
-### PNG only, at 600 dpi. A vector format is not an option here: each panel
-### draws between 9.8 and 10.8 million points, so a PDF would carry about 90
-### million path objects across the figures and no reader would open it. At 600
-### dpi a 13 inch panel is 7,800 pixels across, which is more than any journal
-### asks for and resolves the point cloud without a vector file.
+### At full resolution each panel draws millions of points, so a vector format
+### is not an option: a PDF would carry a path object per locus and no reader
+### would open it. PNG at 600 dpi makes a 13 inch panel 7,800 pixels across,
+### which resolves the point cloud and is more than any journal asks for. The
+### thinned table is small enough to draw as a vector, so it is written as a
+### PDF with a JPEG beside it.
 save_fig <- function(path_no_ext, width, height, draw) {
-  png(paste0(path_no_ext, ".png"), width = width, height = height,
-      units = "in", res = 600, type = "cairo")
-  draw(); dev.off()
+  if (RESOLUTION == "all") {
+    png(paste0(path_no_ext, ".png"), width = width, height = height,
+        units = "in", res = 600, type = "cairo")
+    draw(); dev.off()
+  } else {
+    pdf(paste0(path_no_ext, ".pdf"), width = width, height = height); draw(); dev.off()
+    jpeg(paste0(path_no_ext, ".jpg"), width = width, height = height,
+         units = "in", res = 600, quality = 95, type = "cairo")
+    draw(); dev.off()
+  }
   invisible(path_no_ext)
 }
 
@@ -98,8 +118,8 @@ GENOME <- sum(as.numeric(key$length_bp))
 
 ################### Load ######################################################
 
-### fread rather than read.csv, and converted in place to a data.frame so that
-### every base-R idiom below behaves exactly as it does locally.
+### fread rather than read.csv, converted to a plain data.frame so that the
+### base-R idioms below behave as they would on any data.frame.
 pv  <- data.table::fread(PVAL_CSV, showProgress = FALSE)
 data.table::setDF(pv)
 gif <- read.csv(GIF_CSV,  stringsAsFactors = FALSE)
@@ -171,7 +191,7 @@ cat("predictors:", paste(PRED_LAB[PREDS], collapse = ", "), "\n")
 ################### The figures ###############################################
 
 ### the joint test and the Riverside run
-save_fig(file.path(FIG_DIR, "quino_lfmm_manhattan"), 13, 7.2, function() {
+save_fig(file.path(FIG_DIR, paste0("lfmm_manhattan", SUFFIX)), 13, 7.2, function() {
   layout(matrix(1:2, ncol = 1), heights = c(1, 1.18))
   manhattan(ANALYSES[1], show_chr = FALSE)
   manhattan(ANALYSES[2])
@@ -179,7 +199,7 @@ save_fig(file.path(FIG_DIR, "quino_lfmm_manhattan"), 13, 7.2, function() {
 })
 
 ### one panel per predictor, every panel over the same loci
-save_fig(file.path(FIG_DIR, "quino_lfmm_manhattan_by_predictor"), 13,
+save_fig(file.path(FIG_DIR, paste0("lfmm_manhattan_by_predictor", SUFFIX)), 13,
          1.9 * length(PREDS) + 1.1, function() {
            layout(matrix(seq_along(PREDS), ncol = 1),
                   heights = c(rep(1, length(PREDS) - 1), 1.35))
@@ -192,12 +212,12 @@ save_fig(file.path(FIG_DIR, "quino_lfmm_manhattan_by_predictor"), 13,
 ### the same panels on their own, for talks
 for (a in ANALYSES) local({
   an <- a
-  save_fig(file.path(PANEL_DIR, paste0("quino_lfmm_manhattan_", an)), 11, 4.4,
+  save_fig(file.path(PANEL_DIR, paste0("lfmm_manhattan", SUFFIX, "_", an)), 11, 4.4,
            function() manhattan(an))
 })
 for (p in PREDS) local({
   pp <- p
-  save_fig(file.path(PANEL_DIR, paste0("quino_lfmm_manhattan_", pp)), 11, 4.4,
+  save_fig(file.path(PANEL_DIR, paste0("lfmm_manhattan", SUFFIX, "_", pp)), 11, 4.4,
            function() manhattan("full_per_predictor", pred = pp))
 })
 

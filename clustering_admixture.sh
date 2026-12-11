@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Author: Zachary G. MacDonald (zmacdona@ucr.edu)
+# Claude (Anthropic) was used to standardize and format this script.
 
 # ============================================================
 #  clustering_admixture.sh. ADMIXTURE on the same LD-pruned set as clustering_faststructure.sh.
@@ -37,8 +39,8 @@
 
 set -euo pipefail
 BASE="${BASE:-..}"   # project root; override with BASE=/path
-PRUNED="${PRUNED:-${BASE}/outputs/v2/variants/quino_pruned}"
-OUTDIR="${OUTDIR:-${BASE}/outputs/v2/admixture}"
+PRUNED="${PRUNED:-${BASE}/outputs/variants/quino_pruned}"
+OUTDIR="${OUTDIR:-${BASE}/outputs/admixture}"
 MODE="${MODE:-run}"
 
 KMAX="${KMAX:-6}"

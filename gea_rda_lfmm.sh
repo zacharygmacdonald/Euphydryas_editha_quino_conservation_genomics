@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Author: Zachary G. MacDonald (zmacdona@ucr.edu)
+# Claude (Anthropic) was used to standardize and format this script.
 
 # ============================================================
 #  gea_rda_lfmm.R. Builds the genotype sets the association analysis needs, then
@@ -21,10 +23,10 @@
 
 set -euo pipefail
 BASE="${BASE:-..}"   # project root; override with BASE=/path
-VCF="${VCF:-${BASE}/outputs/v2/variants/quino_variants.vcf.gz}"
-KEEP="${KEEP:-${BASE}/outputs/v2/quino_keep.txt}"
+VCF="${VCF:-${BASE}/outputs/variants/quino_variants.vcf.gz}"
+KEEP="${KEEP:-${BASE}/outputs/quino_keep.txt}"
 META="${META:-${BASE}/Euphydryas_metadata_vcf_order.csv}"
-OUTDIR="${OUTDIR:-${BASE}/outputs/v2/GEA}"
+OUTDIR="${OUTDIR:-${BASE}/outputs/GEA}"
 RSCRIPT="${RSCRIPT:-${SCRIPTS:-.}/gea_rda_lfmm.R}"
 PRED="${PRED:-${SDM_DIR:-../sdm}/ccgp/predictors/final_predictors/climatena_300m_reduced.tif}"
 

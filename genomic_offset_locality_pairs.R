@@ -1,10 +1,13 @@
-###  genomic_offset_locality_pairs.R. Two figure inputs: the offset between every pair of sampled
-### localities, and the position of every locality and translocation site in
-### the constrained ordination.
-### NOTHING IS REFITTED. No fitted RDA object was ever saved, so these are
-### built from the saved canonical coefficients, which is exactly what the
-### offset calculation uses. The script stops unless it reproduces genomic_offset_future_climate.R's
-### published climate offsets and genomic_offset_translocations.R's translocation offsets.
+### Author: Zachary G. MacDonald (zmacdona@ucr.edu)
+### Claude (Anthropic) was used to standardize and format this script.
+
+###  genomic_offset_locality_pairs.R. Two figure inputs: the offset between
+### every pair of sampled localities, and the position of every locality and
+### translocation site in the constrained ordination.
+### Positions are built from the canonical coefficients, which is what the
+### offset calculation itself uses, so no refitting is needed. The script stops
+### unless it reproduces the climate offsets and the translocation offsets
+### written by the two preceding steps.
 ### THE SCALING, which is the thing to get right.
 ### A site's position on constrained axis j is its standardised predictor
 ### vector times the canonical coefficients: P = Z B[, j]. The offset is NOT
@@ -21,23 +24,29 @@
 ###     sum_j w_j (a_j - b_j)^2 = sum_j (sqrt(w_j) a_j - sqrt(w_j) b_j)^2
 ### Use the raw columns to show the ordination and the scaled columns for any
 ### distance read off it.
-### THE WEIGHTS COME FROM THE CONDITIONED FIT, for both models. Only one
-### eig_prop vector was saved, and genomic_offset_future_climate.R applies it to both the conditioned
-### and unconditioned coefficients. That is genomic_offset_future_climate.R's existing behaviour and it is
-### reproduced here rather than corrected, because changing it would mean the
-### numbers no longer matched the published offsets.
-### ANZA AND McMILLAN APPEAR TWICE, and the two are not interchangeable. The
-### rows named Anza and McMillan are the permit coordinates. The offsets in genomic_offset_translocations.R
-### were computed from the SAMPLED coordinates, which are the rows Q21 and Q10
-### among the localities, because a source's position has to be the one tied to
-### real genotypes. Anza as given in the permit is 0.64 km from where Q21 was
-### sampled, about two pixels at 300 m.
+### EACH MODEL IS WEIGHTED BY ITS OWN EIGENVALUES, so the positions and the
+### pair offsets are written once per model and the weights differ between
+### them. offset_common.R sets out the weighting and why the axis count is
+### shared.
+### THE TRANSLOCATION SITES AND THE SAMPLED LOCALITIES ARE SEPARATE ROWS. The
+### rows named for the source and recipient sites are the sites themselves; the
+### Q-numbered rows are the localities where individuals were sampled. A source
+### site and the locality nearest it are a few hundred metres apart, so they
+### are close but not identical, and the site rows are what the translocation
+### offsets use.
 ### Usage: Rscript genomic_offset_locality_pairs.R OUT_DIR
 
 suppressPackageStartupMessages({library(terra)})
+### offset_common.R holds the shared offset weighting, placement, and distance
+### and sits beside this script. Set SCRIPT_DIR if it is kept elsewhere.
+SCRIPT_DIR <- local({
+  a <- grep("^--file=", commandArgs(FALSE), value = TRUE)
+  if (length(a)) dirname(sub("^--file=", "", a[1])) else "."
+})
+source(file.path(Sys.getenv("SCRIPT_DIR", SCRIPT_DIR), "offset_common.R"))
 BASE <- Sys.getenv("BASE", "..")
 INPUTS <- Sys.getenv("INPUTS", "inputs")
-V2   <- file.path(BASE, "outputs/v2")
+OUTPUTS   <- file.path(BASE, "outputs")
 args <- commandArgs(trailingOnly = TRUE)
 if (!length(args)) stop("usage: genomic_offset_locality_pairs.R OUT_DIR")
 OUT <- args[1]; dir.create(OUT, recursive = TRUE, showWarnings = FALSE)
@@ -54,7 +63,9 @@ USE <- c(continentality = "Normal_1991_2020_TD", temp_winter = "Normal_1991_2020
 CMAP <- c(continentality = "TD", temp_winter = "Tave_wt", temp_summer = "Tave_sm",
           precip_winter = "PPT_wt", precip_summer = "PPT_sm")
 NAX <- 4
-LAT_CUT <- 33.0
+LAT_CUT <- 33.0        # the latitude separating the two counties
+### The label each model carries in the output files, in the order written.
+MODEL_NAMES <- c(conditioned = "conditioned_PC1_3", unconditioned = "unconditioned")
 
 ### the translocation sites, WGS84. The coordinates are withheld from the
 ### public repository because they locate an endangered species. Supply them
@@ -64,7 +75,7 @@ SITES <- read.csv(Sys.getenv("SITES_FILE", file.path(INPUTS, "translocation_site
 
 ### the fit, and genomic_offset_future_climate.R's standardisation
 
-gea <- readRDS(file.path(V2, "GEA/quino_gea.rds"))
+gea <- readRDS(file.path(OUTPUTS, "GEA/quino_gea.rds"))
 present <- rast(PRESENT)[[USE]]; names(present) <- names(USE)
 meta <- read.csv(file.path(BASE, "Euphydryas_metadata_vcf_order.csv"), stringsAsFactors = FALSE)
 meta$sample <- trimws(meta$sample); meta <- meta[match(gea$samples, meta$sample), ]
@@ -75,29 +86,28 @@ env_ind <- terra::extract(present, ptsI)[, -1]
 ctr <- colMeans(env_ind); sdv <- apply(env_ind, 2, sd)
 Zi <- scale(env_ind, center = ctr, scale = sdv)
 
-naxes <- sum(gea$part_axis[["Pr(>F)"]] < 0.05, na.rm = TRUE); if (naxes < 1) naxes <- 1
-stopifnot(naxes == NAX)
-ev <- as.numeric(gea$eig_prop)[seq_len(NAX)]
-W  <- ev / sum(ev)
-SW <- sqrt(W)
-MODELS <- list(conditioned_PC1_3 = gea$coef_part, unconditioned = gea$coef_full)
-posf <- function(B, Z) {
-  keep <- intersect(rownames(B), colnames(Z))
-  as.matrix(Z[, keep, drop = FALSE]) %*% B[keep, seq_len(NAX), drop = FALSE]
-}
-wd1 <- function(a, b) sqrt(sum(W * (a - b)^2))
-cat(sprintf("axes %d, weights %s\n", NAX, paste(round(W, 6), collapse = ", ")))
+stopifnot(offset_axis_count(gea) == NAX)
+### One entry per model: its coefficients, its own axis weights, and the square
+### roots of those weights, which are what the scaled position columns use.
+MODELS <- setNames(lapply(names(MODEL_NAMES), function(m)
+  list(B = offset_coefficients(gea, m),
+       W = offset_axis_weights(gea, m, NAX))), MODEL_NAMES)
+for (mn in names(MODELS))
+  cat(sprintf("%-18s axes %d, weights %s\n", mn, NAX,
+              paste(round(MODELS[[mn]]$W, 6), collapse = ", ")))
 
-### genomic_offset_future_climate.R's published offsets must come back out
-chk <- read.csv(file.path(V2, "offset/offset_by_individual.csv"), stringsAsFactors = FALSE)
+### the climate offsets of the preceding step must come back out
+chk <- read.csv(file.path(OUTPUTS, "offset/offset_by_individual.csv"), stringsAsFactors = FALSE)
 chk <- chk[match(gea$samples, chk$sample), ]
-Pn_i <- posf(gea$coef_part, Zi)
+W_COND <- MODELS[[MODEL_NAMES[["conditioned"]]]]$W
+posf <- function(B, Z) rda_position(B, Z, NAX)
+Pn_i <- posf(offset_coefficients(gea, "conditioned"), Zi)
 for (S in names(SCEN)) {
   pr <- rast(SCEN[[S]]); cl <- pr[[CMAP]]; names(cl) <- names(CMAP)
   fut <- c(cl, present[[setdiff(names(USE), names(CMAP))]])[[names(USE)]]
   Zf <- scale(terra::extract(fut, ptsI)[, -1], center = ctr, scale = sdv)
-  d <- max(abs(sqrt(as.numeric(((posf(gea$coef_part, Zf) - Pn_i)^2) %*% W)) -
-               chk[[paste0("offset_", S)]]))
+  d <- max(abs(weighted_offset(Pn_i, posf(offset_coefficients(gea, "conditioned"), Zf),
+                               W_COND) - chk[[paste0("offset_", S)]]))
   cat(sprintf("  %s reproduces genomic_offset_future_climate.R to %.3e\n", S, d))
   if (d > 1e-8) stop("genomic_offset_future_climate.R's offsets are not reproduced")
 }
@@ -125,7 +135,7 @@ county <- sapply(LOCS, function(l) if (mean(meta$lat[loc == l]) >= LAT_CUT) "Riv
 
 prows <- list()
 for (mn in names(MODELS)) {
-  B <- MODELS[[mn]]
+  B <- MODELS[[mn]]$B; SW <- sqrt(MODELS[[mn]]$W)
   for (set in c("locality", "site")) {
     Z <- if (set == "locality") Zl else Zs
     P <- posf(B, Z)
@@ -146,7 +156,9 @@ cat(sprintf("\nrda_site_positions.csv: %d rows (%d sites x %d models)\n",
 
 ### locality_pair_offsets.csv
 
-Pl <- lapply(MODELS, function(B) { P <- posf(B, Zl); rownames(P) <- LOCS; P })
+Pl <- lapply(MODELS, function(m) { P <- posf(m$B, Zl); rownames(P) <- LOCS; P })
+pair_offset <- function(mn, a, b)
+  weighted_offset(Pl[[mn]][a, ], Pl[[mn]][b, ], MODELS[[mn]]$W)
 rows <- list()
 for (i in seq_len(length(LOCS) - 1)) for (j in (i + 1):length(LOCS)) {
   a <- LOCS[i]; b <- LOCS[j]
@@ -155,8 +167,8 @@ for (i in seq_len(length(LOCS) - 1)) for (j in (i + 1):length(LOCS)) {
     pair_type = if (county[[a]] != county[[b]]) "between"
                 else if (county[[a]] == "Riverside") "within_Riverside" else "within_SanDiego",
     elev1 = unname(elev[a]), elev2 = unname(elev[b]),
-    offset_conditioned = wd1(Pl$conditioned_PC1_3[a, ], Pl$conditioned_PC1_3[b, ]),
-    offset_unconditioned = wd1(Pl$unconditioned[a, ], Pl$unconditioned[b, ]),
+    offset_conditioned   = pair_offset(MODEL_NAMES[["conditioned"]],   a, b),
+    offset_unconditioned = pair_offset(MODEL_NAMES[["unconditioned"]], a, b),
     env_distance = sqrt(sum((Zl[a, ] - Zl[b, ])^2)), stringsAsFactors = FALSE)
 }
 PAIRS <- do.call(rbind, rows)
@@ -165,48 +177,57 @@ cat(sprintf("locality_pair_offsets.csv: %d rows\n", nrow(PAIRS)))
 cat("  pair types:", paste(sprintf("%s %d", names(table(PAIRS$pair_type)),
                                    as.integer(table(PAIRS$pair_type))), collapse = ", "), "\n")
 
-### the check: Anza to Hidden Valley, from both files, against genomic_offset_translocations.R
+### THE CHECK. Every translocation offset written by the preceding step must
+### come back out of the position table, in two ways: as the weighted distance
+### between the two sites' raw coordinates, and as plain Euclidean distance
+### between their scaled coordinates. Both sites of a pair are site rows, since
+### that is how the offset is defined. A pair of sampled localities is checked
+### the same way against locality_pair_offsets.csv, which confirms that the
+### two files share one scale.
 
-pub <- read.csv(file.path(V2, "translocation_offset/translocation_offset.csv"),
+pub <- read.csv(file.path(OUTPUTS, "translocation_offset/translocation_offset.csv"),
                 stringsAsFactors = FALSE)
-pub <- pub[pub$pair == "Anza to Hidden Valley", ]
-cat("\n=== Anza to Hidden Valley ===\n")
-bad <- 0
-for (mn in names(MODELS)) {
-  want <- pub$offset[pub$model == mn]
-  ### from rda_site_positions.csv: weighted distance on the raw columns, and
-  ### plain Euclidean on the scaled columns, between Q21 and Hidden Valley
-  q <- POS[POS$site == "Q21" & POS$model == mn, ]
-  h <- POS[POS$site == "Hidden Valley" & POS$model == mn, ]
-  raw <- sqrt(sum(W * (unlist(q[paste0("RDA", 1:NAX)]) - unlist(h[paste0("RDA", 1:NAX)]))^2))
-  scl <- sqrt(sum((unlist(q[paste0("RDA", 1:NAX, "_w")]) -
-                   unlist(h[paste0("RDA", 1:NAX, "_w")]))^2))
-  cat(sprintf("  %-18s published %.6f | positions, weighted %.6f | positions, Euclidean on scaled %.6f\n",
-              mn, want, raw, scl))
-  if (abs(raw - want) > 1e-9 || abs(scl - want) > 1e-9) bad <- bad + 1
+pub <- pub[!is.na(pub$reference_pairs), ]       # the site-to-site pairs
+if (!nrow(pub)) stop("the translocation table carries no site-to-site pair")
+dist_from_positions <- function(a, b, mn, scaled) {
+  cols <- paste0("RDA", seq_len(NAX), if (scaled) "_w" else "")
+  x <- POS[POS$site == a & POS$model == mn, ]
+  y <- POS[POS$site == b & POS$model == mn, ]
+  if (!nrow(x) || !nrow(y)) stop("no position row for ", a, " or ", b, " under ", mn)
+  d2 <- (unlist(x[cols]) - unlist(y[cols]))^2
+  sqrt(sum(if (scaled) d2 else MODELS[[mn]]$W * d2))
 }
-### and the same pair's place in locality_pair_offsets.csv: Q21 is a locality,
-### Hidden Valley is not, so the pair itself is not a row there. What IS
-### checkable is that the two files use one scale, shown by a locality pair.
-tp <- PAIRS[PAIRS$loc1 == "Q21" & PAIRS$loc2 == "Q10", ]
-if (!nrow(tp)) tp <- PAIRS[PAIRS$loc1 == "Q10" & PAIRS$loc2 == "Q21", ]
+cat("\n=== every translocation pair, against the position table ===\n")
+bad <- 0
+for (i in seq_len(nrow(pub))) {
+  mn <- pub$model[i]
+  if (!mn %in% names(MODELS)) next
+  raw <- dist_from_positions(pub$source_site[i], pub$recipient[i], mn, FALSE)
+  scl <- dist_from_positions(pub$source_site[i], pub$recipient[i], mn, TRUE)
+  ok <- abs(raw - pub$offset[i]) <= 1e-9 && abs(scl - pub$offset[i]) <= 1e-9
+  if (!ok) bad <- bad + 1
+  cat(sprintf("  %-32s %-18s as written %.6f | weighted %.6f | scaled %.6f %s\n",
+              pub$pair[i], mn, pub$offset[i], raw, scl, if (ok) "" else "DIFFER"))
+}
+
+### A pair of sampled localities, to confirm one scale across the two files.
+lp <- PAIRS[1, ]
 for (mn in names(MODELS)) {
-  a <- Pl[[mn]]["Q21", ]; b <- Pl[[mn]]["Q10", ]
-  fromfile <- tp[[if (mn == "conditioned_PC1_3") "offset_conditioned" else "offset_unconditioned"]]
-  q <- POS[POS$site == "Q21" & POS$model == mn, ]; o <- POS[POS$site == "Q10" & POS$model == mn, ]
-  viapos <- sqrt(sum((unlist(q[paste0("RDA", 1:NAX, "_w")]) -
-                      unlist(o[paste0("RDA", 1:NAX, "_w")]))^2))
-  cat(sprintf("  Q21 to Q10, %-18s pair file %.6f | from positions %.6f %s\n",
-              mn, fromfile, viapos, if (abs(fromfile - viapos) < 1e-9) "match" else "DIFFER"))
+  fromfile <- lp[[if (mn == MODEL_NAMES[["conditioned"]]) "offset_conditioned"
+                  else "offset_unconditioned"]]
+  viapos <- dist_from_positions(lp$loc1, lp$loc2, mn, TRUE)
+  cat(sprintf("  %s to %s, %-18s pair file %.6f | from positions %.6f %s\n",
+              lp$loc1, lp$loc2, mn, fromfile, viapos,
+              if (abs(fromfile - viapos) < 1e-9) "match" else "DIFFER"))
   if (abs(fromfile - viapos) > 1e-9) bad <- bad + 1
 }
 if (bad) stop(bad, " checks failed") else cat("\nall checks pass\n")
 
 writeLines(c(
 "# RDA figure inputs: the scaling", "",
-"Written by `genomic_offset_locality_pairs.R`. Nothing was refitted; no fitted",
-"RDA object was ever saved, so these come from the saved canonical coefficients,",
-"which is what the offset calculation itself uses.", "",
+"Written by `genomic_offset_locality_pairs.R`, from the canonical coefficients",
+"of the saved fit, which is what the offset calculation itself uses. Nothing is",
+"refitted.", "",
 "## Positions", "",
 "A site's position on constrained axis j is its standardised predictor vector",
 "times the canonical coefficients. Predictors are standardised on the centre and",
@@ -221,15 +242,17 @@ writeLines(c(
 "- `RDA1_w` to `RDA4_w`: each multiplied by `sqrt(w_j)`. Plain Euclidean distance on",
 "  these is identically the offset, since",
 "  `sum_j w_j (a_j - b_j)^2 = sum_j (sqrt(w_j) a_j - sqrt(w_j) b_j)^2`.", "",
-sprintf("Four axes, weights %s, from the conditioned fit.", paste(round(W, 6), collapse = ", ")),
-"genomic_offset_future_climate.R applies that one weight vector to both models, and that is reproduced here",
-"rather than corrected, because changing it would break agreement with the",
-"published offsets.", "",
-"## Anza and McMillan appear twice", "",
-"The rows named `Anza` and `McMillan` are the permit coordinates. The published",
-"offsets were computed from the SAMPLED coordinates, which are localities `Q21`",
-"and `Q10`. Anza as given in the permit is 0.64 km from where Q21 was sampled,",
-"about two pixels at 300 m. Use Q21 and Q10 to reproduce the offsets.", "",
+sprintf("%d axes per model. Each model is weighted by its own share of", NAX),
+"constrained variance, so the two differ:", "",
+paste(sprintf("- `%s`: %s", names(MODELS),
+              sapply(MODELS, function(m) paste(round(m$W, 6), collapse = ", "))),
+      collapse = "\n"), "",
+"## Translocation sites and sampled localities are separate rows", "",
+"Rows whose `site_type` is `translocation_site` are the sites themselves. Rows",
+"whose `site_type` is `sampled_locality` are the localities individuals came",
+"from, named by their location identifier. A source site and the locality",
+"nearest it are a few hundred metres apart, so they are close but not the same",
+"row; the translocation offsets use the site rows.", "",
 "## Caveat", "",
 "The conditioned model explains 0.66% of genetic variation and the unconditioned",
 "2.03%. Offset is unvalidated against fitness."),

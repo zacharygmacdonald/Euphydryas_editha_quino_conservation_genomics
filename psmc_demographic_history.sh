@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Author: Zachary G. MacDonald (zmacdona@ucr.edu)
+# Claude (Anthropic) was used to standardize and format this script.
 
 # ============================================================
 #  psmc_demographic_history.sh. PSMC, one array task per individual: the individual with the
@@ -62,7 +64,7 @@
 # (CONSENSUS, SAMPLES, CHROMS, OUTDIR, SAMPLE, MIN_CALLABLE, MIN_HETBINS,
 # PSMC_N, R_LIST) so the same script can be pointed at a subset. The defaults
 # are the production values.
-# OUTPUTS, per individual, in outputs/v2/psmc/
+# OUTPUTS, per individual, in outputs/psmc/
 #   <sample>.consensus.fa.gz, <sample>.psmcfa, <sample>.het.tsv,
 #   <sample>.r<R>.psmc (fitted) and <sample>.r<R>.psmc.unfitted
 # ============================================================
@@ -72,9 +74,9 @@ set -euo pipefail
 BASE="${BASE:-..}"   # project root; override with BASE=/path
 SOFT="${PSMC_DIR:?set PSMC_DIR to the directory holding the psmc, fq2psmcfa and psmc_plot.pl binaries}"
 CHROMS="${CHROMS:-${BASE}/all_sites/chromosomes.txt}"
-CONSENSUS="${CONSENSUS:-${BASE}/outputs/v2/psmc/consensus}"
-SAMPLES="${SAMPLES:-${BASE}/outputs/v2/psmc/psmc_samples.txt}"
-OUTDIR="${OUTDIR:-${BASE}/outputs/v2/psmc}"
+CONSENSUS="${CONSENSUS:-${BASE}/outputs/psmc/consensus}"
+SAMPLES="${SAMPLES:-${BASE}/outputs/psmc/psmc_samples.txt}"
+OUTDIR="${OUTDIR:-${BASE}/outputs/psmc}"
 
 MIN_CALLABLE="${MIN_CALLABLE:-10000000}"   # fewer callable sites than this means something upstream failed
 MIN_HETBINS="${MIN_HETBINS:-10000}"        # heterozygous 100 bp bins; without them PSMC has nothing to fit

@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# Author: Zachary G. MacDonald (zmacdona@ucr.edu)
+# Claude (Anthropic) was used to standardize and format this script.
 # ============================================================
 #  locality_environmental_values.py. The inputs for the MLPE analysis of isolation by distance,
 # resistance, and environment, which is run separately in R.
@@ -18,7 +20,7 @@ import csv
 import os
 import sys
 BASE = os.environ.get("BASE", "..")
-OUT = sys.argv[1] if len(sys.argv) > 1 else f"{BASE}/outputs/v2/mlpe_inputs"
+OUT = sys.argv[1] if len(sys.argv) > 1 else f"{BASE}/outputs/mlpe_inputs"
 VARS = ["continentality", "temp_winter", "temp_summer", "precip_winter",
         "precip_summer", "EVI_median", "heatload"]
 
@@ -27,12 +29,12 @@ def main():
     os.makedirs(OUT, exist_ok=True)
 
     ### the distance matrix, with names
-    ids = [l.split()[1] for l in open(f"{BASE}/outputs/v2/landscape/quino_ibd.mdist.id")]
-    M = [l.split() for l in open(f"{BASE}/outputs/v2/landscape/quino_ibd.mdist").read().splitlines()]
+    ids = [l.split()[1] for l in open(f"{BASE}/outputs/landscape/quino_ibd.mdist.id")]
+    M = [l.split() for l in open(f"{BASE}/outputs/landscape/quino_ibd.mdist").read().splitlines()]
     n = len(ids)
     if len(M) != n or any(len(r) != n for r in M):
         sys.exit(f"ERROR: the matrix is not {n} by {n}")
-    keep = sorted(l.strip() for l in open(f"{BASE}/outputs/v2/quino_keep.txt") if l.strip())
+    keep = sorted(l.strip() for l in open(f"{BASE}/outputs/quino_keep.txt") if l.strip())
     if sorted(ids) != keep:
         sys.exit("ERROR: the matrix individuals are not the Quino keep list")
     asym = max(abs(float(M[i][j]) - float(M[j][i])) for i in range(n) for j in range(n))
@@ -46,7 +48,7 @@ def main():
     print(f"quino_ibd_matrix.csv: {n} by {n}, asymmetry {asym:.1e}, diagonal {diag:.1e}")
 
     ### the environment, one row per locality, unscaled, as the GEA extracted it
-    rows = list(csv.DictReader(open(f"{BASE}/outputs/v2/GEA/environment_extracted.csv")))
+    rows = list(csv.DictReader(open(f"{BASE}/outputs/GEA/environment_extracted.csv")))
     byloc = {}
     for r in rows:
         byloc.setdefault(r["location_ID"], []).append(r)

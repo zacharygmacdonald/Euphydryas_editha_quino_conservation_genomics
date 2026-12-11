@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# Author: Zachary G. MacDonald (zmacdona@ucr.edu)
+# Claude (Anthropic) was used to standardize and format this script.
 # ============================================================
 #  runs_of_homozygosity_ages.py. How far back do runs of homozygosity of a given length reach?
 # WHY IT MATTERS. PSMC and SMC++ cannot resolve the last few thousand
@@ -21,7 +23,7 @@
 import os
 import sys
 BASE = os.environ.get("BASE", "..")
-OUT = sys.argv[1] if len(sys.argv) > 1 else f"{BASE}/outputs/v2/checks"
+OUT = sys.argv[1] if len(sys.argv) > 1 else f"{BASE}/outputs/checks"
 ### sex-averaged rates per bp per generation, and the same in cM/Mb
 RATES = [float(x) for x in os.environ.get("RATES", "5e-9 1e-8 2.5e-8 5e-8").split()]
 LENGTHS = [int(x) for x in os.environ.get("LENGTHS", "10000 100000 500000 1000000").split()]

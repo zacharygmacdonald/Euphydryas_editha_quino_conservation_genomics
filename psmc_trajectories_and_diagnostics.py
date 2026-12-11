@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# Author: Zachary G. MacDonald (zmacdona@ucr.edu)
+# Claude (Anthropic) was used to standardize and format this script.
 """
 psmc_trajectories_and_diagnostics.py. Parses the PSMC output files into three tables.
 
@@ -34,8 +36,8 @@ import sys, os, re, glob, csv
 from statistics import median
 BASE = os.environ.get("BASE", "..")
 INPUTS = os.environ.get("INPUTS", "inputs")
-PSMCDIR = sys.argv[1] if len(sys.argv) > 1 else f"{BASE}/outputs/v2/psmc"
-OUT = sys.argv[2] if len(sys.argv) > 2 else f"{BASE}/outputs/v2/checks"
+PSMCDIR = sys.argv[1] if len(sys.argv) > 1 else f"{BASE}/outputs/psmc"
+OUT = sys.argv[2] if len(sys.argv) > 2 else f"{BASE}/outputs/checks"
 
 MU = 2.9e-9          # per base per generation, from scaling_decisions.tsv
 BIN = 100            # psmcfa bin size
@@ -173,8 +175,8 @@ with open(f"{OUT}/psmc_interval_diagnostics.tsv", "w", newline="") as fh:
 ### recent size tracks sequencing depth across genomes: if it does, the shape
 ### at the recent end is being driven by coverage rather than by history.
 depth = {}
-for cand in (f"{BASE}/outputs/v2/checks/per_individual_depth_het.tsv",
-             f"{BASE}/outputs/v2/figure_data/v2_per_individual.tsv"):
+for cand in (f"{BASE}/outputs/checks/per_individual_depth_het.tsv",
+             f"{BASE}/outputs/figure_data/per_individual.tsv"):
     if not os.path.exists(cand):
         continue
     with open(cand) as fh:

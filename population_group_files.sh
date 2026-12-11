@@ -1,15 +1,17 @@
 #!/usr/bin/env bash
+# Author: Zachary G. MacDonald (zmacdona@ucr.edu)
+# Claude (Anthropic) was used to standardize and format this script.
 # ============================================================
 #  population_group_files.sh. Population files for pixy.
 # Each file is headerless and tab separated, sample then population, which
-# is the format pixy expects. Membership comes from outputs/v2/quino_keep.txt
+# is the format pixy expects. Membership comes from outputs/quino_keep.txt
 # (the 59 individuals defined in depth_bounds_per_individual.sh) and from the metadata, read with
 # Python's csv module because the file is quoted, has CRLF endings, and
 # contains commas inside quoted fields. Splitting on commas instead would
 # misread any field that contains one.
 # FOUR GROUPINGS
 #   elevation   localities at or above 1,100 m against the rest. Those above
-#               are the Anza-area sites identified by Parmesan et al. (2015)
+#               are the high-elevation sites identified by Parmesan et al. (2015)
 #               as the region of recent upslope expansion, and this is the
 #               comparison the colonisation test turns on. The groups are
 #               unequal: 13 individuals high, 46 low.
@@ -46,12 +48,12 @@ set -euo pipefail
 BASE="${BASE:-..}"   # project root; override with BASE=/path
 INPUTS="${INPUTS:-inputs}"
 META="${META:-${BASE}/Euphydryas_metadata_vcf_order.csv}"
-KEEP="${KEEP:-${BASE}/outputs/v2/quino_keep.txt}"
+KEEP="${KEEP:-${BASE}/outputs/quino_keep.txt}"
 ### Elevations are per locality, read only.
 ELEV="${ELEV:-${INPUTS}/locality_elevations.tsv}"
-OUTDIR="${OUTDIR:-${BASE}/outputs/v2/pops}"
+OUTDIR="${OUTDIR:-${BASE}/outputs/pops}"
 
-ELEV_CUT="${ELEV_CUT:-1100}"   # metres; separates the Anza-area localities from the rest
+ELEV_CUT="${ELEV_CUT:-1100}"   # metres; separates the high-elevation localities from the rest
 LAT_CUT="${LAT_CUT:-33.0}"     # degrees; the Riverside and San Diego split
 MIN_N="${MIN_N:-2}"            # fewest individuals for a locality to be its own population
 NREP="${NREP:-5}"              # equal-sample-size replicates

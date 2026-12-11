@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Author: Zachary G. MacDonald (zmacdona@ucr.edu)
+# Claude (Anthropic) was used to standardize and format this script.
 
 # ============================================================
 #  clustering_faststructure.sh. fastSTRUCTURE on the LD-pruned variant set from biallelic_snp_set_and_ld_pruning.sh.
@@ -29,17 +31,17 @@
 # OUTDIR, KMAX, NREP, REP, MODE, EXPECT) so the same script runs on a small
 # fileset.
 # OUTPUTS
-#   outputs/v2/fastSTRUCTURE/replicate_<n>/quino.<K>.meanQ
-#   outputs/v2/fastSTRUCTURE/replicate_<n>/chooseK.txt
-#   outputs/v2/fastSTRUCTURE/sample_order.txt
-#   outputs/v2/fastSTRUCTURE/chooseK_summary.tsv   (MODE=combine)
+#   outputs/fastSTRUCTURE/replicate_<n>/quino.<K>.meanQ
+#   outputs/fastSTRUCTURE/replicate_<n>/chooseK.txt
+#   outputs/fastSTRUCTURE/sample_order.txt
+#   outputs/fastSTRUCTURE/chooseK_summary.tsv   (MODE=combine)
 # ============================================================
 
 
 set -euo pipefail
 BASE="${BASE:-..}"   # project root; override with BASE=/path
-PRUNED="${PRUNED:-${BASE}/outputs/v2/variants/quino_pruned}"
-OUTDIR="${OUTDIR:-${BASE}/outputs/v2/fastSTRUCTURE}"
+PRUNED="${PRUNED:-${BASE}/outputs/variants/quino_pruned}"
+OUTDIR="${OUTDIR:-${BASE}/outputs/fastSTRUCTURE}"
 MODE="${MODE:-run}"
 
 KMAX="${KMAX:-6}"

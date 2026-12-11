@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Author: Zachary G. MacDonald (zmacdona@ucr.edu)
+# Claude (Anthropic) was used to standardize and format this script.
 
 # ============================================================
 #  genetic_distance_ibs.sh. Pairwise genetic distance between individuals, for the
@@ -8,7 +10,7 @@
 # estimated, and a minimum-n filter would discard most localities. Individual
 # pairs give 1,711 comparisons rather than a couple of dozen, and the
 # resulting non-independence is what MLPE is built to handle.
-# The keep list is the Quino list. It is outputs/v2/quino_keep.txt, the 59
+# The keep list is the Quino list. It is outputs/quino_keep.txt, the 59
 # individuals, and the script stops unless exactly those individuals are
 # present. Deriving the list from the metadata instead, as every individual
 # with coordinates that is not excluded, would give the statewide set of about
@@ -43,18 +45,18 @@
 # ------------------------------------------------------------------
 # KEEP, OUTDIR, THIN_N, EXPECT) so the same script runs on a small fileset.
 # OUTPUTS
-#   outputs/v2/landscape/quino_ibd.mdist      1-IBS distance, square matrix
-#   outputs/v2/landscape/quino_ibd.mdist.id   row order
-#   outputs/v2/landscape/quino_ibd.mibs       IBS matrix
-#   outputs/v2/landscape/quino_ibd_thin.*     thinned PLINK set for R
+#   outputs/landscape/quino_ibd.mdist      1-IBS distance, square matrix
+#   outputs/landscape/quino_ibd.mdist.id   row order
+#   outputs/landscape/quino_ibd.mibs       IBS matrix
+#   outputs/landscape/quino_ibd_thin.*     thinned PLINK set for R
 # ============================================================
 
 
 set -euo pipefail
 BASE="${BASE:-..}"   # project root; override with BASE=/path
-PLINKSET="${PLINKSET:-${BASE}/outputs/v2/variants/quino}"
-KEEP="${KEEP:-${BASE}/outputs/v2/quino_keep.txt}"
-OUTDIR="${OUTDIR:-${BASE}/outputs/v2/landscape}"
+PLINKSET="${PLINKSET:-${BASE}/outputs/variants/quino}"
+KEEP="${KEEP:-${BASE}/outputs/quino_keep.txt}"
+OUTDIR="${OUTDIR:-${BASE}/outputs/landscape}"
 THIN_N="${THIN_N:-500000}"   # markers in the subset transferred to R
 THIN_SEED="${THIN_SEED:-1}"
 EXPECT="${EXPECT:-59}"

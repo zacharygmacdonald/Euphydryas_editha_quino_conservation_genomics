@@ -1,3 +1,6 @@
+### Author: Zachary G. MacDonald (zmacdona@ucr.edu)
+### Claude (Anthropic) was used to standardize and format this script.
+
 ### ============================================================
 ###  lfmm_diagnostics_and_thresholds.R. Diagnostics for the latent-factor association analyses, in a
 ### form a figure script can read without being handed every locus.
@@ -34,9 +37,9 @@
 ### Usage: Rscript lfmm_diagnostics_and_thresholds.R [OUTDIR]
 ### ============================================================
 BASE <- Sys.getenv("BASE", "..")
-V2   <- file.path(BASE, "outputs/v2")
+OUTPUTS   <- file.path(BASE, "outputs")
 args <- commandArgs(trailingOnly = TRUE)
-OUT  <- if (length(args) >= 1) args[1] else file.path(V2, "checks")
+OUT  <- if (length(args) >= 1) args[1] else file.path(OUTPUTS, "checks")
 dir.create(OUT, showWarnings = FALSE, recursive = TRUE)
 
 FDR    <- 0.05
@@ -63,7 +66,7 @@ bin_counts <- function(p) {
 }
 
 for (f in FITS) {
-  path <- file.path(V2, f$rds)
+  path <- file.path(OUTPUTS, f$rds)
   if (!file.exists(path)) { notes <- c(notes, sprintf("%s: %s absent", f$key, f$rds)); next }
   g <- readRDS(path)
   for (nm in c("lfmm_p", "lfmm_padj", "loci", "gif")) {
@@ -131,12 +134,12 @@ for (f in FITS) {
 ### holds only summaries.
 BYVAR <- NULL
 for (cand in c("GEA_byvar2/quino_lfmm_byvar.rds", "GEA_byvar/quino_lfmm_byvar.rds")) {
-  if (file.exists(file.path(V2, cand))) { BYVAR <- cand; break }
+  if (file.exists(file.path(OUTPUTS, cand))) { BYVAR <- cand; break }
 }
 byvar_full <- FALSE
 byvar_padj <- NULL; byvar_obj <- NULL
 if (!is.null(BYVAR)) {
-  b <- readRDS(file.path(V2, BYVAR))
+  b <- readRDS(file.path(OUTPUTS, BYVAR))
   byvar_full <- !is.null(b$zscores) && !is.null(b$pvalues)
   if (byvar_full) {
     preds <- b$predictors
@@ -190,7 +193,7 @@ if (!is.null(BYVAR)) {
     notes <- c(notes, sprintf(
       "full_per_predictor: full distributions, p-values and z-scores read from %s.", BYVAR))
   } else {
-    x <- read.csv(file.path(V2, "GEA_byvar/quino_lfmm_by_predictor.csv"))
+    x <- read.csv(file.path(OUTPUTS, "GEA_byvar/quino_lfmm_by_predictor.csv"))
     for (i in seq_len(nrow(x)))
       gif_rows[[length(gif_rows) + 1]] <- data.frame(
         analysis = "full_per_predictor", label = "full 59, per predictor, z test",
@@ -207,7 +210,7 @@ if (!is.null(BYVAR)) {
 } else notes <- c(notes, "full_per_predictor: no byvar fit found")
 
 ### ---- the K sweep: gif and hit counts only ----
-sw <- file.path(V2, "GEA_riverside/quino_lfmm_k_sweep.csv")
+sw <- file.path(OUTPUTS, "GEA_riverside/quino_lfmm_k_sweep.csv")
 if (file.exists(sw)) {
   x <- read.csv(sw)
   for (i in seq_len(nrow(x))) {
@@ -249,7 +252,7 @@ add <- function(analysis, label, K, loci, p, padj, predictor = "") {
     p = p, p_adjusted = padj, z_sign = NA_integer_, stringsAsFactors = FALSE)
 }
 for (f in FITS) {
-  path <- file.path(V2, f$rds)
+  path <- file.path(OUTPUTS, f$rds)
   if (!file.exists(path)) next
   g <- readRDS(path)
   i <- match(g$lfmm_hits, g$loci)
@@ -284,7 +287,7 @@ if (!is.null(byvar_obj) && byvar_full) {
     "F test with no direction."))
   rm(b); gc(full = TRUE)
 } else if (!is.null(BYVAR)) {
-  bb <- readRDS(file.path(V2, BYVAR)); jr <- file.path(V2, "GEA/quino_gea.rds")
+  bb <- readRDS(file.path(OUTPUTS, BYVAR)); jr <- file.path(OUTPUTS, "GEA/quino_gea.rds")
   if (file.exists(jr)) {
     j <- readRDS(jr); keep <- which(bb$any_hit); lo <- bb$loci[keep]
     i <- match(lo, j$loci)

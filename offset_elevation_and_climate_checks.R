@@ -1,3 +1,6 @@
+### Author: Zachary G. MacDonald (zmacdona@ucr.edu)
+### Claude (Anthropic) was used to standardize and format this script.
+
 ### ============================================================
 ###  offset_elevation_and_climate_checks.R. Is the genomic offset telling us about genetics, or about
 ### how much the climate changes at each site?
@@ -15,7 +18,7 @@ suppressPackageStartupMessages(library(terra))
 BASE <- Sys.getenv("BASE", "..")
 INPUTS <- Sys.getenv("INPUTS", "inputs")
 args <- commandArgs(trailingOnly = TRUE)
-OUT  <- if (length(args) >= 1) args[1] else file.path(BASE, "outputs/v2/checks")
+OUT  <- if (length(args) >= 1) args[1] else file.path(BASE, "outputs/checks")
 dir.create(OUT, recursive = TRUE, showWarnings = FALSE)
 SD <- Sys.getenv("SDM_DIR", Sys.getenv("SDM_DIR", "../sdm"))
 NPERM <- as.integer(Sys.getenv("NPERM", "20000"))
@@ -26,14 +29,14 @@ USE <- c(continentality="Normal_1991_2020_TD", temp_winter="Normal_1991_2020_Tav
 CM <- c(continentality="TD", temp_winter="Tave_wt", temp_summer="Tave_sm",
         precip_winter="PPT_wt", precip_summer="PPT_sm")
 
-env <- read.csv(file.path(BASE, "outputs/v2/GEA/environment_extracted.csv"))
+env <- read.csv(file.path(BASE, "outputs/GEA/environment_extracted.csv"))
 loc <- env[!duplicated(env$location_ID), ]
-off <- read.csv(file.path(BASE, "outputs/v2/offset/offset_by_locality.csv"))
+off <- read.csv(file.path(BASE, "outputs/offset/offset_by_locality.csv"))
 off <- off[match(loc$location_ID, off$location_ID), ]
 el  <- read.delim(file.path(INPUTS, "locality_elevations.tsv"),
                   header = FALSE, col.names = c("loc", "e"))
 elev <- el$e[match(loc$location_ID, el$loc)]
-cty <- read.delim(file.path(BASE, "outputs/v2/pops/pop_county.txt"),
+cty <- read.delim(file.path(BASE, "outputs/pops/pop_county.txt"),
                   header = FALSE, col.names = c("s", "c"))
 m <- env[match(cty$s, env$sample), ]
 loc_county <- tapply(as.character(cty$c), m$location_ID, function(x) x[1])
@@ -74,7 +77,7 @@ for (S in c("ssp245","ssp370","ssp585")) {
 write.table(res, file.path(OUT, "offset_checks.tsv"), sep = "\t", quote = FALSE, row.names = FALSE)
 
 ### how much of the elevation pattern in the conditioning is structure
-g <- readRDS(file.path(BASE, "outputs/v2/GEA/quino_gea.rds"))
+g <- readRDS(file.path(BASE, "outputs/GEA/quino_gea.rds"))
 pcs <- as.matrix(g$pcs)
 meta <- read.csv(file.path(BASE, "Euphydryas_metadata_vcf_order.csv"), stringsAsFactors = FALSE)
 meta$sample <- trimws(meta$sample); mm <- meta[match(g$samples, meta$sample), ]

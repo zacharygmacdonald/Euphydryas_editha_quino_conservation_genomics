@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Author: Zachary G. MacDonald (zmacdona@ucr.edu)
+# Claude (Anthropic) was used to standardize and format this script.
 
 # ============================================================
 #  callable_sites_and_heterozygosity.sh. Per-individual callable sites, heterozygosity, and callable
@@ -34,9 +36,9 @@
 # OUTDIR, CHRNAME, FAI, NAUTO) so the same script can be pointed at a subset.
 # The defaults are the production values.
 # OUTPUTS
-#   outputs/v2/callable/counts/<chr>.callable_het.tsv   per autosome
-#   outputs/v2/callable/bed/<sample>.<chr>.bed          per individual, per autosome
-#   outputs/v2/callable/heterozygosity.tsv              genome-wide (MODE=combine)
+#   outputs/callable/counts/<chr>.callable_het.tsv   per autosome
+#   outputs/callable/bed/<sample>.<chr>.bed          per individual, per autosome
+#   outputs/callable/heterozygosity.tsv              genome-wide (MODE=combine)
 # ============================================================
 
 
@@ -44,9 +46,9 @@ set -euo pipefail
 BASE="${BASE:-..}"   # project root; override with BASE=/path
 CHROMS="${CHROMS:-${BASE}/all_sites/chromosomes.txt}"
 FAI="${FAI:-${BASE}/reference/ilEupEdit1.0.hap1.fna.fai}"
-KEEP="${KEEP:-${BASE}/outputs/v2/quino_keep.txt}"
-MASKED="${MASKED:-${BASE}/outputs/v2/masked}"
-OUTDIR="${OUTDIR:-${BASE}/outputs/v2/callable}"
+KEEP="${KEEP:-${BASE}/outputs/quino_keep.txt}"
+MASKED="${MASKED:-${BASE}/outputs/masked}"
+OUTDIR="${OUTDIR:-${BASE}/outputs/callable}"
 MODE="${MODE:-chrom}"
 NAUTO="${NAUTO:-30}"
 EXPECT="${EXPECT:-59}"

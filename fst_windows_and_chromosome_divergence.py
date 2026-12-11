@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
+# Author: Zachary G. MacDonald (zmacdona@ucr.edu)
+# Claude (Anthropic) was used to standardize and format this script.
 """
 fst_windows_and_chromosome_divergence.py. The highest-F_ST 10 kb windows in each contrast, the overlap
 between the two contrasts, and whether per-chromosome divergence scales with
 chromosome length.
 
-ON no_snps. The project's standing decision was that nothing downstream reads
-pixy's no_snps column, because 2.2.3 miscounted it. pixy_diversity_divergence.sh requires 2.2.4 or newer,
-where that is fixed, so the column is reported here. The decision is noted
-rather than silently reversed.
+ON no_snps. pixy miscounted its no_snps column before version 2.2.4;
+pixy_diversity_divergence.sh refuses to run on anything older, so the column is
+trustworthy here and is reported.
 
 WHY THE SNP COUNT IS REPORTED NEXT TO EVERY WINDOW, AND NOT AS AN AFTERTHOUGHT.
 Weir and Cockerham F_ST in a single 10 kb window is estimated from however many
@@ -19,25 +20,45 @@ SNP counts beside them, the genome-wide distribution of SNP counts is reported
 for comparison, and the same ranking is repeated over windows carrying at least
 a median number of SNPs so the difference is visible.
 
-PER-CHROMOSOME dXY IS SUMMED, NOT AVERAGED. Following pixy_genomewide_summaries.py: sum count_diffs and
+PER-CHROMOSOME dXY IS SUMMED, NOT AVERAGED, as in
+pixy_genomewide_summaries.py: sum count_diffs and
 sum count_comparisons across a chromosome's windows and divide. Averaging
 per-window dXY values weights a window with ten comparable sites the same as
 one with ten thousand. The averaged version is computed too, so the choice is
 visible rather than assumed.
 
-Usage: fst_windows_and_chromosome_divergence.py PAPER_DIR OUT_DIR
+Reads the windowed pixy tables and writes its own files. Nothing is
+recomputed from the variant calls.
+
+Usage: fst_windows_and_chromosome_divergence.py [PAPER_DIR [OUT_DIR]]
+       or set PAPER_DIR and OUT_DIR in the environment.
 """
 import sys, os, csv
 from statistics import median, mean
 
-if len(sys.argv) < 3:
-    sys.exit("usage: fst_windows_and_chromosome_divergence.py PAPER_DIR OUT_DIR")
-PD, OUT = sys.argv[1], sys.argv[2]
-os.makedirs(OUT, exist_ok=True)
+BASE = os.environ.get("BASE", "..")
+PD  = sys.argv[1] if len(sys.argv) > 1 else os.environ.get(
+    "PAPER_DIR", os.path.join(BASE, "outputs", "paper_data"))
+OUT = sys.argv[2] if len(sys.argv) > 2 else os.environ.get(
+    "OUT_DIR", os.path.join(BASE, "outputs", "checks"))
 
+### Settings. The contrasts to rank, how many windows to report, and the window
+### width whose tables are read; these are the names pixy wrote.
 TOPN = 20
+WINDOW = os.environ.get("WINDOW", "10kb")
 CONTRASTS = {"county": "Riverside vs San Diego",
              "riverside_elev": "Riverside High vs Riverside Low"}
+STATS = ("fst", "dxy", "pi")
+
+### Inputs are checked before anything is written, so a missing table stops the
+### run rather than leaving a partial set of outputs.
+missing = [f"{PD}/pixy_{c}_{WINDOW}_{s}.csv" for c in CONTRASTS for s in STATS
+           if not os.path.exists(f"{PD}/pixy_{c}_{WINDOW}_{s}.csv")]
+if not os.path.exists(f"{PD}/scaffold_key.csv"):
+    missing.append(f"{PD}/scaffold_key.csv")
+if missing:
+    sys.exit("missing input:\n  " + "\n  ".join(missing))
+os.makedirs(OUT, exist_ok=True)
 
 def num(v):
     try:
@@ -51,7 +72,7 @@ for r in csv.DictReader(open(f"{PD}/scaffold_key.csv")):
     key[r["accession"]] = (r["chr_label"], int(r["length_bp"]), r["analysed"] == "TRUE")
 
 def load(contrast, stat):
-    p = f"{PD}/pixy_{contrast}_10kb_{stat}.csv"
+    p = f"{PD}/pixy_{contrast}_{WINDOW}_{stat}.csv"
     if not os.path.exists(p):
         sys.exit(f"ERROR: missing {p}")
     return list(csv.DictReader(open(p)))
@@ -205,5 +226,10 @@ with open(f"{OUT}/fst_top_window_overlap.tsv", "w") as fh:
     fh.write(f"shared_list_unfiltered\t{';'.join(f'{key.get(c,(c,))[0] or c}:{p}' for c, p in sorted(shared))}\n")
     fh.write(f"shared_windows_min_snps_median\t{len(shared_f)}\n")
     fh.write(f"shared_list_min_snps_median\t{';'.join(f'{key.get(c,(c,))[0] or c}:{p}' for c, p in sorted(shared_f))}\n")
+for f in ("fst_top_windows.tsv", "dxy_by_chromosome.tsv",
+          "dxy_length_correlation.tsv", "fst_top_window_overlap.tsv"):
+    if not os.path.getsize(f"{OUT}/{f}"):
+        sys.exit(f"{f} was written empty")
+
 print(f"\nWrote {OUT}/fst_top_windows.tsv, dxy_by_chromosome.tsv, "
       f"dxy_length_correlation.tsv, fst_top_window_overlap.tsv")

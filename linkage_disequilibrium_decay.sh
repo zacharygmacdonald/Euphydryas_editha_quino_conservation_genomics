@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Author: Zachary G. MacDonald (zmacdona@ucr.edu)
+# Claude (Anthropic) was used to standardize and format this script.
 
 # ============================================================
 #  linkage_disequilibrium_decay.sh. How far linkage disequilibrium extends, from the variant set.
@@ -25,17 +27,17 @@
 # CHROMS, FAI, OUTDIR, MAXKB, BIN_BP, NTHIN, MINMAF, SCAF) so the same script
 # runs on small inputs.
 # OUTPUTS
-#   outputs/v2/ld_decay/ld_decay_<chr>.tsv   distance, mean r2, pairs
-#   outputs/v2/ld_decay/ld_summary.txt       half-decay and background distances
+#   outputs/ld_decay/ld_decay_<chr>.tsv   distance, mean r2, pairs
+#   outputs/ld_decay/ld_summary.txt       half-decay and background distances
 # ============================================================
 
 
 set -euo pipefail
 BASE="${BASE:-..}"   # project root; override with BASE=/path
-VCF="${VCF:-${BASE}/outputs/v2/variants/quino_variants.vcf.gz}"
+VCF="${VCF:-${BASE}/outputs/variants/quino_variants.vcf.gz}"
 CHROMS="${CHROMS:-${BASE}/all_sites/chromosomes.txt}"
 FAI="${FAI:-${BASE}/reference/ilEupEdit1.0.hap1.fna.fai}"
-OUTDIR="${OUTDIR:-${BASE}/outputs/v2/ld_decay}"
+OUTDIR="${OUTDIR:-${BASE}/outputs/ld_decay}"
 
 MAXKB="${MAXKB:-200}"        # furthest pair distance considered
 BIN_BP="${BIN_BP:-500}"      # bin width for the decay curve

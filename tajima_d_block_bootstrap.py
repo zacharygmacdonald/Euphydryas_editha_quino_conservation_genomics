@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# Author: Zachary G. MacDonald (zmacdona@ucr.edu)
+# Claude (Anthropic) was used to standardize and format this script.
 # ============================================================
 #  tajima_d_block_bootstrap.py. Group-level diversity with confidence intervals, for plotting.
 # WHY A SEPARATE SCRIPT. pixy_genomewide_summaries.py reports genome-wide point estimates. A figure
@@ -29,8 +31,8 @@ import random
 import sys
 from collections import defaultdict
 BASE = os.environ.get("BASE", "..")
-PIXY = f"{BASE}/outputs/v2/pixy"
-OUT = sys.argv[1] if len(sys.argv) > 1 else f"{BASE}/outputs/v2/figure_data"
+PIXY = f"{BASE}/outputs/pixy"
+OUT = sys.argv[1] if len(sys.argv) > 1 else f"{BASE}/outputs/figure_data"
 BLOCK = int(os.environ.get("BLOCK", "1000000"))
 NBOOT = int(os.environ.get("NBOOT", "1000"))
 SEED = int(os.environ.get("SEED", "1"))
@@ -192,7 +194,7 @@ def main():
         print(f"    pi       mean {pi_m:.6f}  across subsamples {min(pis):.6f} to {max(pis):.6f}")
         print(f"    tajima_d mean {td_m:+.4f}  across subsamples {min(tds):+.4f} to {max(tds):+.4f}")
 
-    out = f"{OUT}/v2_group_stats.tsv"
+    out = f"{OUT}/group_stats.tsv"
     with open(out + ".tmp", "w") as f:
         f.write("group\tn\tstatistic\testimate\tlower\tupper\tequal_n\n")
         for r in rows:

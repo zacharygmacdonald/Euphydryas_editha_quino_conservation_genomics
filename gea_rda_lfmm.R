@@ -1,3 +1,6 @@
+### Author: Zachary G. MacDonald (zmacdona@ucr.edu)
+### Claude (Anthropic) was used to standardize and format this script.
+
 ###  gea_rda_lfmm.R. Genotype-environment association: RDA and LFMM2.
 ### RDA     ordination of genotypes constrained by environment. Multivariate,
 ###         so it finds loci responding to combinations of predictors, and it
@@ -59,8 +62,11 @@ RDA_SD   <- as.numeric(Sys.getenv("RDA_SD", "3"))      # loading threshold, SDs 
 LFMM_FDR <- as.numeric(Sys.getenv("LFMM_FDR", "0.05"))
 N_PERM   <- as.integer(Sys.getenv("N_PERM", "999"))
 LFMM_BLOCK <- as.integer(Sys.getenv("LFMM_BLOCK", "500000"))  # loci per LFMM2 test block
-### Optional extras, all off by default so the behaviour verified for the main
-### run is exactly what it was.
+### The ordination always runs. The latent factor model is the expensive half,
+### so it can be switched off when only the ordination needs repeating, for
+### instance to recover the fitted models that the offset scripts read.
+RUN_LFMM <- Sys.getenv("RUN_LFMM", "1") == "1"
+### Optional extras, all off by default.
 LFMM_BYVAR  <- Sys.getenv("LFMM_BYVAR", "0") == "1"   # which predictor drives each locus
 LFMM_UNCOND <- Sys.getenv("LFMM_UNCOND", "0") == "1"  # the same test with no latent factors
 RDA_COUNTY  <- Sys.getenv("RDA_COUNTY", "0") == "1"   # condition the RDA on county, not PCs
@@ -231,7 +237,7 @@ run_gea <- function(idx, tag) {
   ### County is a coarser control: it removes the one division the data
   ### actually show, and nothing else.
   if (RDA_COUNTY) {
-    cty_file <- file.path("../outputs/v2/pops/pop_county.txt")
+    cty_file <- file.path("../outputs/pops/pop_county.txt")
     if (file.exists(cty_file)) {
       cm <- read.delim(cty_file, header = FALSE, col.names = c("s", "c"))
       cc <- factor(cm$c[match(rownames(Xi_i), cm$s)])
@@ -270,6 +276,8 @@ run_gea <- function(idx, tag) {
     cat("\noutliers by predictor:\n"); print(table(rda_out$predictor))
   }
 
+  tst <- NULL; padj <- NULL; hits <- integer(0); gif <- NA_real_
+  if (RUN_LFMM) {
   cat("\n--- LFMM2, K =", N_PC, ", on", length(loci), "loci ---\n")
   mod <- lfmm2(input = Xi_i, env = as.matrix(ei), K = N_PC)
 
@@ -437,8 +445,10 @@ run_gea <- function(idx, tag) {
     write.csv(sw, file.path(GEA_DIR, paste0(tag, "_lfmm_k_sweep.csv")), row.names = FALSE)
   }
 
-  both <- intersect(colnames(Xp_i)[outl], loci[hits])
-  cat("\ndetected by both RDA and LFMM:", length(both), "loci\n")
+  }   ### end of the latent factor model
+
+  both <- if (RUN_LFMM) intersect(colnames(Xp_i)[outl], loci[hits]) else character(0)
+  if (RUN_LFMM) cat("\ndetected by both RDA and LFMM:", length(both), "loci\n")
 
   res <- list(
     tag = tag, n = length(idx), loci = loci,
@@ -449,18 +459,25 @@ run_gea <- function(idx, tag) {
     site_scores = scores(rda_part, display = "sites", scaling = 3),
     bp_scores   = scores(rda_part, display = "bp", scaling = 3),
     eig_prop    = tryCatch(summary(rda_part)$cont$importance[2, ], error = function(e) NA),
-    ### The unconditioned fit's own eigenvalue proportions and scores. genomic_offset_future_climate.R
-    ### weights its unconditioned offset by axis variance, and without these it
-    ### had only the conditioned fit's to use, which was the bug genomic_offset_axis_weights.R fixed.
+    ### Each model's own eigenvalue proportions. The offset scripts weight each
+    ### constrained axis by its share of that model's constrained variance, so
+    ### a model's offset must be weighted by its own eigenvalues and not by the
+    ### other model's.
     eig_prop_full  = tryCatch(summary(rda_full)$cont$importance[2, ], error = function(e) NA),
     site_scores_full = tryCatch(scores(rda_full, display = "sites", scaling = 3), error = function(e) NA),
     bp_scores_full   = tryCatch(scores(rda_full, display = "bp", scaling = 3), error = function(e) NA),
     rda_outliers = rda_out, rda_loci = colnames(Xp_i),
+    lfmm_run = RUN_LFMM,
     lfmm_p = tst$pvalues, lfmm_padj = padj, lfmm_hits = loci[hits],
     both = both, gif = gif,
     samples = rownames(Xi_i), env = ei, pcs = pci)
 
   saveRDS(res, file.path(GEA_DIR, paste0(tag, "_gea.rds")))
+  ### Both fitted ordinations, kept beside the summary so that anything
+  ### downstream can take eigenvalues, scores, or axis counts from the model
+  ### itself without refitting. They are large, so they are separate files.
+  saveRDS(rda_full, file.path(GEA_DIR, paste0(tag, "_rda_unconditioned.rds")))
+  saveRDS(rda_part, file.path(GEA_DIR, paste0(tag, "_rda_conditioned.rds")))
   write.csv(rda_out, file.path(GEA_DIR, paste0(tag, "_rda_outliers.csv")), row.names = FALSE)
   writeLines(both, file.path(GEA_DIR, paste0(tag, "_shared_loci.txt")))
   invisible(res)

@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Author: Zachary G. MacDonald (zmacdona@ucr.edu)
+# Claude (Anthropic) was used to standardize and format this script.
 
 # ============================================================
 #  runs_of_homozygosity.sh. Runs of homozygosity from the variant set (biallelic_snp_set_and_ld_pruning.sh) and the
@@ -76,21 +78,21 @@
 # (VCF, KEEP, BEDDIR, CHROMS, FAI, OUTDIR, SAMPLE, MODE, MIN_CALLABLE) so
 # the same script can be pointed at one chromosome.
 # OUTPUTS
-#   outputs/v2/roh/naive.txt                 bcftools roh output, all samples
-#   outputs/v2/roh/<sample>.masked.txt       bcftools roh output, one sample
-#   outputs/v2/roh/<sample>.callable.bed     the concatenated mask
-#   outputs/v2/roh/roh_summary.tsv           one row per sample and analysis
+#   outputs/roh/naive.txt                 bcftools roh output, all samples
+#   outputs/roh/<sample>.masked.txt       bcftools roh output, one sample
+#   outputs/roh/<sample>.callable.bed     the concatenated mask
+#   outputs/roh/roh_summary.tsv           one row per sample and analysis
 # ============================================================
 
 
 set -euo pipefail
 BASE="${BASE:-..}"   # project root; override with BASE=/path
-VCF="${VCF:-${BASE}/outputs/v2/variants/quino_variants.vcf.gz}"
-KEEP="${KEEP:-${BASE}/outputs/v2/quino_keep.txt}"
-BEDDIR="${BEDDIR:-${BASE}/outputs/v2/callable/bed}"
+VCF="${VCF:-${BASE}/outputs/variants/quino_variants.vcf.gz}"
+KEEP="${KEEP:-${BASE}/outputs/quino_keep.txt}"
+BEDDIR="${BEDDIR:-${BASE}/outputs/callable/bed}"
 CHROMS="${CHROMS:-${BASE}/all_sites/chromosomes.txt}"
 FAI="${FAI:-${BASE}/reference/ilEupEdit1.0.hap1.fna.fai}"
-OUTDIR="${OUTDIR:-${BASE}/outputs/v2/roh}"
+OUTDIR="${OUTDIR:-${BASE}/outputs/roh}"
 MODE="${MODE:-masked}"
 
 ### Minimum phred-scaled quality for a run to be retained. The BCFtools
