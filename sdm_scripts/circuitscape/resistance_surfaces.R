@@ -1,3 +1,6 @@
+### Author: Kentaro Matsunaga (kenmat@g.ucla.edu)
+### Claude (Anthropic) was used to standardize and format this script.
+
 ### Builds every resistance surface, the grid of focal nodes, and one
 ### Circuitscape INI file per surface.
 ###

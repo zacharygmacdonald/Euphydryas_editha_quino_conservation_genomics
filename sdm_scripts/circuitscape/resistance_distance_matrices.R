@@ -1,3 +1,6 @@
+### Author: Kentaro Matsunaga (kenmat@g.ucla.edu)
+### Claude (Anthropic) was used to standardize and format this script.
+
 ### Reads every Circuitscape result and builds:
 ###   matrices/site_pairs.csv               one row per pair of localities,
 ###                                         one column per surface
