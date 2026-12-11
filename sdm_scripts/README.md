@@ -14,15 +14,12 @@ match the rest of the repository.
 2. `quino_distribution_models.R` fits the random forests for Quino, with and
    without the host-plant layer, and projects them to the present, the
    1901-1930 hindcast, and three future scenarios.
-3. `circuitscape/circuitscape_site_checks.R` and
-   `circuitscape/circuitscape_nodata_holes.R` check the sampling localities and
-   the suitability surface before any resistance surface is built.
-4. `circuitscape/resistance_surfaces.R` builds the twelve resistance surfaces
+3. `circuitscape/resistance_surfaces.R` builds the twelve resistance surfaces
    (two transforms of suitability at six smoothing radii) and the flat surface,
    and writes one Circuitscape INI file for each.
-5. `circuitscape/circuitscape_pairwise_resistance.jl` runs Circuitscape.jl on
+4. `circuitscape/circuitscape_pairwise_resistance.jl` runs Circuitscape.jl on
    every INI file.
-6. `circuitscape/resistance_distance_matrices.R` collects the results into
+5. `circuitscape/resistance_distance_matrices.R` collects the results into
    pairwise matrices for localities and individuals. These are what
    `local_r_scripts/mlpe_landscape_models.R` reads.
 
@@ -35,7 +32,7 @@ export QUINO_SDM=/path/to/sdm_scripts   # the folder holding quino_common.R
 ```
 
 It defaults to the current directory. The circuitscape scripts look for
-`circuitscape/cs_common.R` under the same folder, and write their checks,
+`circuitscape/cs_common.R` under the same folder, and write their
 surfaces, INI files, Circuitscape output, and matrices under `circuitscape/`.
 
 Shared settings and functions (file locations, predictor sets, model fitting,
