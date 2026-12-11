@@ -1,3 +1,6 @@
+### Author: Kentaro Matsunaga (kenmat@g.ucla.edu)
+### Claude (Anthropic) was used to standardize and format this script.
+
 ### Distribution models for the five larval host plants of Quino, and the
 ### combined host-plant layer that the butterfly models use as a predictor.
 ###

@@ -1,3 +1,6 @@
+### Author: Kentaro Matsunaga (kenmat@g.ucla.edu)
+### Claude (Anthropic) was used to standardize and format this script.
+
 ### Random forest distribution models for Quino, and their projections.
 ###
 ###   - down-sampled random forest (Valavi et al. 2021), 1,000 trees, each
