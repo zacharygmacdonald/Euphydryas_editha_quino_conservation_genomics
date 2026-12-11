@@ -16,10 +16,10 @@ The work was done in two places, and this repository keeps them apart.
   figures and build the tables, but several are analyses in their own right:
   the landscape models behind Table 1, the principal component analysis and its
   permutation test, and the kinship estimates that set the final sample.
-- `sdm_scripts/` is a placeholder. The species distribution and connectivity
-  modelling was done by another author and its code is not yet in hand. What
-  belongs there, and which files the rest of the repository reads from it, are
-  set out in `sdm_scripts/PLACEHOLDER.md`.
+- `sdm_scripts/` holds the species distribution and connectivity modelling,
+  done by another author: the host-plant and Quino distribution models, the
+  resistance surfaces, and the Circuitscape runs. Its own README gives the
+  order and setup.
 
 The cluster scripts were written for Slurm. The scheduler directives and the
 `module load` lines have been removed, so each one is a plain shell, R, or
