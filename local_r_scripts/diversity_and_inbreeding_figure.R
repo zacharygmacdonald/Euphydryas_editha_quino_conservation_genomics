@@ -1,3 +1,6 @@
+### Author: Zachary G. MacDonald (zmacdona@ucr.edu)
+### Claude (Anthropic) was used to standardize and format this script.
+
 ### Diversity and inbreeding in Quino, four groups, four panels.
 ###
 ### The groups are the two counties and, within Riverside, the two elevation
@@ -293,16 +296,13 @@ panel <- function(tab, ylab, indiv = NULL, zero_line = FALSE, tag = "",
   
 }
 
-### Every figure is written twice, as a PDF for the manuscript and a JPEG for
-### slides and email, drawn by the same code so the two cannot drift apart.
-save_fig <- function(path_no_ext, width, height, draw) {
-  pdf(paste0(path_no_ext, ".pdf"), width = width, height = height)
-  draw(); dev.off()
-  jpeg(paste0(path_no_ext, ".jpg"), width = width, height = height,
-       units = "in", res = 300, quality = 95)
-  draw(); dev.off()
-  invisible(path_no_ext)
-}
+### figure_common.R holds save_fig, which writes every figure as a PDF and a
+### JPEG, and sits beside this script.
+SCRIPT_DIR <- local({
+  a <- grep("^--file=", commandArgs(FALSE), value = TRUE)
+  if (length(a)) dirname(sub("^--file=", "", a[1])) else "local_r_scripts"
+})
+source(file.path(Sys.getenv("SCRIPT_DIR", SCRIPT_DIR), "figure_common.R"))
 
 ### Each panel is defined once and drawn twice: into the combined figure, and
 ### into its own file in figures/panels, for showing one at a time in a talk.

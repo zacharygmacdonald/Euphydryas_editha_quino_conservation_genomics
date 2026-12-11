@@ -1,3 +1,6 @@
+### Author: Zachary G. MacDonald (zmacdona@ucr.edu)
+### Claude (Anthropic) was used to standardize and format this script.
+
 ################################################################################
 ### EUPHYDRYAS EDITHA QUINO FIGURE 1 MAP
 ### Satellite imagery, Euphydryas editha GBIF records, USFWS Quino records,
@@ -80,15 +83,13 @@ rec_lwd   <- 0.5    ### white outline around record points
 since_lwd <- 0.1    ### grey outline of the class points in the years-since legend
 since_halo_cex <- 0.55   ### white disc drawn under each record point, years-since figure only
 
-### Every figure is written twice, as a PDF and a JPEG, drawn by the same code
-save_fig <- function(path_no_ext, width, height, draw) {
-  pdf(paste0(path_no_ext, ".pdf"), width = width, height = height)
-  draw(); dev.off()
-  jpeg(paste0(path_no_ext, ".jpg"), width = width, height = height,
-       units = "in", res = 300, quality = 95)
-  draw(); dev.off()
-  invisible(path_no_ext)
-}
+### figure_common.R holds save_fig, which writes every figure as a PDF and a
+### JPEG, and sits beside this script.
+SCRIPT_DIR <- local({
+  a <- grep("^--file=", commandArgs(FALSE), value = TRUE)
+  if (length(a)) dirname(sub("^--file=", "", a[1])) else "local_r_scripts"
+})
+source(file.path(Sys.getenv("SCRIPT_DIR", SCRIPT_DIR), "figure_common.R"))
 
 ### Every map is written with and without its scale bar; the second copy carries
 ### "_no_scalebar" in its name. The draw functions check show_sbar

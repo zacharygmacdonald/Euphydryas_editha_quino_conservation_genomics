@@ -1,3 +1,6 @@
+### Author: Zachary G. MacDonald (zmacdona@ucr.edu)
+### Claude (Anthropic) was used to standardize and format this script.
+
 ### List of required packages
 required.pkg <- c()
 if (length(required.pkg)) lapply(required.pkg, library, character.only = TRUE)
@@ -52,16 +55,13 @@ HIGH <- "#8C3B1E"                ### the genome-wide line
 dir.create(FIG_DIR,   showWarnings = FALSE, recursive = TRUE)
 dir.create(PANEL_DIR, showWarnings = FALSE, recursive = TRUE)
 
-### Every figure is written twice, as a PDF for the manuscript and a JPEG for
-### slides and email, drawn by the same code so the two cannot drift apart.
-save_fig <- function(path_no_ext, width, height, draw) {
-  pdf(paste0(path_no_ext, ".pdf"), width = width, height = height)
-  draw(); dev.off()
-  jpeg(paste0(path_no_ext, ".jpg"), width = width, height = height,
-       units = "in", res = 300, quality = 95)
-  draw(); dev.off()
-  invisible(path_no_ext)
-}
+### figure_common.R holds save_fig, which writes every figure as a PDF and a
+### JPEG, and sits beside this script.
+SCRIPT_DIR <- local({
+  a <- grep("^--file=", commandArgs(FALSE), value = TRUE)
+  if (length(a)) dirname(sub("^--file=", "", a[1])) else "local_r_scripts"
+})
+source(file.path(Sys.getenv("SCRIPT_DIR", SCRIPT_DIR), "figure_common.R"))
 
 ### Text size. Everything is a ratio to the tick labels, so changing CEX_BASE
 ### moves the whole figure and the proportions hold.
@@ -86,14 +86,6 @@ panel <- function(mar = c(4.6, 5.4, 2.4, 1.2), mgp = c(3.4, 0.7, 0)) {
 ### Ticks and limits that begin and end on a labelled value, but only where
 ### rounding outward costs less than a tenth of the range; otherwise the limits
 ### follow the data and the ticks sit inside them.
-nice_axis <- function(lim, n = 5, expand = 0.12) {
-  lim <- range(lim, finite = TRUE); span <- diff(lim)
-  tk <- pretty(lim, n = n); out <- range(tk)
-  if (span > 0 && (lim[1] - out[1] > expand * span || out[2] - lim[2] > expand * span)) {
-    tk <- tk[tk >= lim[1] & tk <= lim[2]]; out <- lim
-  }
-  list(ticks = tk, lim = out)
-}
 axis_y <- function(ax, cex = CEX_AXIS, side = 2)
   axis(side, at = ax$ticks, las = 1, cex.axis = cex)
 

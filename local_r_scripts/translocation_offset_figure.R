@@ -1,3 +1,6 @@
+### Author: Zachary G. MacDonald (zmacdona@ucr.edu)
+### Claude (Anthropic) was used to standardize and format this script.
+
 ### List of required packages
 required.pkg <- c()
 if (length(required.pkg)) lapply(required.pkg, library, character.only = TRUE)
@@ -16,7 +19,7 @@ setwd(DATA)
 ### Pairs within a county are populations already connected by gene flow, so
 ### their offsets show the environmental differences that natural gene flow
 ### spans. The eight translocations are drawn over it as vertical lines: the
-### seven from McMillan dashed, and Anza to Hidden Valley, the only one to
+### pairs within one region dashed, and the pair that crosses between them
 ### cross the county division, solid and labelled.
 ###
 ### Offset for a translocation substitutes the recipient site's present
@@ -43,8 +46,13 @@ TYPES <- c(within_SanDiego  = "Within San Diego Co.",
            within_Riverside = "Within Riverside Co.",
            between          = "Between counties")
 FILL  <- c(within_SanDiego = "grey80", within_Riverside = "grey60", between = "grey35")
-ANZA_COL <- "#8C3B1E"
-MCM_COL  <- "#2C6FA8"
+### Translocation pairs are drawn in two groups: those that cross the dividing
+### line between the two regions, and those that stay within one. The labels
+### appear in the legend and in the printed summary.
+CROSS_COL   <- "#8C3B1E"          ### the pair that crosses between regions
+WITHIN_COL    <- "#2C6FA8"          ### pairs within one region
+CROSS_LAB  <- "Translocation between regions"
+WITHIN_LAB <- "Translocations within a region"
 
 ### Text sizes. Every panel sets par(cex = 1), since layout() otherwise shrinks
 ### it and the sizes below would not mean what they say.
@@ -55,16 +63,13 @@ CEX_LEG  <- 1.25
 for (f in c(PAIR_CSV, TRANS_CSV)) if (!file.exists(f)) stop("missing input: ", f)
 dir.create(FIG_DIR, showWarnings = FALSE, recursive = TRUE)
 
-### Every figure is written twice, as a PDF for the manuscript and a JPEG for
-### slides and email, drawn by the same code so the two cannot drift apart.
-save_fig <- function(path_no_ext, width, height, draw) {
-  pdf(paste0(path_no_ext, ".pdf"), width = width, height = height)
-  draw(); dev.off()
-  jpeg(paste0(path_no_ext, ".jpg"), width = width, height = height,
-       units = "in", res = 300, quality = 95)
-  draw(); dev.off()
-  invisible(path_no_ext)
-}
+### figure_common.R holds save_fig, which writes every figure as a PDF and a
+### JPEG, and sits beside this script.
+SCRIPT_DIR <- local({
+  a <- grep("^--file=", commandArgs(FALSE), value = TRUE)
+  if (length(a)) dirname(sub("^--file=", "", a[1])) else "local_r_scripts"
+})
+source(file.path(Sys.getenv("SCRIPT_DIR", SCRIPT_DIR), "figure_common.R"))
 
 
 ################### Load ######################################################
@@ -108,13 +113,16 @@ draw_hist <- function(model_key, tag = "", show_legend = FALSE) {
     base <- base + counts[, t]
   }
   
-  ### translocations
-  mcm  <- tm[grepl("McMill", tm$source_site), ]   ### matches McMillan or McMillian
-  anza <- tm[grepl("Anza", tm$source_site), ]
-  if (nrow(mcm) != 7 || nrow(anza) != 1) stop("expected 7 McMillian and 1 Anza translocation")
+  ### Translocations, split by whether the pair crosses the dividing line that
+  ### separates the two regions, which is the distinction the figure makes.
+  ### The split comes from the table's own column, so no site is named here.
+  cross  <- tm[isTRUE_col(tm$crosses_county_line), ]
+  within <- tm[!isTRUE_col(tm$crosses_county_line), ]
+  if (!nrow(cross) || !nrow(within))
+    stop("the translocation table has no pair on one side of the split")
   ltop <- max(rowSums(counts)) * 1.08
-  segments(mcm$offset, 0, mcm$offset, ltop, col = MCM_COL, lwd = 2, lty = 2)
-  segments(anza$offset, 0, anza$offset, ltop, col = ANZA_COL, lwd = 3.5)
+  segments(within$offset, 0, within$offset, ltop, col = WITHIN_COL, lwd = 2, lty = 2)
+  segments(cross$offset,  0, cross$offset,  ltop, col = CROSS_COL, lwd = 3.5)
   
   if (show_legend) draw_legend()
 }
@@ -125,7 +133,7 @@ draw_hist <- function(model_key, tag = "", show_legend = FALSE) {
 draw_legend <- function() {
   SEG <- 1.6; XSP <- 0.8
   lg <- legend("topright", bty = "n", cex = CEX_LEG, lty = 0, seg.len = SEG,
-               legend = c(TYPES, "Anza to Hidden Valley", "McMillian translocations"),
+               legend = c(TYPES, CROSS_LAB, WITHIN_LAB),
                x.intersp = XSP, inset = c(0, 0.02))
   xchar <- CEX_LEG * xinch(par("cin")[1])
   ychar <- CEX_LEG * yinch(par("cin")[2])
@@ -134,25 +142,28 @@ draw_legend <- function() {
   hw <- 0.45 * xchar; hh <- 0.30 * ychar          ### half-width, half-height of boxes
   rect(xc - hw, y[1:3] - hh, xc + hw, y[1:3] + hh, col = FILL, border = "grey30")
   sl <- 0.5 * SEG * xchar
-  segments(xc - sl, y[4], xc + sl, y[4], col = ANZA_COL, lwd = 3.5)
-  segments(xc - sl, y[5], xc + sl, y[5], col = MCM_COL,  lwd = 2, lty = 2)
+  segments(xc - sl, y[4], xc + sl, y[4], col = CROSS_COL, lwd = 3.5)
+  segments(xc - sl, y[5], xc + sl, y[5], col = WITHIN_COL,  lwd = 2, lty = 2)
 }
+
+### A logical column read back from CSV may arrive as text.
+isTRUE_col <- function(v) !is.na(v) & tolower(as.character(v)) %in% c("true", "1")
 
 ### Numbers behind each panel, printed once per model
 summarise_model <- function(model_key) {
-  x    <- pr[[paste0("offset_", model_key)]]
-  tm   <- tr[tr$model == MODELS[[model_key]], ]
-  mcm  <- tm[grepl("McMill", tm$source_site), ]
-  anza <- tm[grepl("Anza", tm$source_site), ]
+  x      <- pr[[paste0("offset_", model_key)]]
+  tm     <- tr[tr$model == MODELS[[model_key]], ]
+  cross  <- tm[isTRUE_col(tm$crosses_county_line), ]
+  within <- tm[!isTRUE_col(tm$crosses_county_line), ]
   cat(sprintf("\n=== %s ===\n", model_key))
   for (t in names(TYPES)) {
     v <- x[pr$pair_type == t]
-    cat(sprintf("%-22s n %3d  median %.3f  max %.3f  | Anza to HV at %5.1f%%\n",
+    cat(sprintf("%-22s n %3d  median %.3f  max %.3f  | crossing pair at %5.1f%%\n",
                 TYPES[t], length(v), median(v), max(v),
-                100 * mean(v <= anza$offset)))
+                100 * mean(v <= cross$offset[1])))
   }
-  cat(sprintf("Anza to Hidden Valley %.3f; McMillan %.3f to %.3f\n",
-              anza$offset, min(mcm$offset), max(mcm$offset)))
+  cat(sprintf("%s %.3f; %s %.3f to %.3f\n", CROSS_LAB, cross$offset[1],
+              WITHIN_LAB, min(within$offset), max(within$offset)))
 }
 
 

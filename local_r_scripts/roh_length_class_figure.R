@@ -1,3 +1,6 @@
+### Author: Zachary G. MacDonald (zmacdona@ucr.edu)
+### Claude (Anthropic) was used to standardize and format this script.
+
 ### Where the inbreeding sits, by run length.
 ###
 ### The summary F_ROH in the diversity figure is one number per individual and
@@ -51,14 +54,13 @@ dir.create(FIG_DIR,   showWarnings = FALSE, recursive = TRUE)
 dir.create(PANEL_DIR, showWarnings = FALSE, recursive = TRUE)
 dir.create(RES_DIR,   showWarnings = FALSE, recursive = TRUE)
 
-save_fig <- function(path_no_ext, width, height, draw) {
-  pdf(paste0(path_no_ext, ".pdf"), width = width, height = height)
-  draw(); dev.off()
-  jpeg(paste0(path_no_ext, ".jpg"), width = width, height = height,
-       units = "in", res = 300, quality = 95)
-  draw(); dev.off()
-  invisible(path_no_ext)
-}
+### figure_common.R holds save_fig, which writes every figure as a PDF and a
+### JPEG, and sits beside this script.
+SCRIPT_DIR <- local({
+  a <- grep("^--file=", commandArgs(FALSE), value = TRUE)
+  if (length(a)) dirname(sub("^--file=", "", a[1])) else "local_r_scripts"
+})
+source(file.path(Sys.getenv("SCRIPT_DIR", SCRIPT_DIR), "figure_common.R"))
 
 
 ################### Load and classify #########################################

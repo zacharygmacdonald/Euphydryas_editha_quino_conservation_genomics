@@ -1,3 +1,6 @@
+### Author: Zachary G. MacDonald (zmacdona@ucr.edu)
+### Claude (Anthropic) was used to standardize and format this script.
+
 ### List of required packages
 required.pkg <- c()
 if (length(required.pkg)) lapply(required.pkg, library, character.only = TRUE)
@@ -28,20 +31,17 @@ for (f in c(SITE_CSV, BIPLOT, IND_CSV))
   if (!file.exists(f)) stop("missing input: ", f)
 dir.create(FIG_DIR,   showWarnings = FALSE, recursive = TRUE)
 
-### Every figure is written twice, as a PDF for the manuscript and a JPEG for
-### slides and email, drawn by the same code so the two cannot drift apart.
-save_fig <- function(path_no_ext, width, height, draw) {
-  pdf(paste0(path_no_ext, ".pdf"), width = width, height = height)
-  draw(); dev.off()
-  jpeg(paste0(path_no_ext, ".jpg"), width = width, height = height,
-       units = "in", res = 300, quality = 95)
-  draw(); dev.off()
-  invisible(path_no_ext)
-}
+### figure_common.R holds save_fig, which writes every figure as a PDF and a
+### JPEG, and sits beside this script.
+SCRIPT_DIR <- local({
+  a <- grep("^--file=", commandArgs(FALSE), value = TRUE)
+  if (length(a)) dirname(sub("^--file=", "", a[1])) else "local_r_scripts"
+})
+source(file.path(Sys.getenv("SCRIPT_DIR", SCRIPT_DIR), "figure_common.R"))
 
 ### readable names for the predictors, matching the other tables
 pretty_var <- function(x) {
-  m <- c(continentality = "seasonality", temp_summer = "summer temp.",
+  m <- c(continentality = "continentality", temp_summer = "summer temp.",
          temp_winter = "winter temp.", precip_summer = "summer precip.",
          precip_winter = "winter precip.", EVI_median = "veg. greenness",
          heatload = "solar heat load", elevation = "elevation")

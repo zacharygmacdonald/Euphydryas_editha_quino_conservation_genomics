@@ -1,3 +1,6 @@
+### Author: Zachary G. MacDonald (zmacdona@ucr.edu)
+### Claude (Anthropic) was used to standardize and format this script.
+
 ### Isolation by distance (IBD), resistance (IBR), and environment (IBE) for
 ### Quino, compared with maximum likelihood population effects (MLPE) models.
 ###
@@ -963,7 +966,7 @@ pretty_term <- function(x) {
          geographic = "distance", geo_km = "distance",
          county = "county split", county_diff = "county split",
          diff_county = "county split",
-         elevation = "elevation", continentality = "seasonality", temp_summer = "summer temp.",
+         elevation = "elevation", continentality = "continentality", temp_summer = "summer temp.",
          temp_winter = "winter temp.", precip_summer = "summer precip.",
          precip_winter = "winter precip.", EVI_median = "veg. greenness",
          heatload = "solar heat load", environment = "summer temp.")

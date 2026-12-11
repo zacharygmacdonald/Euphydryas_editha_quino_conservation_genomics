@@ -1,3 +1,6 @@
+### Author: Zachary G. MacDonald (zmacdona@ucr.edu)
+### Claude (Anthropic) was used to standardize and format this script.
+
 ### PCA of Quino, as a check on the fastSTRUCTURE result of K = 1. PCA does
 ### not collapse weak structure the way a clustering model does, so
 ### differentiation that fails to resolve into discrete ancestry components
@@ -73,16 +76,13 @@ dir.create(FIG_DIR, showWarnings = FALSE, recursive = TRUE)
 dir.create(RES_DIR, showWarnings = FALSE, recursive = TRUE)
 set.seed(1)
 
-### Every figure is written twice, as a PDF for the manuscript and a JPEG for
-### slides and email, drawn by the same code so the two cannot drift apart.
-save_fig <- function(path_no_ext, width, height, draw) {
-  pdf(paste0(path_no_ext, ".pdf"), width = width, height = height)
-  draw(); dev.off()
-  jpeg(paste0(path_no_ext, ".jpg"), width = width, height = height,
-       units = "in", res = 300, quality = 95)
-  draw(); dev.off()
-  invisible(path_no_ext)
-}
+### figure_common.R holds save_fig, which writes every figure as a PDF and a
+### JPEG, and sits beside this script.
+SCRIPT_DIR <- local({
+  a <- grep("^--file=", commandArgs(FALSE), value = TRUE)
+  if (length(a)) dirname(sub("^--file=", "", a[1])) else "local_r_scripts"
+})
+source(file.path(Sys.getenv("SCRIPT_DIR", SCRIPT_DIR), "figure_common.R"))
 
 
 ################################################################################

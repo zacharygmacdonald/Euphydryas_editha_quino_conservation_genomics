@@ -1,3 +1,6 @@
+### Author: Zachary G. MacDonald (zmacdona@ucr.edu)
+### Claude (Anthropic) was used to standardize and format this script.
+
 ### How much genetic variation each group holds, and how much of it they share,
 ### drawn as proportional circles.
 ###
@@ -36,8 +39,8 @@
 DATA <- Sys.getenv("QUINO_DATA", ".")
 setwd(DATA)
 
-SHARE_CSV <- "Euphydryas/quino/data/v2_variant_sharing.csv"
-IND_TSV   <- "Euphydryas/quino/data/v2_per_individual.tsv"
+SHARE_CSV <- "Euphydryas/quino/data/variant_sharing.csv"
+IND_TSV   <- "Euphydryas/quino/data/per_individual.tsv"
 ### every figure this script writes goes in its own subfolder, so the outputs
 ### of each script stay together
 FIG_DIR   <- "Euphydryas/quino/figures/variant_sharing"
@@ -202,16 +205,13 @@ get_row <- function(cmp, grp) {
 millions <- function(v) sprintf("%.2f M SNPs", v / 1e6)
 
 
-### Every figure is written twice, as a PDF for the manuscript and a JPEG for
-### slides and email, drawn by the same code so the two cannot drift apart.
-save_fig <- function(path_no_ext, width, height, draw) {
-  pdf(paste0(path_no_ext, ".pdf"), width = width, height = height)
-  draw(); dev.off()
-  jpeg(paste0(path_no_ext, ".jpg"), width = width, height = height,
-       units = "in", res = 300, quality = 95)
-  draw(); dev.off()
-  invisible(path_no_ext)
-}
+### figure_common.R holds save_fig, which writes every figure as a PDF and a
+### JPEG, and sits beside this script.
+SCRIPT_DIR <- local({
+  a <- grep("^--file=", commandArgs(FALSE), value = TRUE)
+  if (length(a)) dirname(sub("^--file=", "", a[1])) else "local_r_scripts"
+})
+source(file.path(Sys.getenv("SCRIPT_DIR", SCRIPT_DIR), "figure_common.R"))
 
 ################################################################################
 ### PANELS
