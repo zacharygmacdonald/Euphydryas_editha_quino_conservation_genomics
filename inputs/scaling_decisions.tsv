@@ -1,0 +1,8 @@
+parameter	value	role	note
+mutation_rate_per_base_per_generation	2.9e-9	main	used for PSMC and the ROH dating
+generation_time_years	1	main	main scaling; some larvae repeat diapause, so two years per generation is reported as a sensitivity
+generation_time_years	2	sensitivity	reported alongside the main value; multiplies every time axis by 2
+generation_time_years	3	sensitivity	reported alongside the main value; multiplies every time axis by 3
+psmc_r	10	main	the main PSMC result
+psmc_r	20	supplementary	reported as a sensitivity; see checks/psmc_r_disagreement.tsv
+psmcfa_bin_bp	100	main	psmcfa bin size, needed to scale theta to a per base rate
