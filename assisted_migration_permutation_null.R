@@ -1,0 +1,286 @@
+###  assisted_migration_permutation_null.R. Null test for the donor-mixing result in Table S12.
+### THE QUESTION. A combination's offset is the offset of its mean climate,
+### because the predicted position is linear in the environment. Whenever the
+### sources bracket the target, averaging reduces the distance for geometric
+### reasons that have nothing to do with genomics. So: is the observed
+### reduction larger than a random genotype-environment association would give?
+### THE NULL. Environmental rows are permuted among the 25 localities as whole
+### blocks, every individual keeping its locality's assigned environment, and
+### both RDAs are refitted: the unconditioned one, and the one conditioned on
+### the UNCHANGED PC1 to PC3, since the genotype principal components are a
+### property of the genotypes and are not permuted. Each permuted fit is then
+### evaluated with the TRUE present climates of the 25 sources and the TRUE
+### patch targets, so the only thing the permutation changes is the
+### coefficients and axis weights, which is exactly the genomic weighting whose
+### contribution is in question.
+### THE OFFSET IS assisted_migration_source_combinations.R's, UNCHANGED. Its construction is reused: the same thinned
+### pruned SNP set, the same standardisation, PC1 to PC3 conditioning, the first
+### four constrained axes weighted by each model's own share of constrained
+### variance, and the climate-only treatment of EVI_median and heatload. One
+### algebraic simplification is used and verified rather than assumed: because
+### the climate-only target replaces the patch's held predictors with the
+### source's own, their difference is zero, so
+###     offset(source) = || (z_source[climate] - z_patch[climate]) B[climate, 1:4] ||_W
+### which depends on the five climate columns alone and lets a combination be
+### evaluated by averaging its members' climate deltas. The script checks this
+### reproduces Table S12 exactly before using it.
+### IT STOPS IF THE OBSERVED ANALYSIS DOES NOT REPRODUCE TABLE S12, writing
+### nothing.
+### Usage: Rscript assisted_migration_permutation_null.R OUT_DIR [NPERM]
+
+suppressPackageStartupMessages({library(terra); library(vegan); library(genio); library(quadprog)})
+BASE <- Sys.getenv("BASE", "..")
+V2   <- file.path(BASE, "outputs/v2")
+args <- commandArgs(trailingOnly = TRUE)
+if (!length(args)) stop("usage: assisted_migration_permutation_null.R OUT_DIR [NPERM]")
+OUT   <- args[1]
+NPERM <- if (length(args) >= 2) as.integer(args[2]) else 999L
+SEED  <- 20261204L
+dir.create(OUT, recursive = TRUE, showWarnings = FALSE)
+
+SDM <- Sys.getenv("SDM_DIR", "../sdm")
+PRESENT <- file.path(SDM, "ccgp/predictors/final_predictors/climatena_300m_reduced.tif")
+SCEN <- c(ssp245 = file.path(SDM, "climatena_data/ssp245_2071-2100.tif"),
+          ssp370 = file.path(SDM, "climatena_data/ssp370_2071-2100.tif"),
+          ssp585 = file.path(SDM, "climatena_data/ssp585_2071-2100.tif"))
+REFUGIA <- file.path(BASE, "data/future_refugia_Ken/refugia_TSS_futures_mess0.tif")
+USE <- c(continentality="Normal_1991_2020_TD", temp_winter="Normal_1991_2020_Tave_wt",
+         temp_summer="Normal_1991_2020_Tave_sm", precip_winter="Normal_1991_2020_PPT_wt",
+         precip_summer="Normal_1991_2020_PPT_sm", EVI_median="EVI", heatload="heatload_unmasked")
+CMAP <- c(continentality="TD", temp_winter="Tave_wt", temp_summer="Tave_sm",
+          precip_winter="PPT_wt", precip_summer="PPT_sm")
+HELD <- c("EVI_median","heatload"); CLIM <- setdiff(names(USE), HELD)
+NAX <- 4; MINCELL <- 3; N_PC <- 3; THIN_BP <- 6000
+MODS <- c("conditioned_PC1_3","unconditioned")
+TAG <- c(ssp245="SSP245", ssp370="SSP370", ssp585="SSP585")
+
+### inputs, exactly as gea_rda_lfmm.R, genomic_offset_axis_weights.R and
+### assisted_migration_source_combinations.R build them
+
+gea <- readRDS(file.path(V2, "GEA/quino_gea.rds"))
+present <- rast(PRESENT)[[USE]]; names(present) <- names(USE)
+build_future <- function(f) { pr <- rast(f); cl <- pr[[CMAP]]; names(cl) <- names(CMAP)
+  c(cl, present[[HELD]])[[names(USE)]] }
+meta <- read.csv(file.path(BASE, "Euphydryas_metadata_vcf_order.csv"), stringsAsFactors = FALSE)
+meta$sample <- trimws(meta$sample); meta <- meta[match(gea$samples, meta$sample), ]
+stopifnot(identical(meta$sample, gea$samples))
+ptsI <- terra::project(vect(meta, geom=c("lon","lat"), crs="EPSG:4326", keepgeom=TRUE), crs(present))
+env_ind <- terra::extract(present, ptsI)[, -1]
+ctr <- colMeans(env_ind); sdv <- apply(env_ind, 2, sd)
+Zi <- scale(env_ind, center=ctr, scale=sdv)
+loc <- meta$location_ID
+Zl <- t(sapply(split(seq_len(nrow(Zi)), loc), function(i) colMeans(Zi[i,,drop=FALSE])))
+colnames(Zl) <- names(USE); LOCS <- rownames(Zl); NL <- length(LOCS)
+
+d  <- read_plink(file.path(V2,"GEA/quino_gea")); X <- t(d$X)
+dp <- read_plink(file.path(V2,"GEA/quino_gea_pruned")); Xp <- t(dp$X)[rownames(X),,drop=FALSE]
+Xp_cc <- Xp[, colSums(is.na(Xp))==0, drop=FALSE]
+cmn <- colMeans(Xp, na.rm=TRUE); nai <- which(is.na(Xp), arr.ind=TRUE)
+if (nrow(nai)) Xp[nai] <- cmn[nai[,2]]
+Xp <- Xp[, apply(Xp,2,var)>0, drop=FALSE]
+pc <- prcomp(Xp, center=TRUE, scale.=FALSE)
+pci <- as.data.frame(pc$x[, seq_len(N_PC), drop=FALSE]); names(pci) <- paste0("PC", seq_len(N_PC))
+Y <- Xp_cc[, apply(Xp_cc,2,function(v) var(v)>0), drop=FALSE]
+bim <- dp$bim[match(colnames(Y), dp$bim$id), c("chr","pos")]
+ord <- order(bim$chr, bim$pos); kt <- logical(nrow(bim)); lc <- NA; lp <- -Inf
+for (k in ord) if (!identical(bim$chr[k], lc) || bim$pos[k]-lp >= THIN_BP) {
+  kt[k] <- TRUE; lc <- bim$chr[k]; lp <- bim$pos[k] }
+Y <- Y[, kt, drop=FALSE]
+if (ncol(Y) != length(gea$rda_loci)) stop("rebuilt RDA locus set does not match the saved one")
+ei <- as.data.frame(scale(as.data.frame(Zi)))
+cat(sprintf("inputs: %d individuals, %d loci, %d localities\n", nrow(Y), ncol(Y), NL))
+
+### the patch, as assisted_migration_source_combinations.R finds it
+r <- rast(REFUGIA); b <- classify(r, cbind(0, NA)); b[b != 1] <- NA
+ptc <- patches(b, directions=8, zeroAsNA=TRUE); fr <- freq(ptc); fr <- fr[fr$count >= MINCELL, ]
+kp <- ptc; kp[kp != fr$value[which.max(fr$count)]] <- NA
+xy <- as.data.frame(kp, xy=TRUE, na.rm=TRUE)
+pv <- terra::project(vect(xy[,c("x","y")], geom=c("x","y"), crs=crs(r)), crs(present))
+Zpatch <- sapply(names(SCEN), function(S)
+  colMeans(scale(terra::extract(build_future(SCEN[[S]]), pv)[, -1], center=ctr, scale=sdv), na.rm=TRUE))
+cat(sprintf("patch: %d cells\n", nrow(xy)))
+
+### the offset, and the combination search
+
+### combination index matrices, built once
+C2 <- combn(NL, 2); C3 <- combn(NL, 3)
+### delta of each locality from the patch, climate columns only
+deltas <- function(S) Zl[, CLIM, drop=FALSE] -
+  matrix(Zpatch[CLIM, S], NL, length(CLIM), byrow=TRUE)
+### weighted norms of a matrix of 4-axis rows
+wnorm <- function(P, W) sqrt(as.numeric((P^2) %*% W))
+
+search_one <- function(D, Bc, W) {
+  P1 <- D %*% Bc
+  o1 <- wnorm(P1, W)
+  i1 <- which.min(o1)
+  P2 <- (P1[C2[1,], , drop=FALSE] + P1[C2[2,], , drop=FALSE]) / 2
+  o2 <- wnorm(P2, W); j2 <- which.min(o2)
+  P3 <- (P1[C3[1,], , drop=FALSE] + P1[C3[2,], , drop=FALSE] + P1[C3[3,], , drop=FALSE]) / 3
+  o3 <- wnorm(P3, W); j3 <- which.min(o3)
+  list(best1=o1[i1], who1=LOCS[i1], o1=o1,
+       best2=o2[j2], who2=LOCS[C2[, j2]],
+       best3=o3[j3], who3=LOCS[C3[, j3]],
+       red2=100*(o1[i1]-o2[j2])/o1[i1], red3=100*(o1[i1]-o3[j3])/o1[i1])
+}
+coefW <- function(fit) {
+  B <- coef(fit)
+  W <- summary(fit)$cont$importance[2, seq_len(NAX)]
+  list(B=B[intersect(rownames(B), CLIM), seq_len(NAX), drop=FALSE], W=as.numeric(W/sum(W)))
+}
+
+### 1. observed, and the gate against Table S12
+
+fit_obs <- list(
+  unconditioned = rda(Y ~ ., data = ei),
+  conditioned_PC1_3 = rda(as.formula(paste("Y ~", paste(names(ei), collapse=" + "),
+      "+ Condition(", paste(names(pci), collapse=" + "), ")")), data = cbind(ei, pci)))
+cw_obs <- lapply(fit_obs, coefW)
+obs <- list()
+for (M in MODS) for (S in names(SCEN))
+  obs[[paste(M,S)]] <- search_one(deltas(S), cw_obs[[M]]$B, cw_obs[[M]]$W)
+
+tabS12 <- read.csv(file.path(V2, "donor_matching/quino_assisted_migration_combinations.csv"),
+                   stringsAsFactors = FALSE)
+cat("\n=== gate: reproduce Table S12 ===\n")
+bad <- 0
+for (M in MODS) for (S in names(SCEN)) {
+  o <- obs[[paste(M,S)]]
+  g <- tabS12[tabS12$model == M & tabS12$scenario == TAG[[S]], ]
+  for (k in 1:3) {
+    want <- g$offset[g$combination_size == k]
+    got  <- c(o$best1, o$best2, o$best3)[k]
+    wr   <- g$percent_reduction_vs_best_single[g$combination_size == k]
+    gr   <- c(0, o$red2, o$red3)[k]
+    ok <- abs(got-want) <= 1e-9 && abs(gr-wr) <= 1e-6
+    if (!ok) { bad <- bad + 1
+      cat(sprintf("  MISMATCH %s %s size %d: offset %.9f vs %.9f, reduction %.6f vs %.6f\n",
+                  M, TAG[[S]], k, got, want, gr, wr)) }
+  }
+}
+if (bad) stop(bad, " Table S12 values do not reproduce; nothing written")
+cat("  all 18 offsets and reductions reproduce exactly\n")
+
+### 4. climate-only analogue: standardised Euclidean over the five climate vars
+
+clim_only <- list()
+for (S in names(SCEN)) {
+  D <- deltas(S)
+  e1 <- sqrt(rowSums(D^2)); i1 <- which.min(e1)
+  E2 <- (D[C2[1,],,drop=FALSE] + D[C2[2,],,drop=FALSE])/2
+  e2 <- sqrt(rowSums(E2^2)); j2 <- which.min(e2)
+  E3 <- (D[C3[1,],,drop=FALSE] + D[C3[2,],,drop=FALSE] + D[C3[3,],,drop=FALSE])/3
+  e3 <- sqrt(rowSums(E3^2)); j3 <- which.min(e3)
+  clim_only[[S]] <- list(best1=e1[i1], who1=LOCS[i1], best2=e2[j2], who2=LOCS[C2[,j2]],
+                         best3=e3[j3], who3=LOCS[C3[,j3]],
+                         red2=100*(e1[i1]-e2[j2])/e1[i1], red3=100*(e1[i1]-e3[j3])/e1[i1])
+}
+
+### 5. diagnostics on the observed fits
+
+hull <- list(); founder <- list()
+for (M in MODS) for (S in names(SCEN)) {
+  Bc <- cw_obs[[M]]$B; W <- cw_obs[[M]]$W; sw <- sqrt(W)
+  ### source positions and target, in the weighted space where Euclidean = offset
+  Vs <- sweep(Zl[, CLIM, drop=FALSE] %*% Bc, 2, sw, "*")   # 25 x 4
+  tt <- as.numeric(sweep(matrix(Zpatch[CLIM,S], 1) %*% Bc, 2, sw, "*"))
+  A <- t(Vs)                                              # 4 x 25
+  Dm <- 2 * (t(A) %*% A); Dm <- Dm + diag(1e-8, NL)
+  dv <- 2 * as.numeric(t(A) %*% tt)
+  Am <- cbind(rep(1, NL), diag(NL))
+  sol <- solve.QP(Dmat=Dm, dvec=dv, Amat=Am, bvec=c(1, rep(0, NL)), meq=1)
+  l <- pmax(sol$solution, 0); l <- l/sum(l)
+  dist_hull <- sqrt(sum((as.numeric(t(A %*% l)) - tt)^2))
+  o <- obs[[paste(M,S)]]
+  hull[[length(hull)+1]] <- data.frame(model=M, scenario=TAG[[S]],
+    distance_target_to_hull=dist_hull, best_single_offset=o$best1,
+    ratio=dist_hull/o$best1, inside_hull=dist_hull < 1e-8,
+    n_localities_with_weight=sum(l > 1e-6), stringsAsFactors=FALSE)
+  ### founder-level offset for each best combination
+  for (k in 2:3) {
+    who <- if (k == 2) o$who2 else o$who3
+    di <- o$o1[match(who, LOCS)]
+    founder[[length(founder)+1]] <- data.frame(model=M, scenario=TAG[[S]],
+      combination_size=k, localities=paste(who, collapse="+"),
+      centroid_offset=if (k==2) o$best2 else o$best3,
+      founder_level_offset=sqrt(mean(di^2)),
+      member_offsets=paste(sprintf("%.4f", di), collapse=";"), stringsAsFactors=FALSE)
+  }
+}
+HULL <- do.call(rbind, hull); FOUND <- do.call(rbind, founder)
+
+### 2. the permutation null
+
+cat(sprintf("\n=== %d permutations, seed %d ===\n", NPERM, SEED))
+fm_cond <- as.formula(paste("Y ~", paste(names(ei), collapse=" + "),
+                            "+ Condition(", paste(names(pci), collapse=" + "), ")"))
+null <- array(NA_real_, dim=c(NPERM, length(MODS), length(SCEN), 2),
+              dimnames=list(NULL, MODS, names(SCEN), c("red2","red3")))
+t0 <- Sys.time()
+for (p in seq_len(NPERM)) {
+  set.seed(SEED + p)
+  pm <- sample(NL)                      # permute environments among localities
+  map <- setNames(LOCS[pm], LOCS)       # locality -> locality whose env it takes
+  eip <- as.data.frame(scale(as.data.frame(Zi[ , , drop=FALSE])))
+  eip[] <- as.data.frame(Zl[map[loc], , drop=FALSE])   # whole-locality blocks
+  eip <- as.data.frame(scale(eip)); names(eip) <- names(ei)
+  fp <- list(unconditioned = rda(Y ~ ., data = eip),
+             conditioned_PC1_3 = rda(fm_cond, data = cbind(eip, pci)))
+  for (M in MODS) {
+    cw <- coefW(fp[[M]])
+    for (S in names(SCEN)) {
+      s <- search_one(deltas(S), cw$B, cw$W)
+      null[p, M, S, "red2"] <- s$red2; null[p, M, S, "red3"] <- s$red3
+    }
+  }
+  if (p %% 100 == 0) cat(sprintf("  %d of %d, %.1f min elapsed\n", p, NPERM,
+      as.numeric(difftime(Sys.time(), t0, units="mins"))))
+}
+
+### 3. assemble
+
+rows <- list()
+for (M in MODS) for (S in names(SCEN)) for (k in 2:3) {
+  o <- obs[[paste(M,S)]]
+  ov <- if (k == 2) o$red2 else o$red3
+  nv <- null[, M, S, if (k == 2) "red2" else "red3"]
+  rows[[length(rows)+1]] <- data.frame(
+    model=M, scenario=TAG[[S]], combination_size=k,
+    observed_reduction_pct=ov, null_mean_pct=mean(nv),
+    null_lower95=unname(quantile(nv, 0.025)), null_upper95=unname(quantile(nv, 0.975)),
+    p_one_tailed=(1 + sum(nv >= ov))/(NPERM + 1), permutations=NPERM,
+    climate_only_reduction_pct=if (k == 2) clim_only[[S]]$red2 else clim_only[[S]]$red3,
+    stringsAsFactors=FALSE)
+}
+NULLTAB <- do.call(rbind, rows)
+CLIMTAB <- do.call(rbind, lapply(names(SCEN), function(S) data.frame(
+  scenario=TAG[[S]], metric="standardised Euclidean, five climate variables",
+  best_single=clim_only[[S]]$who1, offset_single=clim_only[[S]]$best1,
+  best_pair=paste(clim_only[[S]]$who2, collapse="+"), offset_pair=clim_only[[S]]$best2,
+  reduction_pair_pct=clim_only[[S]]$red2,
+  best_triple=paste(clim_only[[S]]$who3, collapse="+"), offset_triple=clim_only[[S]]$best3,
+  reduction_triple_pct=clim_only[[S]]$red3, stringsAsFactors=FALSE)))
+
+write.csv(NULLTAB, file.path(OUT, "donor_mixing_null_test.csv"), row.names=FALSE)
+write.csv(CLIMTAB, file.path(OUT, "donor_mixing_climate_only.csv"), row.names=FALSE)
+write.csv(HULL,    file.path(OUT, "donor_target_hull.csv"), row.names=FALSE)
+write.csv(FOUND,   file.path(OUT, "donor_founder_level_offset.csv"), row.names=FALSE)
+saveRDS(null, file.path(OUT, "donor_mixing_null_draws.rds"))
+
+cat("\n=== null test ===\n")
+cat(sprintf("%-18s %-7s %4s %9s %9s %18s %8s %9s\n",
+            "model","scen","size","observed","null mean","null 95%","p","clim-only"))
+for (i in seq_len(nrow(NULLTAB))) with(NULLTAB[i,],
+  cat(sprintf("%-18s %-7s %4d %8.2f%% %8.2f%% %8.2f to %-7.2f %8.4f %8.2f%%\n",
+      model, scenario, combination_size, observed_reduction_pct, null_mean_pct,
+      null_lower95, null_upper95, p_one_tailed, climate_only_reduction_pct)))
+cat("\n=== target against the hull of the 25 sources ===\n")
+for (i in seq_len(nrow(HULL))) with(HULL[i,],
+  cat(sprintf("  %-18s %-7s distance %.4f, best single %.4f, ratio %.3f, inside %s, %d localities weighted\n",
+      model, scenario, distance_target_to_hull, best_single_offset, ratio, inside_hull,
+      n_localities_with_weight)))
+cat("\n=== founder-level against centroid offset ===\n")
+for (i in seq_len(nrow(FOUND))) with(FOUND[i,],
+  cat(sprintf("  %-18s %-7s %d %-14s centroid %.4f  founder %.4f\n",
+      model, scenario, combination_size, localities, centroid_offset, founder_level_offset)))
+cat("\nWrote", OUT, "\n")
