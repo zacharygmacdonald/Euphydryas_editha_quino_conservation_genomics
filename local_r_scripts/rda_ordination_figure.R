@@ -1,0 +1,103 @@
+### List of required packages
+required.pkg <- c()
+if (length(required.pkg)) lapply(required.pkg, library, character.only = TRUE)
+
+### Set wd
+### The folder holding the analysis tree that the paths below are relative to.
+### Set QUINO_DATA to that folder, or run with it as the working directory.
+DATA <- Sys.getenv("QUINO_DATA", ".")
+setwd(DATA)
+
+### Supplementary figure for the genotype-environment association: the
+### redundancy analysis ordination, individuals on the first two constrained
+### axes coloured by locality elevation, with the environmental predictors as
+### vectors. One panel, so no panel letter.
+
+### Paths
+PAPER     <- "Euphydryas/quino/data/paper_data"
+SITE_CSV  <- file.path(PAPER, "gea_rda_site_scores.csv")
+BIPLOT    <- file.path(PAPER, "gea_rda_biplot_scores.csv")
+IND_CSV   <- file.path(PAPER, "metadata_individuals.csv")
+FIG_DIR   <- "Euphydryas/quino/figures/GEA"
+
+### the elevation ramp used by every other figure, warm low and cool high
+RAMP <- colorRampPalette(c("#C57B57", "#E0C097", "#A9B7C0", "#5B7C99"))
+NCOL <- 100
+
+for (f in c(SITE_CSV, BIPLOT, IND_CSV))
+  if (!file.exists(f)) stop("missing input: ", f)
+dir.create(FIG_DIR,   showWarnings = FALSE, recursive = TRUE)
+
+### Every figure is written twice, as a PDF for the manuscript and a JPEG for
+### slides and email, drawn by the same code so the two cannot drift apart.
+save_fig <- function(path_no_ext, width, height, draw) {
+  pdf(paste0(path_no_ext, ".pdf"), width = width, height = height)
+  draw(); dev.off()
+  jpeg(paste0(path_no_ext, ".jpg"), width = width, height = height,
+       units = "in", res = 300, quality = 95)
+  draw(); dev.off()
+  invisible(path_no_ext)
+}
+
+### readable names for the predictors, matching the other tables
+pretty_var <- function(x) {
+  m <- c(continentality = "seasonality", temp_summer = "summer temp.",
+         temp_winter = "winter temp.", precip_summer = "summer precip.",
+         precip_winter = "winter precip.", EVI_median = "veg. greenness",
+         heatload = "solar heat load", elevation = "elevation")
+  out <- unname(m[x]); ifelse(is.na(out), x, out)
+}
+
+
+################### Load ######################################################
+
+st  <- read.csv(SITE_CSV,  stringsAsFactors = FALSE)
+bp  <- read.csv(BIPLOT,    stringsAsFactors = FALSE)
+ind <- read.csv(IND_CSV,   stringsAsFactors = FALSE)
+if ("location_ID.x" %in% names(ind)) names(ind)[names(ind) == "location_ID.x"] <- "location_ID"
+
+### individuals coloured by the elevation of their locality
+st$elev   <- ind$elev_m[match(st$sample, ind$sample)]
+elev_rng  <- range(ind$elev_m)
+pal       <- RAMP(NCOL)
+st$col    <- pal[pmax(1, pmin(NCOL, ceiling((st$elev - elev_rng[1]) /
+                                              diff(elev_rng) * NCOL)))]
+bp$label  <- pretty_var(bp$variable)
+
+cat("individuals in the ordination:", nrow(st), "\n")
+
+
+################### Panel #######################################################
+
+panel_a <- function(cex_lab = 1.35, cex_axis = 1.1) {
+  par(mar = c(5.0, 5.4, 1.4, 1.2), mgp = c(3.2, 0.8, 0))
+  lim <- range(c(st$RDA1, st$RDA2)) * 1.15
+  plot(st$RDA1, st$RDA2, pch = 21, bg = st$col, col = "grey25", cex = 1.7, lwd = 0.8,
+       xlim = lim, ylim = lim, asp = 1, las = 1,
+       xlab = "RDA1", ylab = "RDA2", cex.lab = cex_lab, cex.axis = cex_axis)
+  abline(h = 0, v = 0, lty = 3, col = "grey70")
+  ### predictor vectors, scaled to the span of the individual scores
+  k <- 0.75 * max(abs(lim)) / max(sqrt(bp$RDA1^2 + bp$RDA2^2))
+  arrows(0, 0, bp$RDA1 * k, bp$RDA2 * k, length = 0.09, lwd = 2, col = "grey20")
+  text(bp$RDA1 * k * 1.12, bp$RDA2 * k * 1.12, bp$label, cex = cex_axis * 0.95,
+       col = "grey10")
+  
+  ### the points carry elevation, so the panel needs its own scale: a short
+  ### horizontal bar in the bottom right corner, labelled at both ends
+  u  <- par("usr")
+  x0 <- u[1] + 0.58 * diff(u[1:2]); x1 <- u[1] + 0.94 * diff(u[1:2])
+  y0 <- u[3] + 0.07 * diff(u[3:4]); y1 <- y0 + 0.030 * diff(u[3:4])
+  xs <- seq(x0, x1, length.out = NCOL + 1)
+  rect(xs[-length(xs)], y0, xs[-1], y1, col = pal, border = NA)
+  rect(x0, y0, x1, y1, border = "grey35", lwd = 0.8)
+  text(c(x0, x1), y0 - 0.018 * diff(u[3:4]), round(elev_rng), pos = 1,
+       cex = cex_axis * 0.9, col = "grey20")
+  text((x0 + x1) / 2, y1 + 0.012 * diff(u[3:4]), "elevation (m)", pos = 3,
+       cex = cex_axis * 0.9, col = "grey20")
+}
+
+################### The figure ################################################
+
+save_fig(file.path(FIG_DIR, "quino_gea_rda"), 7.0, 6.6, panel_a)
+
+cat("\nWrote figures to", FIG_DIR, "\n")

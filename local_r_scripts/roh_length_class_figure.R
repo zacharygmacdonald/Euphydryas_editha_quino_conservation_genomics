@@ -1,0 +1,219 @@
+### Where the inbreeding sits, by run length.
+###
+### The summary F_ROH in the diversity figure is one number per individual and
+### hides the thing that matters for this paper: whether the autozygosity is in
+### long runs, which means recent common ancestry, or short ones, which mean
+### sustained small population size over many generations. Recombination
+### shortens runs each generation, so length dates the ancestry.
+###
+### Two panels, because the classes differ by orders of magnitude and one
+### scale cannot show both.
+###
+###   a  The mean genome fraction in runs of each length class, per group.
+###   b  The number of runs of 100 kb or more per individual, which is what
+###      the upper classes amount to once counted rather than summed.
+###
+### Runs are classified as 100 to 500 kb, 500 kb to 1 Mb and above 1 Mb, as in
+### the methods. Runs shorter than 100 kb are not ROH under the definition used
+### for F_ROH (MacDonald et al. 2025a) and are dropped before classification.
+
+required.pkg <- c()
+if (length(required.pkg)) lapply(required.pkg, library, character.only = TRUE)
+
+### The folder holding the analysis tree that the paths below are relative to.
+### Set QUINO_DATA to that folder, or run with it as the working directory.
+DATA <- Sys.getenv("QUINO_DATA", ".")
+setwd(DATA)
+
+PAPER     <- "Euphydryas/quino/data/paper_data"
+IND_CSV   <- file.path(PAPER, "metadata_individuals.csv")
+RUNS_CSV  <- file.path(PAPER, "roh_runs.csv")
+FIG_DIR   <- "Euphydryas/quino/figures/diversity"
+PANEL_DIR <- file.path(FIG_DIR, "panels")
+RES_DIR   <- "Euphydryas/quino/results"
+
+### the autosomal span the methods use as the F_ROH denominator
+AUTOSOME_BP <- 576167126
+
+GROUPS <- c("Riverside", "San Diego", "Riverside Low", "Riverside High")
+MIN_ROH <- 1e5      ### minimum ROH length, bp
+BREAKS <- c(1e5, 5e5, 1e6, Inf)
+CLASS  <- c("100 to 500 kb", "500 kb to 1 Mb", "> 1 Mb")
+### one ramp, light for the short runs and dark for the long, so the eye reads
+### length as depth of shade rather than as hue
+FILL   <- c("#C9A227", "#B5651D", "#8C3B1E")
+
+RAMP <- colorRampPalette(c("#C57B57", "#E0C097", "#A9B7C0", "#5B7C99"))
+NCOL <- 100
+
+for (f in c(IND_CSV, RUNS_CSV)) if (!file.exists(f)) stop("missing input: ", f)
+dir.create(FIG_DIR,   showWarnings = FALSE, recursive = TRUE)
+dir.create(PANEL_DIR, showWarnings = FALSE, recursive = TRUE)
+dir.create(RES_DIR,   showWarnings = FALSE, recursive = TRUE)
+
+save_fig <- function(path_no_ext, width, height, draw) {
+  pdf(paste0(path_no_ext, ".pdf"), width = width, height = height)
+  draw(); dev.off()
+  jpeg(paste0(path_no_ext, ".jpg"), width = width, height = height,
+       units = "in", res = 300, quality = 95)
+  draw(); dev.off()
+  invisible(path_no_ext)
+}
+
+
+################### Load and classify #########################################
+
+ind <- read.csv(IND_CSV,  stringsAsFactors = FALSE)
+run <- read.csv(RUNS_CSV, stringsAsFactors = FALSE)
+if ("location_ID.x" %in% names(ind)) names(ind)[names(ind) == "location_ID.x"] <- "location_ID"
+ind$county <- ifelse(ind$county %in% c("SanDiego", "San Diego"), "San Diego", "Riverside")
+
+members <- list(
+  "Riverside"      = ind$sample[ind$county == "Riverside"],
+  "San Diego"      = ind$sample[ind$county == "San Diego"],
+  "Riverside Low"  = ind$sample[ind$county == "Riverside" & ind$elevation_group == "Low"],
+  "Riverside High" = ind$sample[ind$county == "Riverside" & ind$elevation_group == "High"])
+cat("group sizes:\n"); print(sapply(members, length))
+
+run <- run[run$sample %in% ind$sample & run$length_bp >= MIN_ROH, ]
+run$class <- cut(run$length_bp, breaks = BREAKS, labels = CLASS, right = FALSE)
+cat("\nROH (>= 100 kb) per length class, all individuals:\n"); print(table(run$class))
+
+### genome fraction per individual per class, then the mean within each group
+frac <- function(samples) {
+  sapply(CLASS, function(cl) {
+    per_ind <- sapply(samples, function(s)
+      sum(run$length_bp[run$sample == s & run$class == cl]) / AUTOSOME_BP)
+    mean(per_ind)
+  })
+}
+M <- sapply(GROUPS, function(g) frac(members[[g]]))
+rownames(M) <- CLASS
+
+### runs of 100 kb or more per individual
+count_long <- function(samples)
+  sapply(samples, function(s) sum(run$sample == s & run$length_bp >= 1e5))
+LONG <- lapply(GROUPS, function(g) count_long(members[[g]]))
+names(LONG) <- GROUPS
+
+cat("\nmean genome fraction in each class:\n"); print(round(M, 6))
+cat("\nruns of 100 kb or more, mean per individual:\n")
+print(round(sapply(LONG, mean), 2))
+
+
+################### Panels ####################################################
+
+### individuals coloured by elevation, as in every other figure
+elev_rng <- range(ind$elev_m)
+pal      <- RAMP(NCOL)
+pal_of   <- function(z) pal[pmax(1, pmin(NCOL, ceiling(
+  (z - elev_rng[1]) / diff(elev_rng) * NCOL)))]
+
+group_axis <- function(x) {
+  axis(1, at = x, labels = FALSE)
+  text(x, par("usr")[3] - 0.060 * diff(par("usr")[3:4]), labels = GROUPS,
+       srt = 30, adj = 1, xpd = TRUE, cex = 1.5)
+}
+
+### Grouped bars on a log axis, not stacked. The classes differ by three
+### orders of magnitude, so a stack shows one colour and hides the other three,
+### which is the opposite of the point: the figure exists to show where the
+### autozygosity sits. Zero values cannot go on a log axis and are drawn as a
+### tick at the axis floor instead.
+panel_stack <- function(tag = "") {
+  par(mar = c(6.0, 6.6, 2.0, 1.0), mgp = c(4.4, 0.9, 0), cex = 1)
+  M2 <- M
+  floor_v <- 10^floor(log10(min(M2[M2 > 0]))) 
+  M2[M2 == 0] <- floor_v
+  bp <- barplot(M2, beside = TRUE, col = FILL, border = "grey25", log = "y",
+                names.arg = rep("", length(GROUPS)), axes = FALSE,
+                ylim = c(floor_v, max(M) * 3),
+                ylab = expression(paste("Genome in ROH (", italic(F)[ROH], ")")),
+                cex.lab = 1.5)
+  at <- 10^(floor(log10(floor_v)):ceiling(log10(max(M))))
+  axis(2, at = at, labels = parse(text = paste0("10^", log10(at))), las = 1,
+       cex.axis = 1.1)
+  group_axis(colMeans(bp))
+  legend("topleft", bty = "n", fill = FILL, border = "grey25", cex = 1.0,
+         legend = CLASS, ncol = 2)
+  u <- par("usr")
+  text(u[1] + 0.02 * diff(u[1:2]), 10^(u[4] - 0.04 * diff(u[3:4])), tag,
+       cex = 2.4, adj = c(0, 1))
+}
+
+### the long runs counted rather than summed, since at the scale of panel a
+### they cannot be seen at all
+panel_long <- function(tag = "") {
+  par(mar = c(6.0, 6.6, 2.0, 1.0), mgp = c(4.4, 0.9, 0), cex = 1)
+  x  <- seq_along(GROUPS)
+  yr <- c(0, max(unlist(LONG)) * 1.18)
+  plot(NA, xlim = c(0.5, length(GROUPS) + 0.5), ylim = yr, xaxt = "n", las = 1,
+       bty = "l", xlab = "", ylab = "Runs >= 100 kb per individual",
+       cex.lab = 1.5, cex.axis = 1.1)
+  group_axis(x)
+  for (i in x) {
+    v <- LONG[[GROUPS[i]]]
+    k <- match(names(v), ind$sample)
+    points(jitter(rep(i, length(v)), amount = 0.13), v, pch = 21, cex = 1.65,
+           lwd = 0.6, bg = pal_of(ind$elev_m[k]), col = "grey35")
+    segments(i - 0.25, mean(v), i + 0.25, mean(v), lwd = 3, col = "grey20")
+  }
+  u <- par("usr")
+  text(u[1] + 0.03 * diff(u[1:2]), u[4] - 0.05 * diff(u[3:4]), tag, cex = 2.4,
+       adj = c(0, 1))
+}
+
+### The bar label is drawn with mtext and the panel titles with cex.lab, and
+### mtext renders larger at the same number, so cex_lab here is set by what
+### matches on the page rather than by the panels' 1.5.
+colour_bar <- function(cex_axis = 1.1, cex_lab = 1.15) {
+  par(mar = c(6, 0.2, 3, 4.6), cex = 1)
+  bar_pad <- diff(elev_rng) / 2
+  plot(NA, xlim = c(0, 1), ylim = elev_rng + c(-bar_pad, bar_pad), axes = FALSE,
+       xlab = "", ylab = "", xaxs = "i", yaxs = "i")
+  ys <- seq(elev_rng[1], elev_rng[2], length.out = NCOL + 1)
+  rect(0, ys[-length(ys)], 0.42, ys[-1], col = pal, border = NA)
+  ticks <- seq(ceiling(elev_rng[1] / 200) * 200, floor(elev_rng[2] / 200) * 200, by = 200)
+  axis(4, at = ticks, las = 1, cex.axis = cex_axis, pos = 0.42, tcl = -0.3,
+       lwd = 0, lwd.ticks = 0.9)
+  mtext("Elevation (m)", side = 4, line = 3.2, cex = cex_lab)
+}
+
+
+################### The figure ################################################
+
+save_fig(file.path(FIG_DIR, "quino_roh_length"), 13.5, 6.0, function() {
+  layout(matrix(c(1, 2, 3), nrow = 1), widths = c(1, 1, 0.22))
+  panel_stack("a")
+  panel_long("b")
+  colour_bar()
+  layout(1)
+})
+
+save_fig(file.path(PANEL_DIR, "quino_roh_stack"), 6.6, 5.4, function() panel_stack())
+save_fig(file.path(PANEL_DIR, "quino_roh_long"), 7.2, 5.4, function() {
+  layout(matrix(c(1, 2), nrow = 1), widths = c(1, 0.22))
+  panel_long(); colour_bar(cex_axis = 1.0, cex_lab = 1.05); layout(1)
+})
+
+
+################### Numbers behind the figure #################################
+
+out <- data.frame(group = rep(GROUPS, each = length(CLASS)),
+                  class = rep(CLASS, times = length(GROUPS)),
+                  mean_F_ROH = as.vector(M),
+                  stringsAsFactors = FALSE)
+out$percent_of_total <- 100 * out$mean_F_ROH /
+  rep(colSums(M), each = length(CLASS))
+write.csv(out, file.path(RES_DIR, "quino_roh_length_classes.csv"), row.names = FALSE)
+
+cat("\n=== genome fraction by length class ===\n")
+print(transform(out, mean_F_ROH = signif(mean_F_ROH, 4),
+                percent_of_total = round(percent_of_total, 2)), row.names = FALSE)
+cat("\nruns of 100 kb or more, per individual:\n")
+for (g in GROUPS)
+  cat(sprintf("  %-15s mean %.2f, range %d to %d, total %d\n", g,
+              mean(LONG[[g]]), min(LONG[[g]]), max(LONG[[g]]), sum(LONG[[g]])))
+cat(sprintf("\nruns of 500 kb or more, whole dataset: %d\n", sum(run$length_bp >= 5e5)))
+
+cat("\nWrote figures to", FIG_DIR, "\n")
