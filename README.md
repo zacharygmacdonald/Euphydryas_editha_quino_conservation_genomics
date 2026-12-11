@@ -1,9 +1,12 @@
 # Quino checkerspot population genomics
 
 Code that produced the results reported in the paper on the Quino checkerspot
-butterfly (*Euphydryas editha quino*). The chain starts from per-sample gVCFs.
-Read alignment and per-sample variant calling happened upstream and are not
-included.
+butterfly (*Euphydryas editha quino*). The chain starts from per-sample gVCFs
+produced by the California Conservation Genomics Project variant-calling
+pipeline, which is based on snpArcher (Mirchandani et al. 2024, Molecular
+Biology and Evolution 41: msad270; https://github.com/harvardinformatics/snpArcher).
+That pipeline handled read alignment and per-sample variant calling, so neither
+is repeated here.
 
 The work was done in two places, and this repository keeps them apart.
 
