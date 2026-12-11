@@ -1,6 +1,6 @@
-# Quino checkerspot population genomics
+# Quino Checkerspot conservation genomics
 
-Code that produced the results reported in the paper on the Quino checkerspot
+Code that produced the results reported in the paper on the Quino Checkerspot
 butterfly (*Euphydryas editha quino*). The chain starts from per-sample gVCFs
 produced by the California Conservation Genomics Project variant-calling
 pipeline, which is based on snpArcher (Mirchandani et al. 2024, Molecular
