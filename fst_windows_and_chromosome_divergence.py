@@ -1,11 +1,17 @@
 #!/usr/bin/env python3
 # Author: Zachary G. MacDonald (zmacdona@ucr.edu)
 # Claude (Anthropic) was used to standardize formatting and annotation across all scripts.
+#
+# fst_windows_and_chromosome_divergence.py. The highest-F_ST 10 kb windows in
+# each contrast, the overlap between the two contrasts, and whether
+# per-chromosome dXY scales with chromosome length.
+#
+# Inputs:  $OUT_DIR/paper_data/pixy_{county,riverside_elev}_${WINDOW}_{fst,dxy,pi}.csv (WINDOW, default 10kb) and
+#          $OUT_DIR/paper_data/scaffold_key.csv (package_paper_data.R)
+# Outputs: $OUT_DIR/checks/fst_top_windows.tsv, $OUT_DIR/checks/dxy_by_chromosome.tsv,
+#          $OUT_DIR/checks/dxy_length_correlation.tsv, $OUT_DIR/checks/fst_top_window_overlap.tsv
+# Usage:   python3 fst_windows_and_chromosome_divergence.py
 """
-fst_windows_and_chromosome_divergence.py. The highest-F_ST 10 kb windows in
-each contrast, the overlap between the two contrasts, and whether
-per-chromosome divergence scales with chromosome length.
-
 The no_snps column. pixy versions before 2.2.4 miscount the no_snps column of
 the F_ST output; pixy_diversity_divergence.sh stops on older versions, so the
 column is reported here.
@@ -13,9 +19,8 @@ column is reported here.
 SNP counts are reported next to every window. Weir and Cockerham F_ST in a
 single 10 kb window is estimated from however many variable sites fall in it.
 With few sites the estimator has high variance and its extreme values are
-noise, so a ranking by F_ST with no regard to the
-SNP count will tend to return the windows with the least data rather than the
-most differentiated regions. The top twenty are therefore reported with their
+noise, so a ranking by F_ST with no regard to the SNP count tends to return
+the windows with the least data rather than the most differentiated regions. The top twenty are therefore reported with their
 SNP counts beside them, the genome-wide distribution of SNP counts is reported
 for comparison, and the same ranking is repeated over windows carrying at least
 a median number of SNPs.
@@ -28,18 +33,14 @@ one with ten thousand. The averaged version is computed too, for comparison.
 
 Reads the windowed pixy tables and writes its own files. Nothing is
 recomputed from the variant calls.
-
-Usage: fst_windows_and_chromosome_divergence.py [PAPER_DIR [OUT_DIR]]
-       or set PAPER_DIR and OUT_DIR in the environment.
 """
 import sys, os, csv
 from statistics import median, mean
 
-BASE = os.environ.get("BASE", "..")
-PD  = sys.argv[1] if len(sys.argv) > 1 else os.environ.get(
-    "PAPER_DIR", os.path.join(BASE, "outputs", "paper_data"))
-OUT = sys.argv[2] if len(sys.argv) > 2 else os.environ.get(
-    "OUT_DIR", os.path.join(BASE, "outputs", "checks"))
+REPO = os.path.dirname(os.path.abspath(__file__))
+OUT_DIR = os.environ.get("OUT_DIR", os.path.join(REPO, "results"))
+PD  = os.path.join(OUT_DIR, "paper_data")
+OUT = os.path.join(OUT_DIR, "checks")
 
 ### Settings. The contrasts to rank, how many windows to report, and the window
 ### width whose tables are read; these are the names pixy wrote.

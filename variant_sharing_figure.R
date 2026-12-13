@@ -1,5 +1,15 @@
-### Author: Zachary G. MacDonald (zmacdona@ucr.edu)
-### Claude (Anthropic) was used to standardize formatting and annotation across all scripts.
+# Author: Zachary G. MacDonald (zmacdona@ucr.edu)
+# Claude (Anthropic) was used to standardize formatting and annotation across all scripts.
+#
+# variant_sharing_figure.R. Draws proportional circles for the number of variable
+# sites in each group and the number shared between groups, at equal sample size,
+# for the county and Riverside elevation comparisons, beside four illustrative
+# expectations.
+#
+# Inputs:  $OUT_DIR/paper_data/variant_sharing.csv, $OUT_DIR/paper_data/metadata_individuals.csv
+# Outputs: $OUT_DIR/figures/variant_sharing/quino_variant_sharing.{pdf,jpg},
+#          $OUT_DIR/figures/variant_sharing/panels/quino_variant_sharing_{counties,elevation,expectations}.{pdf,jpg}
+# Usage:   Rscript variant_sharing_figure.R
 
 ### How much genetic variation each group holds, and how much of it they share,
 ### drawn as proportional circles.
@@ -16,7 +26,7 @@
 ###   partial overlap   each holds variation the other lacks
 ###   distinct          the groups share almost nothing
 ###   subset            one group is variable at a fraction of the other's
-###                     sites and at none of its own. This is what colonisation
+###                     sites and at none of its own. This is what colonization
 ###                     predicts: the founded population carries only the
 ###                     variation its founders brought.
 ###
@@ -34,17 +44,22 @@
 ### Both data panels share one scale, so their circles can be compared with
 ### each other as well as within a panel.
 
-### The folder holding the analysis tree that the paths below are relative to.
-### Set QUINO_DATA to that folder, or run with it as the working directory.
-DATA <- Sys.getenv("QUINO_DATA", ".")
-setwd(DATA)
+### Every path is built from the repository folder, which holds this script
+### and figure_common.R, and from OUT_DIR, under which the packaged paper_data
+### are read and every figure and table is written.
+script_dir <- function() {
+  a <- grep("^--file=", commandArgs(FALSE), value = TRUE)
+  if (length(a)) dirname(normalizePath(sub("^--file=", "", a[1]))) else getwd()
+}
+REPO     <- script_dir()
+OUT_DIR  <- Sys.getenv("OUT_DIR",  file.path(REPO, "results"))
 
-PAPER     <- "Euphydryas/quino/data/paper_data"
+PAPER     <- file.path(OUT_DIR, "paper_data")
 SHARE_CSV <- file.path(PAPER, "variant_sharing.csv")
 IND_CSV   <- file.path(PAPER, "metadata_individuals.csv")
 ### every figure this script writes goes in its own subfolder, so the outputs
 ### of each script stay together
-FIG_DIR   <- "Euphydryas/quino/figures/variant_sharing"
+FIG_DIR   <- file.path(OUT_DIR, "figures", "variant_sharing")
 PANEL_DIR <- file.path(FIG_DIR, "panels")
 
 ### Two text sizes only: CEX_BIG for panel titles and CEX_SMALL for everything
@@ -52,7 +67,6 @@ PANEL_DIR <- file.path(FIG_DIR, "panels")
 ### every piece of text that uses it.
 CEX_BIG   <- 2.20                ### panel titles
 CEX_SMALL <- 1.85                ### notes and circle labels
-CEX_MIN   <- CEX_SMALL
 CEX_NOTE  <- CEX_SMALL
 CEX_LAB   <- CEX_SMALL
 CEX_TITLE <- CEX_BIG
@@ -74,15 +88,13 @@ dir.create(FIG_DIR,   showWarnings = FALSE, recursive = TRUE)
 dir.create(PANEL_DIR, showWarnings = FALSE, recursive = TRUE)
 
 
-################################################################################
 ### Geometry
 ###
-### Two circles of radius r1 and r2 whose centres are d apart overlap in a lens
+### Two circles of radius r1 and r2 whose centers are d apart overlap in a lens
 ### whose area has a closed form. There is no closed form for d given the area,
 ### so d is solved numerically. Where one group's alleles are entirely
 ### contained in the other's, the lens equals the smaller circle and the
 ### solution is d = r1 - r2, a circle drawn inside a circle.
-################################################################################
 
 lens_area <- function(d, r1, r2) {
   if (d >= r1 + r2) return(0)
@@ -92,7 +104,7 @@ lens_area <- function(d, r1, r2) {
     0.5 * sqrt((-d + r1 + r2) * (d + r1 - r2) * (d - r1 + r2) * (d + r1 + r2))
 }
 
-centre_distance <- function(r1, r2, target) {
+center_distance <- function(r1, r2, target) {
   target <- min(target, pi * min(r1, r2)^2)
   if (target <= 0) return(r1 + r2)
   if (isTRUE(all.equal(target, pi * min(r1, r2)^2))) return(abs(r1 - r2))
@@ -114,28 +126,28 @@ draw_pair <- function(a, b, shared, col_a, col_b, lab_a = "", lab_b = "",
   r1 <- sqrt(a / pi) * scale
   r2 <- sqrt(b / pi) * scale
   ### areas are scaled by scale^2, so the target overlap area scales with it
-  d  <- centre_distance(r1, r2, shared * scale^2)
+  d  <- center_distance(r1, r2, shared * scale^2)
   
   ### the canvas is only a little wider than the circles. Panels with labels
   ### under the circles get room below for them; the expectation panels have
   ### none, so they are drawn short rather than padded with space that would
   ### open a gap between the two rows.
-  labelled <- nzchar(lab_a) || nzchar(lab_b)
+  labeled <- nzchar(lab_a) || nzchar(lab_b)
   span <- max(r1, r2) + d / 2
   
   ### mtext positions are in units of one line at cex 1, so a title drawn at
-  ### cex 2.5 is two and a half units tall. Its line, and the margin that has
-  ### to hold it, are therefore computed from the sizes rather than fixed, so
-  ### the title and the count line do not touch.
+  ### cex 2 is two units tall. Its line, and the margin that has to hold it,
+  ### are therefore computed from the text sizes, so the title and the count
+  ### line do not touch.
   note_line  <- 1.0
   title_line <- note_line + cex_note * 1.1 + cex_title * 1.15
   top_mar    <- title_line + cex_title * 1.1 + 0.6
   par(mar = c(0.4, 0.4, top_mar, 0.4))
   plot(NA, xlim = c(-span * 1.18, span * 1.18),
-       ylim = c(if (labelled) -span * 2.60 else -span * 1.35, span * 1.06),
+       ylim = c(if (labeled) -span * 2.60 else -span * 1.35, span * 1.06),
        asp = 1, axes = FALSE, xlab = "", ylab = "")
   
-  ### each circle is outlined in its own colour and filled with a pale wash of
+  ### each circle is outlined in its own color and filled with a pale wash of
   ### it, so the overlap reads as the darker region where the washes cross
   fill <- function(col) if (col == "black") adjustcolor("grey55", 0.22)
   else adjustcolor(col, 0.20)
@@ -145,8 +157,8 @@ draw_pair <- function(a, b, shared, col_a, col_b, lab_a = "", lab_b = "",
   polygon( d / 2 + r2 * cos(th), r2 * sin(th), col = fill(col_b),
            border = col_b, lwd = 3.2)
   
-  ### Both labels are stacked below the circles, centred, rather than placed
-  ### under their own circle. With high sharing the centres sit close together,
+  ### Both labels are stacked below the circles, centered, rather than placed
+  ### under their own circle. With high sharing the centers sit close together,
   ### so side by side labels collide; stacking always fits and keeps the two
   ### comparisons laid out identically.
   y0 <- -max(r1, r2) - span * 0.34
@@ -164,9 +176,7 @@ draw_pair <- function(a, b, shared, col_a, col_b, lab_a = "", lab_b = "",
 }
 
 
-################################################################################
 ### Data
-################################################################################
 
 sh  <- read.csv(SHARE_CSV, stringsAsFactors = FALSE)
 ind <- read.csv(IND_CSV, stringsAsFactors = FALSE)
@@ -183,8 +193,8 @@ members <- list(
   "SanDiego"      = ind$county == "San Diego",
   "RiversideLow"  = ind$county == "Riverside" & ind$elevation_group == "Low",
   "RiversideHigh" = ind$county == "Riverside" & ind$elevation_group == "High")
-### Circles are outlined in colour and washed with a pale version of it. The
-### elevation comparison colours them orange for low and blue for high,
+### Circles are outlined in color and washed with a pale version of it. The
+### elevation comparison colors them orange for low and blue for high,
 ### matching the warm to cool ramp of the other figures; the county comparison
 ### is not an elevational contrast, so its circles are black.
 GCOL <- c(Riverside     = "black",
@@ -206,15 +216,9 @@ millions <- function(v) sprintf("%.2f M SNPs", v / 1e6)
 
 ### figure_common.R holds save_fig, which writes every figure as a PDF and a
 ### JPEG, and sits beside this script.
-SCRIPT_DIR <- local({
-  a <- grep("^--file=", commandArgs(FALSE), value = TRUE)
-  if (length(a)) dirname(sub("^--file=", "", a[1])) else "."
-})
-source(file.path(Sys.getenv("SCRIPT_DIR", SCRIPT_DIR), "figure_common.R"))
+source(file.path(REPO, "figure_common.R"))
 
-################################################################################
 ### Panels
-################################################################################
 
 ### the four hypotheses, from made-up numbers chosen to illustrate each
 expectation <- function(kind) {

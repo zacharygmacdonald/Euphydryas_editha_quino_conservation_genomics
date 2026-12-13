@@ -2,8 +2,15 @@
 # Author: Zachary G. MacDonald (zmacdona@ucr.edu)
 # Claude (Anthropic) was used to standardize formatting and annotation across all scripts.
 #
-# pixy_genomewide_summaries.py. Genome-wide values from the per-chromosome
-# pixy output of pixy_diversity_divergence.sh.
+# pixy_genomewide_summaries.py. Genome-wide pi, dxy, F_ST, Tajima's D, and
+# Watterson's theta for every pixy grouping and window size, built from the
+# per-chromosome pixy output of pixy_diversity_divergence.sh by summing
+# components across windows.
+#
+# Inputs:  $OUT_DIR/pixy/<grouping>_<window>kb/*_{pi,dxy,fst,tajima_d}.txt (pixy_diversity_divergence.sh)
+# Outputs: $OUT_DIR/pixy/genome_wide/<grouping>_<window>kb_{pi,dxy,fst,tajima}.tsv,
+#          $OUT_DIR/pixy/genome_wide/tajima_equal_n.tsv
+# Usage:   python3 pixy_genomewide_summaries.py
 #
 # Windows are summed, not averaged. Every statistic here is a ratio, and windows
 # differ in how many callable sites they hold, so the mean of the window
@@ -36,16 +43,15 @@
 # also writes replicates of 13 against 13. Their D values are reported
 # individually and as a mean with a standard deviation across replicates,
 # beside the full comparison.
-#
-# Usage: python3 pixy_genomewide_summaries.py [PIXYDIR] [OUTDIR]
 
 import math
 import os
 import sys
 from collections import defaultdict
-BASE = os.environ.get("BASE", "..")
-PIXY = sys.argv[1] if len(sys.argv) > 1 else f"{BASE}/outputs/pixy"
-OUT = sys.argv[2] if len(sys.argv) > 2 else f"{PIXY}/genome_wide"
+REPO = os.path.dirname(os.path.abspath(__file__))
+OUT_DIR = os.environ.get("OUT_DIR", os.path.join(REPO, "results"))
+PIXY = os.path.join(OUT_DIR, "pixy")
+OUT = os.path.join(PIXY, "genome_wide")
 MAX_STDEV_DIFF = 1e-3      # largest relative difference tolerated against pixy's own value
 
 
@@ -88,7 +94,7 @@ def files(d, stat):
     return sorted(f for f in os.listdir(d) if f.endswith(f"_{stat}.txt"))
 
 
-def summarise_set(d, name, out):
+def summarize_set(d, name, out):
     lines = []
     report = []
 
@@ -196,7 +202,7 @@ def main():
         if not any(files(d, st) for st in ("pi", "dxy", "fst", "tajima_d")):
             sys.exit(f"ERROR: {d} holds no pixy tables")
         print(f"\n=== {s} ===")
-        report, taj = summarise_set(d, s, OUT)
+        report, taj = summarize_set(d, s, OUT)
         for line in report:
             print(line)
         if s.startswith("elev_equal_rep"):

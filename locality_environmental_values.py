@@ -2,9 +2,17 @@
 # Author: Zachary G. MacDonald (zmacdona@ucr.edu)
 # Claude (Anthropic) was used to standardize formatting and annotation across all scripts.
 #
-# locality_environmental_values.py. The inputs for the MLPE analysis of
-# isolation by distance, resistance, and environment, which is run separately
-# in R (mlpe_landscape_models.R).
+# locality_environmental_values.py. Writes the inputs for the MLPE analysis of
+# isolation by distance, resistance, and environment (mlpe_landscape_models.R):
+# the individual 1 - IBS distance matrix with names, the environment at each
+# locality, and the locality of each individual.
+#
+# Inputs:  $OUT_DIR/landscape/quino_ibd.mdist and quino_ibd.mdist.id (genetic_distance_ibs.sh),
+#          $OUT_DIR/GEA/environment_extracted.csv (gea_rda_lfmm.R), $METADATA (sample metadata),
+#          <repo>/inputs/sample_list_quino.txt
+# Outputs: $OUT_DIR/mlpe_inputs/quino_ibd_matrix.csv, $OUT_DIR/mlpe_inputs/locality_environment.csv,
+#          $OUT_DIR/mlpe_inputs/individual_locality.csv
+# Usage:   python3 locality_environmental_values.py
 #
 # The script stops if the distance matrix does not cover exactly the 59 Quino
 # individuals or is not symmetric and zero on the diagonal. It warns, without
@@ -13,14 +21,15 @@
 # lossless only when they do not.
 # The Circuitscape node column is left unfilled: the node map is assigned in
 # the MLPE analysis.
-#
-# Usage: locality_environmental_values.py [OUTDIR]
 
 import csv
 import os
 import sys
-BASE = os.environ.get("BASE", "..")
-OUT = sys.argv[1] if len(sys.argv) > 1 else f"{BASE}/outputs/mlpe_inputs"
+REPO = os.path.dirname(os.path.abspath(__file__))
+DATA_DIR = os.environ.get("DATA_DIR", os.path.join(REPO, "data"))
+OUT_DIR = os.environ.get("OUT_DIR", os.path.join(REPO, "results"))
+METADATA = os.environ.get("METADATA", os.path.join(DATA_DIR, "sample_metadata.csv"))
+OUT = os.path.join(OUT_DIR, "mlpe_inputs")
 VARS = ["continentality", "temp_winter", "temp_summer", "precip_winter",
         "precip_summer", "EVI_median", "heatload"]
 
@@ -29,12 +38,12 @@ def main():
     os.makedirs(OUT, exist_ok=True)
 
     ### the distance matrix, with names
-    ids = [l.split()[1] for l in open(f"{BASE}/outputs/landscape/quino_ibd.mdist.id")]
-    M = [l.split() for l in open(f"{BASE}/outputs/landscape/quino_ibd.mdist").read().splitlines()]
+    ids = [l.split()[1] for l in open(f"{OUT_DIR}/landscape/quino_ibd.mdist.id")]
+    M = [l.split() for l in open(f"{OUT_DIR}/landscape/quino_ibd.mdist").read().splitlines()]
     n = len(ids)
     if len(M) != n or any(len(r) != n for r in M):
         sys.exit(f"ERROR: the matrix is not {n} by {n}")
-    keep = sorted(l.strip() for l in open(f"{BASE}/outputs/quino_keep.txt") if l.strip())
+    keep = sorted(l.strip() for l in open(f"{REPO}/inputs/sample_list_quino.txt") if l.strip())
     if sorted(ids) != keep:
         sys.exit("ERROR: the matrix individuals are not the Quino keep list")
     asym = max(abs(float(M[i][j]) - float(M[j][i])) for i in range(n) for j in range(n))
@@ -48,7 +57,7 @@ def main():
     print(f"quino_ibd_matrix.csv: {n} by {n}, asymmetry {asym:.1e}, diagonal {diag:.1e}")
 
     ### the environment, one row per locality, unscaled, as the GEA extracted it
-    rows = list(csv.DictReader(open(f"{BASE}/outputs/GEA/environment_extracted.csv")))
+    rows = list(csv.DictReader(open(f"{OUT_DIR}/GEA/environment_extracted.csv")))
     byloc = {}
     for r in rows:
         byloc.setdefault(r["location_ID"], []).append(r)
@@ -65,8 +74,8 @@ def main():
     print(f"locality_environment.csv: {len(byloc)} localities, "
           f"localities with inconsistent values: {bad}")
 
-    ### individual to locality, with the node column left for the local analysis
-    with open(f"{BASE}/Euphydryas_metadata_vcf_order.csv", newline="") as f:
+    ### individual to locality, with the node column left for the MLPE analysis
+    with open(METADATA, newline="") as f:
         meta = {r["sample"].strip(): r for r in csv.DictReader(f)}
     with open(f"{OUT}/individual_locality.csv", "w", newline="") as f:
         w = csv.writer(f); w.writerow(["sample", "location_ID", "circuitscape_node"])

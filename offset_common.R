@@ -1,12 +1,18 @@
-### offset_common.R. Shared pieces of the genomic offset calculation, sourced
-### by every script that computes an offset so that all of them weight, place,
-### and measure in the same way.
-###
-### Author: Zachary G. MacDonald (zmacdona@ucr.edu)
-### Claude (Anthropic) was used to standardize formatting and annotation across all scripts.
-###
+# Author: Zachary G. MacDonald (zmacdona@ucr.edu)
+# Claude (Anthropic) was used to standardize formatting and annotation across all scripts.
+#
+# offset_common.R. Shared functions for the genomic offset calculation: the
+# number of constrained axes, each model's own axis weights, the canonical
+# coefficients, ordination positions, and the weighted distance. It is sourced
+# by every script that computes an offset, so that all of them weight, place,
+# and measure in the same way.
+#
+# Inputs:  none (functions only; the fit object is passed in by the calling script)
+# Outputs: none
+# Usage:   source(file.path(REPO, "offset_common.R"))
+
 ### An individual, locality, or site is placed in the constrained
-### ordination by multiplying its standardised predictor vector by the model's
+### ordination by multiplying its standardized predictor vector by the model's
 ### canonical coefficients. Substituting a second set of predictors, future
 ### climate or another place, gives a second position. The offset is the
 ### distance between the two positions, with each constrained axis weighted by
@@ -22,16 +28,15 @@
 ### would mix two fits. offset_axis_weights() prevents this: it takes the model
 ### name and returns that model's weights, and it stops if they were not saved.
 ###
-### Axis count. The number of axes comes from the
-### conditioned model's by-axis permutation test, and the same count is then
-### applied to the unconditioned model. Testing the unconditioned model's axes
+### Axis count. The number of axes comes from the conditioned model's by-axis
+### permutation test, and the same count is then applied to the unconditioned
+### model. Testing the unconditioned model's axes
 ### separately would need its own permutations, and the two models would then
 ### be summed over different numbers of axes, which would make their offsets
 ### harder to compare.
 
 ### Settings
 OFFSET_AXIS_P <- 0.05       # significance cut for the by-axis permutation test
-OFFSET_MODELS <- c(conditioned = "conditioned", unconditioned = "unconditioned")
 
 ### How many constrained axes the offset is summed over. Taken from the
 ### conditioned fit's by-axis test, and applied to both models.
@@ -45,7 +50,7 @@ offset_axis_count <- function(gea) {
   min(n, ncol(gea$coef_part))
 }
 
-### A model's own axis weights, renormalised over the axes used.
+### A model's own axis weights, renormalized over the axes used.
 offset_axis_weights <- function(gea, model = c("conditioned", "unconditioned"),
                                 naxes = offset_axis_count(gea)) {
   model <- match.arg(model)
@@ -72,7 +77,7 @@ offset_coefficients <- function(gea, model = c("conditioned", "unconditioned")) 
   if (model == "conditioned") gea$coef_part else gea$coef_full
 }
 
-### Positions in the constrained ordination. Z holds standardised predictors,
+### Positions in the constrained ordination. Z holds standardized predictors,
 ### one row per individual, locality, or site.
 rda_position <- function(B, Z, naxes) {
   keep <- intersect(rownames(B), colnames(Z))
@@ -87,14 +92,4 @@ weighted_offset <- function(p1, p2, w) {
   d2 <- (as.matrix(p2) - as.matrix(p1))^2
   if (is.null(dim(p1)) || nrow(as.matrix(p1)) == 1) sqrt(sum(w * as.numeric(d2)))
   else sqrt(as.numeric(d2 %*% w))
-}
-
-### Standardise predictors on a stored centre and scale. The ordination was
-### fitted on predictors standardised within the sample, so anything compared
-### with it must use the same centre and scale. Restandardising future layers
-### would erase the shift the offset measures.
-standardise_on <- function(x, centre, scale) {
-  Z <- scale(as.matrix(x), center = centre, scale = scale)
-  attr(Z, "scaled:center") <- NULL; attr(Z, "scaled:scale") <- NULL
-  as.data.frame(Z)
 }

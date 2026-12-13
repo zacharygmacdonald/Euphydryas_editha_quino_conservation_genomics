@@ -1,19 +1,31 @@
 #!/usr/bin/env bash
 # Author: Zachary G. MacDonald (zmacdona@ucr.edu)
 # Claude (Anthropic) was used to standardize formatting and annotation across all scripts.
-
-# ============================================================
-#  clustering_admixture.sh. ADMIXTURE on the same LD-pruned set as
-# clustering_faststructure.sh.
+#
+# clustering_admixture.sh. Runs ADMIXTURE with cross-validation on the
+# LD-pruned SNP set at K = 1 to KMAX, several seeds per K, keeps the
+# highest-likelihood run at each K, and tabulates cross-validation error,
+# log-likelihood, and the agreement between seeds.
+#
+# Inputs:  $PRUNED.{bed,bim,fam} (the LD-pruned SNP set)
+# Outputs: $OUT_DIR/admixture/quino.K<K>.{Q,P},
+#          $OUT_DIR/admixture/perK/K<K>.seed<S>.Q,
+#          $OUT_DIR/admixture/perK/K<K>.{cv,ll}.tsv,
+#          $OUT_DIR/admixture/perK/K<K>.scaffold_map.tsv,
+#          $OUT_DIR/admixture/{cv_error.tsv,loglikelihood.tsv,sample_order.txt}
+# Usage:   bash clustering_admixture.sh [K | combine]
+#          With no argument, every K from 1 to KMAX is run in turn, stopping
+#          at the first failure, and then the combine step. A value of K runs
+#          that K only; combine runs only the combine step.
 #
 # Two methods. fastSTRUCTURE and ADMIXTURE fit the same model, individual
 # ancestry as a mixture of K sources, but differ in how: variational inference
 # with a prior on ancestry proportions against maximum likelihood with none. A
 # prior can pull weak structure toward a single component, so agreement
-# between them is evidence the result is not an artefact of either method.
+# between them is evidence the result is not an artifact of either method.
 #
-# One array task per K, each running its own seeds, and MODE=combine
-# assembles the tables afterwards.
+# Each K runs its own seeds, and the combine step assembles the tables
+# afterwards.
 #
 # Choosing K. ADMIXTURE selects K by cross-validation: the data are split into
 # folds, each masked in turn, and the model scored on its ability to predict
@@ -29,33 +41,39 @@
 # .bim and rejects scaffold accessions. A copy is made with each accession
 # replaced by its index, which affects nothing else, since ADMIXTURE ignores
 # position. The mapping is written out so the copy can be traced back.
-# Each task works in its own directory, because ADMIXTURE names its output
-# after the input and K alone, so concurrent tasks sharing a directory would
+# Each K works in its own directory, because ADMIXTURE names its output
+# after the input and K alone, so concurrent runs sharing a directory would
 # overwrite each other.
 #
 # Output names (package_paper_data.R reads the Q matrices, cv_error.tsv, and
 # sample_order.txt): quino.K<K>.Q, quino.K<K>.P, perK/K<K>.seed<S>.Q,
 # cv_error.tsv, loglikelihood.tsv, and sample_order.txt.
 #
-# Settings can be overridden from the environment: PRUNED, OUTDIR, KMAX,
-# NREP, CV, KVAL, MODE, EXPECT, and THREADS.
-# ============================================================
+# Settings can be overridden from the environment: DATA_DIR, OUT_DIR, PRUNED,
+# KMAX, NREP, CV, EXPECT, and THREADS.
 
 
 set -euo pipefail
-BASE="${BASE:-..}"   # project root; override with BASE=/path
-PRUNED="${PRUNED:-${BASE}/outputs/variants/quino_pruned}"
-OUTDIR="${OUTDIR:-${BASE}/outputs/admixture}"
-MODE="${MODE:-run}"
+REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+DATA_DIR="${DATA_DIR:-${REPO}/data}"
+OUT_DIR="${OUT_DIR:-${REPO}/results}"
+PRUNED="${PRUNED:-${DATA_DIR}/quino_snps_ldpruned}"
+OUTDIR="${OUT_DIR}/admixture"
+### The argument: a value of K, combine, or nothing for every K followed by
+### the combine step
+ARG="${1:-}"
+if [[ -z "${ARG}" ]]; then MODE=all
+elif [[ "${ARG}" == "combine" ]]; then MODE=combine
+else MODE=run; K="${ARG}"
+fi
 
 KMAX="${KMAX:-6}"
 NREP="${NREP:-5}"          # random seeds per K
 CV="${CV:-10}"             # cross-validation folds
 EXPECT="${EXPECT:-59}"
-THREADS="${THREADS:-${SLURM_CPUS_PER_TASK:-8}}"
+THREADS="${THREADS:-8}"
 
 echo "Started: $(date)"
-echo "Host:    $(hostname)"
 echo "mode:    ${MODE}"
 
 command -v admixture > /dev/null 2>&1 || { echo "ERROR: admixture not on PATH"; exit 1; }
@@ -67,13 +85,21 @@ NIND=$(wc -l < "${PRUNED}.fam")
 echo "pruned dataset: ${NSNP} SNPs, ${NIND} individuals"
 [[ "${NIND}" -eq "${EXPECT}" ]] || { echo "ERROR: ${NIND} individuals, expected ${EXPECT}"; exit 1; }
 
+### No argument: each K in turn, then the combine step. set -e stops at the
+### first K that fails, before the combine step.
+if [[ "${MODE}" == "all" ]]; then
+    for KK in $(seq 1 "${KMAX}"); do
+        bash "${BASH_SOURCE[0]}" "${KK}"
+    done
+    bash "${BASH_SOURCE[0]}" combine
+    exit 0
+fi
+
 mkdir -p "${OUTDIR}/perK"
 WORK=$(mktemp -d "${OUTDIR}/.work.XXXXXX")
 trap 'rm -rf "${WORK}"' EXIT
 
-# ============================================================
-# MODE=combine: assemble the tables and choose K
-# ============================================================
+# combine: assemble the tables and choose K
 
 if [[ "${MODE}" == "combine" ]]; then
     printf "K\tseed\tcv_error\n"      > "${WORK}/cv_error.tsv"
@@ -155,19 +181,14 @@ if [[ "${MODE}" == "combine" ]]; then
     exit 0
 fi
 
-[[ "${MODE}" == "run" ]] || { echo "ERROR: MODE must be run or combine"; exit 1; }
+# One value of K, every seed
 
-# ============================================================
-# MODE=run: one value of K, every seed
-# ============================================================
-
-K="${KVAL:-${SLURM_ARRAY_TASK_ID:-}}"
-[[ -n "${K}" ]] || { echo "ERROR: no SLURM_ARRAY_TASK_ID and no KVAL"; exit 1; }
+[[ "${K}" =~ ^[0-9]+$ ]] || { echo "ERROR: the argument must be a value of K or combine, not ${K}"; exit 1; }
 [[ "${K}" -ge 1 && "${K}" -le "${KMAX}" ]] || { echo "ERROR: K=${K} is outside 1 to ${KMAX}"; exit 1; }
 echo "K:       ${K}, ${NREP} seeds, ${CV}-fold cross-validation, ${THREADS} threads"
 
 ### ADMIXTURE needs an integer chromosome column, and names its outputs after
-### the input file, so each task copies the fileset into its own directory.
+### the input file, so each K copies the fileset into its own directory.
 cd "${WORK}"
 cp "${PRUNED}.bed" quino.bed
 cp "${PRUNED}.fam" quino.fam
@@ -208,7 +229,7 @@ done
 NOPT=$(awk '{printf "%.2f\n", $3}' "K${K}.ll.tsv" | sort -u | wc -l)
 echo "  best seed ${BEST_SEED} (logL ${BEST_LL}); distinct optima across ${NREP} seeds: ${NOPT}"
 
-### Shape check before anything is published
+### Shape check before anything is moved into place
 awk -v k="${K}" -v n="${NIND}" '
     { if (NF != k) {print "ERROR: Q row " NR " has " NF " columns, expected " k; exit 1}
       s = 0; for (i = 1; i <= k; i++) s += $i
@@ -217,7 +238,7 @@ awk -v k="${K}" -v n="${NIND}" '
 
 ### Every seed's Q is kept, not only the best-likelihood one, since that one
 ### says nothing about whether the other seeds found the same grouping of
-### individuals. MODE=combine measures that agreement from these files.
+### individuals. The combine step measures that agreement from these files.
 for S in $(seq 1 "${NREP}"); do
     [[ -s "seed${S}.Q" ]] || continue
     cp "seed${S}.Q" "${OUTDIR}/perK/K${K}.seed${S}.Q.tmp" \

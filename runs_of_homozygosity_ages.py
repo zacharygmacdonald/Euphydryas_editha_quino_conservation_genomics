@@ -2,14 +2,19 @@
 # Author: Zachary G. MacDonald (zmacdona@ucr.edu)
 # Claude (Anthropic) was used to standardize formatting and annotation across all scripts.
 #
-# runs_of_homozygosity_ages.py. How far back do runs of homozygosity of a
-# given length reach?
+# runs_of_homozygosity_ages.py. Converts run-of-homozygosity length to the age,
+# in generations, of the shared ancestor, over a range of recombination rates,
+# and reports the longest masked run of at least MINQUAL in any individual.
+#
+# Inputs:  $OUT_DIR/roh/<sample>.masked.txt (masked bcftools roh output from runs_of_homozygosity.sh)
+# Outputs: $OUT_DIR/checks/roh_dating.tsv, $OUT_DIR/checks/roh_longest_run.tsv
+# Usage:   python3 runs_of_homozygosity_ages.py
 #
 # PSMC cannot resolve the last few thousand generations. Runs of homozygosity
 # can, because a run's length reflects when the two copies last shared an
 # ancestor: recombination breaks a shared tract at a rate proportional to how
-# long ago that was. This converts run length to age so the window each length
-# class covers is explicit, and reports the longest run observed.
+# long ago that was. Converting run length to age makes explicit the period
+# each length class covers.
 #
 # The arithmetic. A tract inherited from a common ancestor g generations ago
 # has an expected length of 100 / (2 g) centimorgans, so a run of L base pairs
@@ -20,21 +25,20 @@
 # reported. Female Lepidoptera do not recombine, so the sex-averaged rate is
 # half the male rate.
 #
-# The longest run is taken from the masked bcftools output in ROHDIR, with the
-# same quality cutoff (MINQUAL) runs_of_homozygosity.sh applies.
-#
-# Usage: runs_of_homozygosity_ages.py [OUTDIR] [ROHDIR]
+# The longest run is taken from the masked bcftools output in $OUT_DIR/roh,
+# with the same quality cutoff (MINQUAL) runs_of_homozygosity.sh applies.
 
 import glob
 import os
 import sys
-BASE = os.environ.get("BASE", "..")
-OUT = sys.argv[1] if len(sys.argv) > 1 else f"{BASE}/outputs/checks"
-ROHDIR = sys.argv[2] if len(sys.argv) > 2 else f"{BASE}/outputs/roh"
+REPO = os.path.dirname(os.path.abspath(__file__))
+OUT_DIR = os.environ.get("OUT_DIR", os.path.join(REPO, "results"))
+OUT = os.path.join(OUT_DIR, "checks")
+ROHDIR = os.path.join(OUT_DIR, "roh")
 MINQUAL = float(os.environ.get("MINQUAL", "30"))
 ### sex-averaged rates per bp per generation
-RATES = [float(x) for x in os.environ.get("RATES", "5e-9 1e-8 2.5e-8 5e-8").split()]
-LENGTHS = [int(x) for x in os.environ.get("LENGTHS", "10000 100000 500000 1000000").split()]
+RATES = [5e-9, 1e-8, 2.5e-8, 5e-8]
+LENGTHS = [10000, 100000, 500000, 1000000]
 
 
 def longest_run():

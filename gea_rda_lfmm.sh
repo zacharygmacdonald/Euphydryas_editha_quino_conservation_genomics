@@ -1,11 +1,14 @@
 #!/usr/bin/env bash
 # Author: Zachary G. MacDonald (zmacdona@ucr.edu)
 # Claude (Anthropic) was used to standardize formatting and annotation across all scripts.
-
-# ============================================================
-#  gea_rda_lfmm.sh. Builds the genotype sets the association analysis needs,
-# then runs gea_rda_lfmm.R. The reasoning is documented at the top of that
-# file.
+#
+# gea_rda_lfmm.sh. Builds the two genotype sets the genotype-environment association needs from the filtered SNP set, using plink, and then runs gea_rda_lfmm.R (RDA and LFMM2) on them.
+#
+# Inputs:  $VCF (the filtered SNP set), $KEEP (individuals to analyze, default inputs/sample_list_quino.txt), $METADATA (sample coordinates), $CLIMATE_DIR/climatena_300m_reduced.tif (present-day predictors), gea_rda_lfmm.R in the repository folder
+# Outputs: $OUT_DIR/$GEA_RUN/ (GEA_RUN defaults to GEA): quino_gea.{bed,bim,fam}, quino_gea_pruned.{bed,bim,fam}, and everything gea_rda_lfmm.R writes (quino_gea.rds, quino_rda_outliers.csv, quino_shared_loci.txt, genotype_pcs.rds, environment_extracted.csv, both fitted ordinations, and the optional LFMM tables)
+# Usage:   GEA_RUN=GEA bash gea_rda_lfmm.sh
+#
+# The reasoning is documented at the top of gea_rda_lfmm.R.
 #
 # Two sets are built from the variant set:
 #   full    MAF >= 0.05 and no more than 10% missing per locus. LFMM2 tests
@@ -17,41 +20,44 @@
 # 50 markers with a step of 5 and r2 0.2, so the two pruned sets are built by
 # the same rule.
 #
-# Settings can be overridden from the environment: KEEP, META, OUTDIR, MAF,
-# GENO, WINDOW, STEP, R2, PRED, and the R script's own N_PC, THIN_BP, RDA_SD,
-# LFMM_FDR, N_PERM, and SEED.
-# ============================================================
-
+# The run name GEA_RUN chooses the output folder, so the same script can be run
+# several ways side by side. Settings can be overridden from the environment:
+# KEEP, MAF, GENO, WINDOW, STEP, R2, THREADS, and the R script's own N_PC,
+# THIN_BP, RDA_SD, LFMM_FDR, N_PERM, LFMM_BLOCK, RUN_LFMM, LFMM_BYVAR,
+# LFMM_UNCOND, RDA_COUNTY, LFMM_K_SWEEP, and SEED.
 
 set -euo pipefail
-BASE="${BASE:-..}"   # project root; override with BASE=/path
-VCF="${VCF:-${BASE}/outputs/variants/quino_variants.vcf.gz}"
-KEEP="${KEEP:-${BASE}/outputs/quino_keep.txt}"
-META="${META:-${BASE}/Euphydryas_metadata_vcf_order.csv}"
-OUTDIR="${OUTDIR:-${BASE}/outputs/GEA}"
-RSCRIPT="${RSCRIPT:-${SCRIPTS:-.}/gea_rda_lfmm.R}"
-PRED="${PRED:-${SDM_DIR:-../sdm}/ccgp/predictors/final_predictors/climatena_300m_reduced.tif}"
+REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+DATA_DIR="${DATA_DIR:-${REPO}/data}"
+OUT_DIR="${OUT_DIR:-${REPO}/results}"
+VCF="${VCF:-${DATA_DIR}/quino_snps_filtered.vcf.gz}"
+METADATA="${METADATA:-${DATA_DIR}/sample_metadata.csv}"
+CLIMATE_DIR="${CLIMATE_DIR:-${DATA_DIR}/climate}"
+KEEP="${KEEP:-${REPO}/inputs/sample_list_quino.txt}"
+GEA_RUN="${GEA_RUN:-GEA}"
+RUN_DIR="${OUT_DIR}/${GEA_RUN}"
+GEA_R="${REPO}/gea_rda_lfmm.R"
+PRESENT_TIF="${CLIMATE_DIR}/climatena_300m_reduced.tif"
 
 MAF="${MAF:-0.05}"
 GENO="${GENO:-0.1}"
 WINDOW="${WINDOW:-50}"
 STEP="${STEP:-5}"
 R2="${R2:-0.2}"
-THREADS="${THREADS:-${SLURM_CPUS_PER_TASK:-8}}"
+THREADS="${THREADS:-8}"
 
 echo "Started: $(date)"
-echo "Host:    $(hostname)"
 
 for T in plink Rscript; do
     command -v "${T}" > /dev/null 2>&1 || { echo "ERROR: ${T} not on PATH"; exit 1; }
 done
-for F in "${VCF}" "${KEEP}" "${META}" "${RSCRIPT}"; do
+for F in "${VCF}" "${KEEP}" "${METADATA}" "${GEA_R}"; do
     [[ -s "${F}" ]] || { echo "ERROR: missing ${F}"; exit 1; }
 done
-[[ -s "${PRED}" ]] || { echo "ERROR: missing the predictor stack ${PRED}"; exit 1; }
+[[ -s "${PRESENT_TIF}" ]] || { echo "ERROR: missing the predictor stack ${PRESENT_TIF}"; exit 1; }
 
-mkdir -p "${OUTDIR}"
-WORK=$(mktemp -d "${OUTDIR}/.work.XXXXXX")
+mkdir -p "${RUN_DIR}"
+WORK=$(mktemp -d "${RUN_DIR}/.work.XXXXXX")
 trap 'rm -rf "${WORK}"' EXIT
 FULL="${WORK}/quino_gea"
 PRUNED="${WORK}/quino_gea_pruned"
@@ -59,7 +65,7 @@ PRUNED="${WORK}/quino_gea_pruned"
 # The VCF holds all Quino individuals, so a smaller KEEP list has to be
 # applied here, before the filters. It cannot be left to the R script: MAF
 # and the missingness threshold are properties of the set of individuals
-# being analysed, and applying them to all individuals and then dropping some
+# being analyzed, and applying them to all individuals and then dropping some
 # afterwards would select loci on a sample that is not the one tested. A
 # Riverside-only run must be filtered on Riverside individuals.
 # plink wants a family and an individual ID. The fileset is built with
@@ -95,7 +101,10 @@ echo "  ${NPRUNED} loci after pruning"
 
 echo
 echo "running the association analysis"
-Rscript "${RSCRIPT}" "${FULL}" "${PRUNED}" "${META}" "${KEEP}" "${WORK}/out" "${PRED}" 2>&1 \
+# The R script is handed the temporary filesets and writes into the temporary
+# folder; everything is moved into ${RUN_DIR} only after all checks pass, so a
+# failed run cannot leave a partial set of outputs beside a good one.
+Rscript "${GEA_R}" "${FULL}" "${PRUNED}" "${METADATA}" "${KEEP}" "${WORK}/out" "${PRESENT_TIF}" 2>&1 \
   || { echo "ERROR: gea_rda_lfmm.R failed"; exit 1; }
 
 for F in quino_gea.rds quino_rda_outliers.csv genotype_pcs.rds environment_extracted.csv; do
@@ -106,10 +115,10 @@ done
 [[ -e "${WORK}/out/quino_shared_loci.txt" ]] || { echo "ERROR: quino_shared_loci.txt was not written"; exit 1; }
 echo "loci detected by both methods: $(wc -l < "${WORK}/out/quino_shared_loci.txt")"
 
-mkdir -p "${OUTDIR}"
-for F in "${WORK}"/out/*; do mv "${F}" "${OUTDIR}/"; done
-for E in bed bim fam; do cp "${FULL}.${E}" "${OUTDIR}/quino_gea.${E}"; cp "${PRUNED}.${E}" "${OUTDIR}/quino_gea_pruned.${E}"; done
+mkdir -p "${RUN_DIR}"
+for F in "${WORK}"/out/*; do mv "${F}" "${RUN_DIR}/"; done
+for E in bed bim fam; do cp "${FULL}.${E}" "${RUN_DIR}/quino_gea.${E}"; cp "${PRUNED}.${E}" "${RUN_DIR}/quino_gea_pruned.${E}"; done
 
 echo
-echo "Wrote ${OUTDIR}"
+echo "Wrote ${RUN_DIR}"
 echo "Finished: $(date)"

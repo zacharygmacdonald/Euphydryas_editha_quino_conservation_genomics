@@ -1,14 +1,30 @@
-### Author: Zachary G. MacDonald (zmacdona@ucr.edu)
-### Claude (Anthropic) was used to standardize formatting and annotation across all scripts.
+# Author: Zachary G. MacDonald (zmacdona@ucr.edu)
+# Claude (Anthropic) was used to standardize formatting and annotation across all scripts.
+#
+# genetic_distance_metric_comparison.R. Compares 1 - IBS with Euclidean and
+# Manhattan distances on allele dosages, the proportion of shared alleles, and
+# Rousset's a, by Mantel tests between every pair of metrics and between each
+# metric and geographic distance, to test whether the choice of metric changes
+# the isolation-by-distance result.
+#
+# Inputs:  $OUT_DIR/landscape/quino_ibd.mdist, quino_ibd.mdist.id, quino_ibd.mibs, and
+#          quino_ibd_thin.fam (genetic_distance_ibs.sh), $OUT_DIR/landscape/quino_ibd_thin.traw
+#          (dosages of the thinned set, markers by individuals: plink --bfile quino_ibd_thin
+#          --allow-extra-chr --recode A-transpose --out quino_ibd_thin),
+#          $SNP_PLINK.bim (marker count of the full SNP set), $METADATA (sample coordinates)
+# Outputs: $OUT_DIR/landscape/genetic_distance_{one_minus_ibs,euclidean_dosage,proportion_shared_alleles,rousset_a}.csv,
+#          $OUT_DIR/landscape/genetic_distance_metric_comparison.csv,
+#          $OUT_DIR/landscape/mantel_metric_comparison.csv,
+#          $OUT_DIR/landscape/mantel_metric_rank_correlation.csv, $OUT_DIR/landscape/mantel_provenance.tsv
+# Usage:   Rscript genetic_distance_metric_comparison.R
 
-### genetic_distance_metric_comparison.R. Does the choice of genetic distance
-### metric change the answer? genetic_distance_ibs.sh computed 1 - IBS as the
-### primary distance and wrote the IBS matrix and a 500,000 marker thinned
-### fileset beside it so that alternative metrics could be compared.
+### genetic_distance_ibs.sh computed 1 - IBS as the primary distance and wrote
+### the IBS matrix and a 500,000 marker thinned fileset beside it so that
+### alternative metrics could be compared.
 ###
 ### The metrics:
 ###   1 - IBS, full          the primary matrix, over every SNP in the variant
-###                          set (the count is read from FULL_BIM and written to
+###                          set (the count is read from $SNP_PLINK.bim and written to
 ###                          the provenance file), computed by PLINK with
 ###                          flat-missing
 ###   1 - IBS, from the IBS  1 minus the IBS matrix from the same PLINK run.
@@ -25,16 +41,15 @@
 ###                          two carry identical information; it is not an
 ###                          independent check.
 ###
-### The dosage metrics are normalised by the markers compared. Under the
+### The dosage metrics are normalized by the markers compared. Under the
 ### per-individual masking of genotype_and_site_filters.sh, call rates differ
 ### between individuals, so pairs do not share the same number of usable
-### markers. An unnormalised sum would make
-### a pair with more usable markers look more distant purely for that reason,
-### which is the same artefact flat-missing exists to avoid in the PLINK
-### matrix. Normalising puts every pair on a per-marker footing.
+### markers. An unnormalized sum would make a pair with more usable markers
+### look more distant for that reason alone, which is the same artifact
+### flat-missing exists to avoid in the PLINK matrix. Normalizing puts every pair on a per-marker footing.
 ### Rousset's a, in the form used here. Implementations differ, so the formula
 ### is written out rather than named. With p the within-individual frequency of
-### the counted allele, 0, 0.5 or 1:
+### the counted allele, 0, 0.5, or 1:
 ###   Qij   = p_i p_j + (1 - p_i)(1 - p_j)   identity between the two
 ###   Qw_i  = 1 if homozygous, 0 if heterozygous   identity within one, drawn
 ###                                                without replacement
@@ -42,23 +57,32 @@
 ### Each term is averaged over the markers a pair shares before the ratio is
 ### taken, which is the order that keeps the denominator stable.
 ### What is tested: every pair of metrics against each other, and every metric
-### against geographic distance. The second is the one that matters: if the
-### metrics disagree with each other but all give the same isolation-by-distance
-### answer, the choice does not affect any conclusion drawn here.
-### Usage: Rscript genetic_distance_metric_comparison.R OUT_DIR TRAW
+### against geographic distance. The second comparison decides whether the
+### metric affects the isolation-by-distance result: if the metrics disagree
+### with each other but give the same answer against geography, the choice
+### does not affect any conclusion drawn here.
 
 suppressPackageStartupMessages({library(vegan); library(data.table)})
-BASE <- Sys.getenv("BASE", "..")
-OUTPUTS   <- file.path(BASE, "outputs")
-args <- commandArgs(trailingOnly = TRUE)
-if (length(args) < 2) stop("usage: genetic_distance_metric_comparison.R OUT_DIR TRAW")
-OUT <- args[1]; TRAW <- args[2]
+script_dir <- function() {
+  a <- grep("^--file=", commandArgs(FALSE), value = TRUE)
+  if (length(a)) dirname(normalizePath(sub("^--file=", "", a[1]))) else getwd()
+}
+REPO      <- script_dir()
+DATA_DIR  <- Sys.getenv("DATA_DIR", file.path(REPO, "data"))
+OUT_DIR   <- Sys.getenv("OUT_DIR",  file.path(REPO, "results"))
+SNP_PLINK <- Sys.getenv("SNP_PLINK", file.path(DATA_DIR, "quino_snps_filtered"))
+METADATA  <- Sys.getenv("METADATA", file.path(DATA_DIR, "sample_metadata.csv"))
+LAND      <- file.path(OUT_DIR, "landscape")
+OUT       <- LAND
+TRAW      <- file.path(LAND, "quino_ibd_thin.traw")
+if (!file.exists(TRAW)) stop("missing ", TRAW, "; make it from the thinned set with ",
+                             "plink --bfile quino_ibd_thin --allow-extra-chr --recode A-transpose --out quino_ibd_thin")
 dir.create(OUT, recursive = TRUE, showWarnings = FALSE)
 
 NPERM <- 9999
 ### the full PLINK set the 1 - IBS matrix was computed from, for its marker count
-FULL_BIM <- Sys.getenv("FULL_BIM", file.path(OUTPUTS, "variants/quino.bim"))
-if (!file.exists(FULL_BIM)) stop("missing ", FULL_BIM, "; set FULL_BIM")
+FULL_BIM <- paste0(SNP_PLINK, ".bim")
+if (!file.exists(FULL_BIM)) stop("missing ", FULL_BIM, "; set SNP_PLINK")
 N_FULL <- as.numeric(strsplit(trimws(system2("wc", c("-l", shQuote(FULL_BIM)), stdout = TRUE)), " +")[[1]][1])
 cat(sprintf("markers in the full set: %.0f\n", N_FULL))
 SEED  <- 20261005
@@ -66,9 +90,9 @@ set.seed(SEED)
 
 ### the PLINK matrices
 
-ids <- read.table(file.path(OUTPUTS, "landscape/quino_ibd.mdist.id"), stringsAsFactors = FALSE)[, 2]
-D1 <- as.matrix(read.table(file.path(OUTPUTS, "landscape/quino_ibd.mdist")))
-S  <- as.matrix(read.table(file.path(OUTPUTS, "landscape/quino_ibd.mibs")))
+ids <- read.table(file.path(LAND, "quino_ibd.mdist.id"), stringsAsFactors = FALSE)[, 2]
+D1 <- as.matrix(read.table(file.path(LAND, "quino_ibd.mdist")))
+S  <- as.matrix(read.table(file.path(LAND, "quino_ibd.mibs")))
 dimnames(D1) <- dimnames(S) <- list(ids, ids)
 n <- length(ids)
 cat(sprintf("individuals: %d\n", n))
@@ -89,7 +113,7 @@ X <- as.matrix(tr[, ..gcols])
 ### With --double-id both halves are the full sample name, so splitting on the
 ### first underscore mangles names that contain underscores, which these all
 ### do. Taking the order from the .fam avoids parsing the header at all.
-fam <- read.table(file.path(OUTPUTS, "landscape/quino_ibd_thin.fam"), stringsAsFactors = FALSE)
+fam <- read.table(file.path(LAND, "quino_ibd_thin.fam"), stringsAsFactors = FALSE)
 if (length(gcols) != nrow(fam))
   stop("the dosage file has ", length(gcols), " genotype columns and the fam has ", nrow(fam))
 colnames(X) <- fam[[2]]
@@ -135,7 +159,7 @@ IBSt <- sym(IBSt)
 
 ### geographic distance
 
-md <- read.csv(file.path(BASE, "Euphydryas_metadata_vcf_order.csv"), stringsAsFactors = FALSE)
+md <- read.csv(METADATA, stringsAsFactors = FALSE)
 md <- md[match(ids, md$sample), ]
 latc <- if ("lat" %in% names(md)) "lat" else grep("^lat", names(md), value = TRUE)[1]
 lonc <- if ("lon" %in% names(md)) "lon" else grep("^lon", names(md), value = TRUE)[1]
@@ -236,7 +260,7 @@ pr <- function(sub) {
 cat("\n--- between metrics ---\n");  pr(function(b) b != "geographic distance, km")
 cat("\n--- against geography ---\n"); pr(function(b) b == "geographic distance, km")
 
-### the pairwise orderings, which is what a metric choice would actually change
+### the pairwise orderings, which are what a change of metric would alter
 U <- sapply(MET, function(M) M[upper.tri(M)])
 cat("\nrank correlation between metrics over all", nrow(U), "pairs:\n")
 rc <- cor(U, method = "spearman", use = "pairwise.complete.obs")
@@ -248,7 +272,7 @@ writeLines(c(sprintf("permutations\t%d", NPERM), sprintf("seed\t%d", SEED),
              sprintf("thinned_markers\t%d", nrow(X)),
              sprintf("full_markers\t%.0f", N_FULL),
              sprintf("mdist_vs_1_minus_mibs_max_diff\t%.3e", agree),
-             "dosage_metrics\tpairwise-complete markers, normalised per marker compared",
+             "dosage_metrics\tpairwise-complete markers, normalized per marker compared",
              "rousset_form\t(Qw - Qij)/(1 - Qw), Qw averaged over the two individuals, terms averaged over shared markers before the ratio",
              "geographic_distance\thaversine, km, between individual coordinates"),
            file.path(OUT, "mantel_provenance.tsv"))

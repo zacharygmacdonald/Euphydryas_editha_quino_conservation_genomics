@@ -1,21 +1,23 @@
-### Author: Zachary G. MacDonald (zmacdona@ucr.edu)
-### Claude (Anthropic) was used to standardize formatting and annotation across all scripts.
-
-### lfmm_all_loci_export.R. Every tested locus for every latent-factor
-### analysis, in one compressed table, lfmm_pvalues_all.csv.gz, which
-### package_paper_data.R copies and lfmm_manhattan_plots.R draws from.
-###
-### The analyses are the full-59 joint test, the per-predictor tests (the fit
-### in outputs/GEA_byvar2, which stores the p-value matrix), and Riverside at
-### K = 1. The script prints the row count and writes it to the
-### provenance file.
+# Author: Zachary G. MacDonald (zmacdona@ucr.edu)
+# Claude (Anthropic) was used to standardize formatting and annotation across all scripts.
+#
+# lfmm_all_loci_export.R. Writes every tested locus for every latent-factor analysis (the full-59 joint test, the seven per-predictor tests, and Riverside at K = 1) to one compressed table, lfmm_pvalues_all.csv.gz, with chromosome, position, p, Benjamini and Hochberg adjusted p, and a significance flag. package_paper_data.R copies it and lfmm_manhattan_plots.R draws from it.
+#
+# Inputs:  $OUT_DIR/GEA/quino_gea.rds, $OUT_DIR/GEA_byvar2/quino_lfmm_byvar.rds, $OUT_DIR/GEA_riverside_k1/quino_gea.rds (all from gea_rda_lfmm.sh)
+# Outputs: $OUT_DIR/figure_data/lfmm_pvalues_all.csv.gz, $OUT_DIR/figure_data/lfmm_pvalues_all_provenance.tsv
+# Usage:   Rscript lfmm_all_loci_export.R
+#
+### The analyses are the full-59 joint test, the per-predictor tests (the
+### LFMM_BYVAR=1 run in $OUT_DIR/GEA_byvar2, which stores the p-value matrix),
+### and Riverside at K = 1. The script prints the row count and writes it to
+### the provenance file.
 ###
 ### Written in parts. Building the whole table in memory would hold several
 ### gigabytes of character vectors, so each analysis is written to a part file
 ### as it is finished. The parts carry no header; the header is
 ### written once, and the parts are concatenated and compressed with gzip. The
-### parts go to a temporary directory (TMPDIR, or node-local scratch under
-### SLURM) and are removed at the end.
+### parts go to a temporary directory under R's tempdir(), which follows
+### TMPDIR, and are removed at the end.
 ###
 ### Precision. P-values are written to six significant digits, which is enough
 ### to recompute a Benjamini and Hochberg adjustment and roughly halves the
@@ -31,30 +33,28 @@
 ### Failure. The row count and header of the compressed file are checked
 ### against what was written, and the file is moved into place only after both
 ### checks pass, so a failure cannot leave a truncated file where a good one was.
-###
-### Usage: Rscript lfmm_all_loci_export.R OUTDIR
-###   writes OUTDIR/lfmm_pvalues_all.csv.gz and OUTDIR/lfmm_pvalues_all_provenance.tsv
 
 suppressPackageStartupMessages(library(data.table))
-BASE <- Sys.getenv("BASE", "..")
-OUTPUTS <- file.path(BASE, "outputs")
-args <- commandArgs(trailingOnly = TRUE)
-if (!length(args)) stop("usage: lfmm_all_loci_export.R OUTDIR")
-OUT <- args[1]
+script_dir <- function() {
+  a <- grep("^--file=", commandArgs(FALSE), value = TRUE)
+  if (length(a)) dirname(normalizePath(sub("^--file=", "", a[1]))) else getwd()
+}
+REPO    <- script_dir()
+OUT_DIR <- Sys.getenv("OUT_DIR", file.path(REPO, "results"))
+OUT <- file.path(OUT_DIR, "figure_data")
 dir.create(OUT, showWarnings = FALSE, recursive = TRUE)
 DEST <- file.path(OUT, "lfmm_pvalues_all.csv.gz")
 
 ### the fits read
-FULL_RDS  <- Sys.getenv("FULL_RDS",  file.path(OUTPUTS, "GEA/quino_gea.rds"))
-BYVAR_RDS <- Sys.getenv("BYVAR_RDS", file.path(OUTPUTS, "GEA_byvar2/quino_lfmm_byvar.rds"))
-RIV_RDS   <- Sys.getenv("RIV_RDS",   file.path(OUTPUTS, "GEA_riverside_k1/quino_gea.rds"))
+FULL_RDS  <- file.path(OUT_DIR, "GEA/quino_gea.rds")
+BYVAR_RDS <- file.path(OUT_DIR, "GEA_byvar2/quino_lfmm_byvar.rds")
+RIV_RDS   <- file.path(OUT_DIR, "GEA_riverside_k1/quino_gea.rds")
 for (f in c(FULL_RDS, BYVAR_RDS, RIV_RDS)) if (!file.exists(f)) stop("missing input: ", f)
 
 FDR <- 0.05
 DIG <- 6
 
-tmp_root <- if (nzchar(Sys.getenv("SLURM_JOB_ID")) && dir.exists(file.path("/scratch", Sys.getenv("USER"))))
-  file.path("/scratch", Sys.getenv("USER"), Sys.getenv("SLURM_JOB_ID")) else tempdir()
+tmp_root <- tempdir()
 WORK <- file.path(tmp_root, paste0("lfmm_all_", Sys.getpid()))
 dir.create(WORK, showWarnings = FALSE, recursive = TRUE)
 on.exit(unlink(WORK, recursive = TRUE), add = TRUE)

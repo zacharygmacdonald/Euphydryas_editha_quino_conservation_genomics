@@ -2,12 +2,18 @@
 # Author: Zachary G. MacDonald (zmacdona@ucr.edu)
 # Claude (Anthropic) was used to standardize formatting and annotation across all scripts.
 #
-# tajima_d_block_bootstrap.py. Group-level diversity with confidence
-# intervals, for plotting.
+# tajima_d_block_bootstrap.py. Group-level nucleotide diversity and Tajima's D
+# with 95% confidence intervals from a 1 Mb block bootstrap, for plotting,
+# including equal sample size values from the Riverside Low subsamples.
+#
+# Inputs:  $OUT_DIR/pixy/{county,elevation,riverside_elev}_10kb/chr*_{pi,tajima_d}.txt and
+#          $OUT_DIR/pixy/rivlow_sub*_10kb/ (pixy_diversity_divergence.sh)
+# Outputs: $OUT_DIR/figure_data/group_stats.tsv
+# Usage:   python3 tajima_d_block_bootstrap.py
 #
 # pixy_genomewide_summaries.py reports genome-wide point estimates. A figure
 # needs an interval around each one, and the interval has to respect the fact
-# that neighbouring windows are not independent: treating 10 kb windows as
+# that neighboring windows are not independent: treating 10 kb windows as
 # independent draws would give intervals that are too narrow. The blocks here
 # are 1 Mb, longer than the distance over which linkage disequilibrium decays
 # to background (linkage_disequilibrium_decay.sh).
@@ -29,8 +35,6 @@
 # population_group_files.sh, which holds RiversideHigh and RiversideLow. A
 # group whose pixy output is missing stops the script, as do missing
 # subsamples unless REQUIRE_EQUAL_N=0, so an incomplete table is never written.
-#
-# Usage: tajima_d_block_bootstrap.py [OUTDIR]
 
 import glob
 import math
@@ -38,9 +42,10 @@ import os
 import random
 import sys
 from collections import defaultdict
-BASE = os.environ.get("BASE", "..")
-PIXY = f"{BASE}/outputs/pixy"
-OUT = sys.argv[1] if len(sys.argv) > 1 else f"{BASE}/outputs/figure_data"
+REPO = os.path.dirname(os.path.abspath(__file__))
+OUT_DIR = os.environ.get("OUT_DIR", os.path.join(REPO, "results"))
+PIXY = os.path.join(OUT_DIR, "pixy")
+OUT = os.path.join(OUT_DIR, "figure_data")
 BLOCK = int(os.environ.get("BLOCK", "1000000"))
 NBOOT = int(os.environ.get("NBOOT", "1000"))
 SEED = int(os.environ.get("SEED", "1"))

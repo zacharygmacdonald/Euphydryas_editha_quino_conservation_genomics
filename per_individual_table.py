@@ -2,51 +2,58 @@
 # Author: Zachary G. MacDonald (zmacdona@ucr.edu)
 # Claude (Anthropic) was used to standardize formatting and annotation across all scripts.
 #
-# per_individual_table.py. One row per analysed individual, joining the
+# per_individual_table.py. One row per analyzed individual, joining the
 # measurements that several later scripts need: locality, county, elevation
 # group, elevation, mean sequencing depth, callable fraction, heterozygosity,
 # and two measures of F_ROH.
 #
+# Inputs:  $METADATA (sample metadata), $KEEP (default <repo>/inputs/sample_list_quino.txt),
+#          $OUT_DIR/depth/depth_bounds.tsv, $OUT_DIR/callable/heterozygosity.tsv,
+#          $OUT_DIR/roh/roh_summary.tsv, <repo>/inputs/pop_county.txt,
+#          <repo>/inputs/pop_elevation.txt, <repo>/inputs/locality_elevations.tsv
+# Outputs: $OUT_DIR/figure_data/per_individual.tsv
+# Usage:   python3 per_individual_table.py
+#
 # The values are read from the outputs that compute them, and nothing is
 # recalculated here, so this table cannot disagree with its sources:
-#   mean_depth          depth_bounds_per_individual.sh, outputs/depth/depth_bounds.tsv
+#   mean_depth          depth_bounds_per_individual.sh, $OUT_DIR/depth/depth_bounds.tsv
 #   het, callable_fraction
-#                       callable_sites_and_heterozygosity.sh, outputs/callable/heterozygosity.tsv
+#                       callable_sites_and_heterozygosity.sh, $OUT_DIR/callable/heterozygosity.tsv
 #                       (het is heterozygous genotypes per callable base)
 #   county, elevation_group
-#                       population_group_files.sh, outputs/pops/pop_county.txt and pop_elevation.txt
-#   elev_m              the locality elevation file, ELEV_TSV
+#                       the population group files, inputs/pop_county.txt and pop_elevation.txt
+#                       (as written by population_group_files.sh)
+#   elev_m              the locality elevation file, inputs/locality_elevations.tsv
 #   F_ROH, F_ROH_all_runs
 #                       runs_of_homozygosity.sh, roh_summary.tsv. F_ROH is the paper's
 #                       measure and the one Figure 2d plots: the summed length of runs of
 #                       at least 100 kb and quality at least MINQUAL in the masked
-#                       analysis, over the length of the analysed autosomes (the
+#                       analysis, over the length of the analyzed autosomes (the
 #                       denominator of the whole-autosome rows). Shorter runs mostly
-#                       reflect background linkage. F_ROH_all_runs counts runs of every length over the
-#                       individual's callable span.
+#                       reflect background linkage. F_ROH_all_runs counts runs of
+#                       every length over the individual's callable span.
 #
 # psmc_trajectories_and_diagnostics.py, package_paper_data.R, and the figure
 # scripts read the result.
-#
-# Usage: per_individual_table.py [OUTFILE] [ROH_SUMMARY]
 
 import csv
 import os
 import sys
 
-BASE = os.environ.get("BASE", "..")
-INPUTS = os.environ.get("INPUTS", "inputs")
-OUT = sys.argv[1] if len(sys.argv) > 1 else f"{BASE}/outputs/figure_data/per_individual.tsv"
-ROH = sys.argv[2] if len(sys.argv) > 2 else f"{BASE}/outputs/roh/roh_summary.tsv"
-META = os.environ.get("META", f"{BASE}/Euphydryas_metadata_vcf_order.csv")
-KEEP = os.environ.get("KEEP", f"{BASE}/outputs/quino_keep.txt")
-DEPTH = os.environ.get("DEPTH", f"{BASE}/outputs/depth/depth_bounds.tsv")
-HET = os.environ.get("HET", f"{BASE}/outputs/callable/heterozygosity.tsv")
-POPS = os.environ.get("POPS", f"{BASE}/outputs/pops")
-ELEV_TSV = os.environ.get("ELEV_TSV", f"{INPUTS}/locality_elevations.tsv")
+REPO = os.path.dirname(os.path.abspath(__file__))
+DATA_DIR = os.environ.get("DATA_DIR", os.path.join(REPO, "data"))
+OUT_DIR = os.environ.get("OUT_DIR", os.path.join(REPO, "results"))
+METADATA = os.environ.get("METADATA", os.path.join(DATA_DIR, "sample_metadata.csv"))
+KEEP = os.environ.get("KEEP", os.path.join(REPO, "inputs", "sample_list_quino.txt"))
+OUT = os.path.join(OUT_DIR, "figure_data", "per_individual.tsv")
+ROH = os.path.join(OUT_DIR, "roh", "roh_summary.tsv")
+DEPTH_TSV = os.path.join(OUT_DIR, "depth", "depth_bounds.tsv")
+HET_TSV = os.path.join(OUT_DIR, "callable", "heterozygosity.tsv")
+POP_DIR = os.path.join(REPO, "inputs")
+ELEV_TSV = os.path.join(REPO, "inputs", "locality_elevations.tsv")
 
-for f in (META, KEEP, DEPTH, HET, ROH, ELEV_TSV,
-          f"{POPS}/pop_county.txt", f"{POPS}/pop_elevation.txt"):
+for f in (METADATA, KEEP, DEPTH_TSV, HET_TSV, ROH, ELEV_TSV,
+          f"{POP_DIR}/pop_county.txt", f"{POP_DIR}/pop_elevation.txt"):
     if not os.path.exists(f):
         sys.exit(f"ERROR: missing {f}")
 
@@ -57,12 +64,12 @@ def tsv(path):
 
 
 keep = [l.strip() for l in open(KEEP) if l.strip()]
-with open(META, newline="", encoding="utf-8-sig") as fh:
+with open(METADATA, newline="", encoding="utf-8-sig") as fh:
     meta = {r["sample"].strip(): r for r in csv.DictReader(fh)}
-depth = {r["sample"]: r for r in tsv(DEPTH)}
-het = {r["sample"]: r for r in tsv(HET)}
-county = dict(l.split()[:2] for l in open(f"{POPS}/pop_county.txt") if l.strip())
-egroup = dict(l.split()[:2] for l in open(f"{POPS}/pop_elevation.txt") if l.strip())
+depth = {r["sample"]: r for r in tsv(DEPTH_TSV)}
+het = {r["sample"]: r for r in tsv(HET_TSV)}
+county = dict(l.split()[:2] for l in open(f"{POP_DIR}/pop_county.txt") if l.strip())
+egroup = dict(l.split()[:2] for l in open(f"{POP_DIR}/pop_elevation.txt") if l.strip())
 elev = {}
 for l in open(ELEV_TSV):
     p = l.rstrip("\r\n").split("\t")

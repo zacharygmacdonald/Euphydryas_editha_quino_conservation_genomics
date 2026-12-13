@@ -1,5 +1,18 @@
-### Author: Zachary G. MacDonald (zmacdona@ucr.edu)
-### Claude (Anthropic) was used to standardize formatting and annotation across all scripts.
+# Author: Zachary G. MacDonald (zmacdona@ucr.edu)
+# Claude (Anthropic) was used to standardize formatting and annotation across all scripts.
+#
+# kinship_and_related_pairs.R. Pairwise kinship among the sequenced Quino
+# individuals with popkin, the pairs above the half-sib threshold, and a list
+# of individuals that remain after removing one of each related pair.
+#
+# Inputs:  $PRUNED (LD-pruned PLINK bed/bim/fam), $METADATA (sample, location_ID,
+#          lat), and, if present, $OUT_DIR/tables/quino_PCA.csv (from
+#          pca_and_permutation_test.R)
+# Outputs: $OUT_DIR/figures/quino_kinship_distribution.pdf,
+#          $OUT_DIR/figures/quino_kinship.pdf,
+#          $OUT_DIR/tables/quino_related_pairs.csv (only if any pair is related),
+#          $OUT_DIR/tables/quino_keep_unrelated.txt, $OUT_DIR/tables/quino_kinship.csv
+# Usage:   Rscript kinship_and_related_pairs.R
 
 ### Kinship among the sequenced Quino individuals, to identify related
 ### individuals before any analysis that treats individuals as independent.
@@ -11,8 +24,9 @@
 ### interpreted.
 ###
 ### Reads the LD-pruned PLINK bed/bim/fam written by
-### biallelic_snp_set_and_ld_pruning.sh. Writes a list of individuals to
-### retain, which the PCA and the clustering use.
+### biallelic_snp_set_and_ld_pruning.sh. Writes the list of individuals to
+### retain; the exclusions it implies are applied when the variant set is built,
+### so every later analysis uses the retained individuals.
 
 required.pkg <- c("genio",
                   "popkin")
@@ -20,18 +34,18 @@ pkgs.not.installed <- required.pkg[!sapply(required.pkg, function(p) require(p, 
 if (length(pkgs.not.installed) > 0) install.packages(pkgs.not.installed, dependencies=TRUE)
 lapply(required.pkg, library, character.only = TRUE)
 
-### The folder holding the analysis tree that the paths below are relative to.
-### Set QUINO_DATA to that folder, or run with it as the working directory.
-DATA <- Sys.getenv("QUINO_DATA", ".")
-setwd(DATA)
+script_dir <- function() {
+  a <- grep("^--file=", commandArgs(FALSE), value = TRUE)
+  if (length(a)) dirname(normalizePath(sub("^--file=", "", a[1]))) else getwd()
+}
+REPO     <- script_dir()
+DATA_DIR <- Sys.getenv("DATA_DIR", file.path(REPO, "data"))
+OUT_DIR  <- Sys.getenv("OUT_DIR",  file.path(REPO, "results"))
 
-BED_PREFIX <- "Euphydryas/quino/data/quino_pruned"
-META_CSV   <- "Euphydryas/Euphydryas_metadata_vcf_order.csv"
-### location_ID and elevation in m, the same values as
-### inputs/locality_elevations.tsv in this repository
-ELEV_TSV   <- Sys.getenv("QUINO_ELEV", "Euphydryas/quino/data/quino_elevations.tsv")
-FIG_DIR   <- "Euphydryas/quino/figures"
-RES_DIR    <- "Euphydryas/quino/results" 
+BED_PREFIX <- Sys.getenv("PRUNED", file.path(DATA_DIR, "quino_snps_ldpruned"))
+META_CSV   <- Sys.getenv("METADATA", file.path(DATA_DIR, "sample_metadata.csv"))
+FIG_DIR    <- file.path(OUT_DIR, "figures")
+RES_DIR    <- file.path(OUT_DIR, "tables")
 
 ### The two geographic groups, separated by roughly 75 km with no sampled
 ### sites between. Used only to set popkin's reference, not as a hypothesis.
@@ -46,6 +60,8 @@ K_SIB  <- 0.20
 K_HALF <- 0.10
 
 stopifnot(file.exists(paste0(BED_PREFIX, ".bed")))
+dir.create(FIG_DIR, showWarnings = FALSE, recursive = TRUE)
+dir.create(RES_DIR, showWarnings = FALSE, recursive = TRUE)
 
 
 ### Load genotypes
@@ -69,10 +85,6 @@ if (any(is.na(idx))) { cat("UNMATCHED:\n"); print(colnames(X)[is.na(idx)]) }
 
 loc <- meta$location_ID[idx]
 lat <- meta$lat[idx]
-
-el <- read.table(ELEV_TSV, sep = "\t", col.names = c("location_ID", "elev"),
-                 stringsAsFactors = FALSE)
-elev <- el$elev[match(loc, el$location_ID)]
 
 county <- ifelse(lat >= COUNTY_SPLIT_LAT, "Riverside", "San Diego")
 
@@ -162,7 +174,6 @@ if (nrow(hits) > 0) {
   write.csv(rel, file.path(RES_DIR, "quino_related_pairs.csv"), row.names = FALSE)
 } else {
   cat("\nno pairs above kinship", K_HALF, "\n")
-  rel <- NULL
 }
 
 
@@ -244,4 +255,4 @@ if (file.exists(pcs_file)) {
   cat("\nPCA output not found; run the PCA script to enable the comparison\n")
 }
 
-cat("\nWrote kinship matrix, figures and keep list to", RES_DIR, "\n")
+cat("\nWrote the kinship matrix and keep list to", RES_DIR, "and the figures to", FIG_DIR, "\n")

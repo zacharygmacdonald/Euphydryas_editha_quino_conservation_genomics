@@ -1,5 +1,18 @@
-### Author: Zachary G. MacDonald (zmacdona@ucr.edu)
-### Claude (Anthropic) was used to standardize formatting and annotation across all scripts.
+# Author: Zachary G. MacDonald (zmacdona@ucr.edu)
+# Claude (Anthropic) was used to standardize formatting and annotation across all scripts.
+#
+# diversity_and_inbreeding_figure.R. Draws the four-panel diversity and inbreeding
+# figure (depth-adjusted heterozygosity, nucleotide diversity, Tajima's D, and
+# F_ROH) for San Diego, Riverside, and the two Riverside elevation bands, with
+# locality bootstrap intervals for the per-individual statistics, and writes the
+# plotted values as a table.
+#
+# Inputs:  $OUT_DIR/paper_data/metadata_individuals.csv, $OUT_DIR/paper_data/diversity_by_group.csv,
+#          $OUT_DIR/paper_data/roh_runs.csv, $OUT_DIR/paper_data/scaffold_key.csv
+# Outputs: $OUT_DIR/figures/diversity/quino_diversity_panels.{pdf,jpg},
+#          $OUT_DIR/figures/diversity/panels/quino_diversity_{a,b,c,d}.{pdf,jpg},
+#          $OUT_DIR/tables/quino_diversity_panels.csv
+# Usage:   Rscript diversity_and_inbreeding_figure.R
 
 ### Diversity and inbreeding in Quino, four groups, four panels.
 ###
@@ -28,7 +41,7 @@
 ### the cutoff runs_of_homozygosity.sh applies. Shorter runs mostly reflect
 ### background linkage rather than inbreeding, and their number tracks
 ### sequencing depth. It is calculated here from the run table, as the summed
-### length of those runs over the length of the analysed autosomes, read from
+### length of those runs over the length of the analyzed autosomes, read from
 ### scaffold_key.csv, the same denominator as the ROH figure. This is the
 ### F_ROH column of the metadata, and the script stops if the two disagree, so
 ### the figure cannot be drawn with a different cutoff from the table.
@@ -45,28 +58,33 @@
 ### the sample size, so its panel uses the full group; both Riverside Low
 ### estimates are printed below.
 
-### The folder holding the analysis tree that the paths below are relative to.
-### Set QUINO_DATA to that folder, or run with it as the working directory.
-DATA <- Sys.getenv("QUINO_DATA", ".")
-setwd(DATA)
+### Every path is built from the repository folder, which holds this script
+### and figure_common.R, and from OUT_DIR, under which the packaged paper_data
+### are read and every figure and table is written.
+script_dir <- function() {
+  a <- grep("^--file=", commandArgs(FALSE), value = TRUE)
+  if (length(a)) dirname(normalizePath(sub("^--file=", "", a[1]))) else getwd()
+}
+REPO     <- script_dir()
+OUT_DIR  <- Sys.getenv("OUT_DIR",  file.path(REPO, "results"))
 
-PAPER   <- "Euphydryas/quino/data/paper_data"
+PAPER   <- file.path(OUT_DIR, "paper_data")
 IND_CSV <- file.path(PAPER, "metadata_individuals.csv")
 GRP_CSV <- file.path(PAPER, "diversity_by_group.csv")
 RUNS_CSV <- file.path(PAPER, "roh_runs.csv")
 KEY_CSV  <- file.path(PAPER, "scaffold_key.csv")
 ### every figure this script writes goes in its own subfolder, so the outputs
 ### of each script stay together
-FIG_DIR <- "Euphydryas/quino/figures/diversity"
-RES_DIR <- "Euphydryas/quino/results"
+FIG_DIR <- file.path(OUT_DIR, "figures", "diversity")
+RES_DIR <- file.path(OUT_DIR, "tables")
 
 ADJUST_DEPTH <- TRUE     ### depth-adjust heterozygosity, see above
 NBOOT        <- 2000     ### bootstrap replicates for the per-individual panels
 MIN_ROH      <- 1e5      ### minimum run length counted in F_ROH, bp
 MINQUAL      <- as.numeric(Sys.getenv("MINQUAL", "30"))   ### minimum run quality, as in runs_of_homozygosity.sh
 
-### Everything is coloured by elevation on the same warm to cool ramp as the
-### PCA figure, low warm and high cool, with one colour bar shared by the whole
+### Everything is colored by elevation on the same warm to cool ramp as the
+### PCA figure, low warm and high cool, with one color bar shared by the whole
 ### figure: individuals by their own elevation, and each group's estimate by
 ### the mean elevation of its members, so the group panels, which have no
 ### individual points, still carry the same information.
@@ -80,9 +98,7 @@ dir.create(RES_DIR, showWarnings = FALSE, recursive = TRUE)
 set.seed(1)
 
 
-################################################################################
 ### Load
-################################################################################
 
 ind <- read.csv(IND_CSV, stringsAsFactors = FALSE)
 grp <- read.csv(GRP_CSV, stringsAsFactors = FALSE)
@@ -95,11 +111,11 @@ if (nrow(rl)) cat(sprintf("Riverside Low nucleotide diversity: %s\n",
 ind$county <- ifelse(ind$county %in% c("SanDiego", "San Diego"), "San Diego", "Riverside")
 stopifnot(nrow(ind) == 59, all(ind$county %in% c("Riverside", "San Diego")))
 
-### the F_ROH denominator: the analysed autosomes
+### the F_ROH denominator: the analyzed autosomes
 key <- read.csv(KEY_CSV, stringsAsFactors = FALSE)
 AUTOSOME_BP <- sum(key$length_bp[key$analysed %in% c(TRUE, "TRUE")])
-if (!AUTOSOME_BP) stop("no analysed scaffolds in ", KEY_CSV)
-cat(sprintf("analysed autosome length: %s bp\n", formatC(AUTOSOME_BP, format = "d", big.mark = ",")))
+if (!AUTOSOME_BP) stop("no analyzed scaffolds in ", KEY_CSV)
+cat(sprintf("analyzed autosome length: %s bp\n", formatC(AUTOSOME_BP, format = "d", big.mark = ",")))
 
 ### F_ROH from runs of at least MIN_ROH and quality at least MINQUAL, checked
 ### against the metadata column, which is written to six decimals
@@ -120,13 +136,13 @@ members <- list(
   "Riverside"      = which(ind$county == "Riverside"),
   "Riverside Low"  = which(ind$county == "Riverside" & ind$elevation_group == "Low"),
   "Riverside High" = which(ind$county == "Riverside" & ind$elevation_group == "High"))
-### colour for each individual, on the shared elevation ramp
+### color for each individual, on the shared elevation ramp
 elev_rng <- range(ind$elev_m)
 pal      <- RAMP(NCOL)
 ind$col  <- pal[cut(ind$elev_m, breaks = seq(elev_rng[1], elev_rng[2], length.out = NCOL + 1),
                     include.lowest = TRUE, labels = FALSE)]
 
-### group colours: the mean elevation of each group on the same ramp
+### group colors: the mean elevation of each group on the same ramp
 elev_col <- function(z) pal[pmax(1, pmin(NCOL, ceiling(
   (z - elev_rng[1]) / diff(elev_rng) * NCOL)))]
 GCOL <- setNames(elev_col(sapply(members, function(k) mean(ind$elev_m[k]))), GROUPS)
@@ -135,9 +151,7 @@ cat("group sizes:\n"); print(sapply(members, length))
 stopifnot(names(members) == GROUPS, sapply(members, length) == c(29, 30, 17, 13))
 
 
-################################################################################
 ### Depth adjustment
-################################################################################
 
 fit_dep <- lm(het ~ mean_depth, data = ind)
 ind$het_raw <- ind$het
@@ -158,13 +172,11 @@ print(data.frame(group = GROUPS,
                  row.names = NULL))
 
 
-################################################################################
 ### Bootstrap over localities, for the per-individual panels
 ###
 ### Localities are resampled with replacement and every individual from a drawn
 ### locality is taken, so the interval reflects that individuals from one
 ### locality are not independent.
-################################################################################
 
 boot_group <- function(k, v) {
   locs <- unique(ind$location_ID[k])
@@ -187,9 +199,7 @@ het_tab  <- ind_stat(ind$het_use)
 froh_tab <- ind_stat(ind$F_ROH)
 
 
-################################################################################
 ### Group statistics
-################################################################################
 
 grp$group <- ifelse(grp$group %in% c("SanDiego", "San Diego"), "San Diego", grp$group)
 get_stat <- function(s) {
@@ -211,17 +221,15 @@ pi_tab <- get_stat("pi")
 td_tab <- get_stat("tajima_d")
 
 
-################################################################################
 ### Figure
 ###
 ### Every panel puts the same four groups in the same order on the x axis, so
 ### the eye moves down a column to compare statistics within a group and
 ### across a row to compare groups within a statistic. Group statistics are
-### bars coloured by the mean elevation of the group. Nucleotide diversity
+### bars colored by the mean elevation of the group. Nucleotide diversity
 ### uses a zoomed axis, since the differences between groups are small relative
 ### to the values, so its bars rise from the bottom of the panel; Tajima's D
 ### bars hang from zero.
-################################################################################
 
 ### digits sets how many decimal places the y axis shows, chosen per panel so
 ### the labels are as short as the values allow. mult rescales a panel's values.
@@ -302,18 +310,13 @@ panel <- function(tab, ylab, indiv = NULL, zero_line = FALSE, tag = "",
 
 ### figure_common.R holds save_fig, which writes every figure as a PDF and a
 ### JPEG, and sits beside this script.
-SCRIPT_DIR <- local({
-  a <- grep("^--file=", commandArgs(FALSE), value = TRUE)
-  if (length(a)) dirname(sub("^--file=", "", a[1])) else "."
-})
-source(file.path(Sys.getenv("SCRIPT_DIR", SCRIPT_DIR), "figure_common.R"))
+source(file.path(REPO, "figure_common.R"))
 
 ### Each panel is defined once and drawn twice: into the combined figure, and
-### into its own file in figures/panels, for showing one at a time in a talk.
-### tag is the panel letter in the combined figure and empty in the standalone
-### files, where a lone panel has nothing to be lettered against
-### the panels follow the order the results report them: heterozygosity, then
-### nucleotide diversity, then Tajima's D, then inbreeding
+### into its own file in figures/diversity/panels, for showing one at a time.
+### tag is the panel letter in the combined figure and is empty in the
+### standalone files. The panels follow the order in which the results report
+### them: heterozygosity, nucleotide diversity, Tajima's D, and inbreeding.
 draw <- list(
   a = function(tag = "") panel(het_tab,
                                if (ADJUST_DEPTH) "Heterozygosity (depth-adjusted)" else "Heterozygosity",
@@ -327,14 +330,14 @@ draw <- list(
                                expression(paste("Inbreeding coefficient (", italic(F)[ROH], ")")),
                                indiv = ind$F_ROH, tag = tag, digits = 4, show_est = FALSE))
 
-### shared elevation colour bar, ticked every 200 m, as in the PCA figure.
+### shared elevation color bar, ticked every 200 m, as in the PCA figure.
 ### The bar occupies the middle half of the panel: the y range is drawn twice
-### as tall as the elevation range, so the colours fill the centre and the
-### bar stays vertically centred on the figure.
-### The bar label is drawn with mtext and the panel titles with cex.lab, and
-### mtext renders larger at the same number, so cex_lab here is set by what
-### matches on the page rather than by the panels' 1.5.
-colour_bar <- function(cex_axis = 1.1, cex_lab = 1.15) {
+### as tall as the elevation range, so the colors fill the center and the
+### bar stays vertically centered on the figure.
+### The bar label is drawn with mtext, which renders larger than cex.lab at the
+### same value, so cex_lab is set below the panels' 1.5 to match their axis
+### titles on the page.
+color_bar <- function(cex_axis = 1.1, cex_lab = 1.15) {
   par(mar = c(6, 0.2, 3, 4.6))
   bar_pad <- diff(elev_rng) / 2
   plot(NA, xlim = c(0, 1), ylim = elev_rng + c(-bar_pad, bar_pad), axes = FALSE,
@@ -351,7 +354,7 @@ colour_bar <- function(cex_axis = 1.1, cex_lab = 1.15) {
 save_fig(file.path(FIG_DIR, "quino_diversity_panels"), 10.6, 8.5, function() {
   layout(matrix(c(1, 2, 5, 3, 4, 5), nrow = 2, byrow = TRUE), widths = c(1, 1, 0.20))
   for (nm in names(draw)) draw[[nm]](tag = nm)
-  colour_bar()
+  color_bar()
   layout(1)
 })
 
@@ -364,16 +367,14 @@ for (nm in names(draw)) {
     save_fig(file.path(PANEL_DIR, paste0("quino_diversity_", n)), 6.6, 5.4, function() {
       layout(matrix(c(1, 2), nrow = 1), widths = c(1, 0.22))
       draw[[n]]()
-      colour_bar(cex_axis = 1.0, cex_lab = 1.05)
+      color_bar(cex_axis = 1.0, cex_lab = 1.05)
       layout(1)
     })
   })
 }
 
 
-################################################################################
 ### Numbers behind the figure
-################################################################################
 
 out <- rbind(
   data.frame(statistic = if (ADJUST_DEPTH) "heterozygosity (depth-adjusted)" else "heterozygosity",

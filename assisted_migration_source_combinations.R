@@ -1,10 +1,23 @@
-### Author: Zachary G. MacDonald (zmacdona@ucr.edu)
-### Claude (Anthropic) was used to standardize formatting and annotation across all scripts.
+# Author: Zachary G. MacDonald (zmacdona@ucr.edu)
+# Claude (Anthropic) was used to standardize formatting and annotation across all scripts.
+#
+# assisted_migration_source_combinations.R. Source localities, singly and in
+# combinations of two and three, for the projected refuge south of the San
+# Francisco Bay Area, ranked by genomic offset between each source's present
+# environment and the refuge patch's future climate under three scenarios and
+# both RDA models, with the stability of those rankings.
+#
+# Inputs:  $REFUGIA_TIF (projected refuge raster); $OUT_DIR/GEA/quino_gea.rds
+#          (from gea_rda_lfmm.R); $OUT_DIR/offset/offset_by_individual.csv
+#          (from genomic_offset_future_climate.R); $METADATA;
+#          $CLIMATE_DIR/climatena_300m_reduced.tif and
+#          $CLIMATE_DIR/ssp245_2071-2100.tif, ssp370_2071-2100.tif, and
+#          ssp585_2071-2100.tif
+# Outputs: $OUT_DIR/donor_matching/donor_patch_summary.tsv,
+#          donor_patch_environment.csv, donor_locality_rankings.csv,
+#          donor_ranking_robustness.csv, and donor_mixtures.csv
+# Usage:   Rscript assisted_migration_source_combinations.R
 
-### assisted_migration_source_combinations.R. Source localities, singly and
-### in combinations of two and three, for the projected refuge south of the San
-### Francisco Bay Area.
-###
 ### Nothing is refitted. The canonical coefficients and each model's own axis
 ### weights come from the fit saved by gea_rda_lfmm.R. The script stops unless
 ### it reproduces the climate offsets written by genomic_offset_future_climate.R.
@@ -23,40 +36,40 @@
 ### it was fitted on. The patch's EVI_median and heatload are therefore set
 ### equal to each source locality's own present values, so those two
 ### contribute nothing and the comparison is on climate alone. The patch values
-### and the sampled range are written to donor_patch_environment.csv. A comparison between
-### two present-day sites is different: there the two held predictors differ
-### between source and recipient, so such a comparison keeps all seven.
+### and the sampled range are written to donor_patch_environment.csv. A
+### comparison between two present-day sites is different: there the two held
+### predictors differ between source and recipient, so such a comparison keeps
+### all seven.
 ###
 ### A combination is the average position of its member localities. Because
 ### the projection from environment to ordination is linear, that is the same
 ### as the position of the average environment, so combinations are handled by
-### averaging the standardised predictors. The TOPN_MIX best combinations of
+### averaging the standardized predictors. The TOPN_MIX best combinations of
 ### each size are saved, so the permutation null always finds both sizes.
-### Usage: Rscript assisted_migration_source_combinations.R OUT_DIR
 
 suppressPackageStartupMessages({library(terra)})
 ### offset_common.R holds the shared offset weighting, placement, and distance
-### and sits beside this script. Set SCRIPT_DIR if it is kept elsewhere.
-SCRIPT_DIR <- local({
+### and sits beside this script.
+script_dir <- function() {
   a <- grep("^--file=", commandArgs(FALSE), value = TRUE)
-  if (length(a)) dirname(sub("^--file=", "", a[1])) else "."
-})
-source(file.path(Sys.getenv("SCRIPT_DIR", SCRIPT_DIR), "offset_common.R"))
-BASE <- Sys.getenv("BASE", "..")
-OUTPUTS   <- file.path(BASE, "outputs")
-args <- commandArgs(trailingOnly = TRUE)
-if (!length(args)) stop("usage: assisted_migration_source_combinations.R OUT_DIR")
-OUT <- args[1]; dir.create(OUT, recursive = TRUE, showWarnings = FALSE)
+  if (length(a)) dirname(normalizePath(sub("^--file=", "", a[1]))) else getwd()
+}
+REPO        <- script_dir()
+DATA_DIR    <- Sys.getenv("DATA_DIR", file.path(REPO, "data"))
+OUT_DIR     <- Sys.getenv("OUT_DIR",  file.path(REPO, "results"))
+METADATA    <- Sys.getenv("METADATA", file.path(DATA_DIR, "sample_metadata.csv"))
+CLIMATE_DIR <- Sys.getenv("CLIMATE_DIR", file.path(DATA_DIR, "climate"))
+### The projected refuge raster, from the distribution modeling.
+REFUGIA_TIF <- Sys.getenv("REFUGIA_TIF", file.path(DATA_DIR, "refugia_TSS_futures_mess0.tif"))
+source(file.path(REPO, "offset_common.R"))
+OUT <- file.path(OUT_DIR, "donor_matching")
+dir.create(OUT, recursive = TRUE, showWarnings = FALSE)
 
-SDM <- Sys.getenv("SDM_DIR", "../sdm")
-PRESENT <- file.path(SDM, "ccgp/predictors/final_predictors/climatena_300m_reduced.tif")
-SCEN <- c(ssp245 = file.path(SDM, "climatena_data/ssp245_2071-2100.tif"),
-          ssp370 = file.path(SDM, "climatena_data/ssp370_2071-2100.tif"),
-          ssp585 = file.path(SDM, "climatena_data/ssp585_2071-2100.tif"))
-### The projected refuge raster, from the distribution modeling. It is not in
-### this repository; point REFUGIA_TIF at it.
-REFUGIA <- Sys.getenv("REFUGIA_TIF",
-                      file.path(BASE, "data/future_refugia/refugia_TSS_futures_mess0.tif"))
+PRESENT <- file.path(CLIMATE_DIR, "climatena_300m_reduced.tif")
+SCEN <- c(ssp245 = file.path(CLIMATE_DIR, "ssp245_2071-2100.tif"),
+          ssp370 = file.path(CLIMATE_DIR, "ssp370_2071-2100.tif"),
+          ssp585 = file.path(CLIMATE_DIR, "ssp585_2071-2100.tif"))
+REFUGIA <- REFUGIA_TIF
 USE <- c(continentality = "Normal_1991_2020_TD", temp_winter = "Normal_1991_2020_Tave_wt",
          temp_summer = "Normal_1991_2020_Tave_sm", precip_winter = "Normal_1991_2020_PPT_wt",
          precip_summer = "Normal_1991_2020_PPT_sm", EVI_median = "EVI",
@@ -66,11 +79,11 @@ CMAP <- c(continentality = "TD", temp_winter = "Tave_wt", temp_summer = "Tave_sm
 HELD <- c("EVI_median", "heatload")      # carried from the present, not projected
 NAX <- 4; MINCELL <- 3; TOPN <- 3
 TOPN_MIX <- 10                  # best combinations saved per size
-VERSIONS <- "climate_only"      # see the header
+VERSIONS <- "climate_only"      # held predictors set to the source's own values
 
-### the fits, and genomic_offset_future_climate.R's standardisation
+### the fits, and genomic_offset_future_climate.R's standardization
 
-gea <- readRDS(file.path(OUTPUTS, "GEA/quino_gea.rds"))
+gea <- readRDS(file.path(OUT_DIR, "GEA/quino_gea.rds"))
 stopifnot(offset_axis_count(gea) == NAX)
 MODELS <- list(
   conditioned_PC1_3 = list(B = offset_coefficients(gea, "conditioned"),
@@ -83,7 +96,7 @@ build_future <- function(f) {
   pr <- rast(f); cl <- pr[[CMAP]]; names(cl) <- names(CMAP)
   c(cl, present[[setdiff(names(USE), names(CMAP))]])[[names(USE)]]
 }
-meta <- read.csv(file.path(BASE, "Euphydryas_metadata_vcf_order.csv"), stringsAsFactors = FALSE)
+meta <- read.csv(METADATA, stringsAsFactors = FALSE)
 meta$sample <- trimws(meta$sample); meta <- meta[match(gea$samples, meta$sample), ]
 stopifnot(identical(meta$sample, gea$samples))
 ptsI <- terra::project(vect(meta, geom = c("lon", "lat"), crs = "EPSG:4326", keepgeom = TRUE),
@@ -99,7 +112,7 @@ posf <- function(B, Z) rda_position(B, Z, NAX)
 wd <- function(a, b, W) weighted_offset(a, b, W)
 
 ### the offsets written by genomic_offset_future_climate.R must be reproduced
-chk <- read.csv(file.path(OUTPUTS, "offset/offset_by_individual.csv"),
+chk <- read.csv(file.path(OUT_DIR, "offset/offset_by_individual.csv"),
                 stringsAsFactors = FALSE)
 chk <- chk[match(gea$samples, chk$sample), ]
 for (S in names(SCEN)) {
@@ -133,7 +146,7 @@ writeLines(c(sprintf("cells\t%d", nrow(xy)),
              sprintf("area_km2\t%.2f", nrow(xy) * prod(res(r)) / 1e6),
              sprintf("centroid_lon\t%.6f", cc[1]), sprintf("centroid_lat\t%.6f", cc[2]),
              sprintf("patches_ge_%d_cells\t%d", MINCELL, nrow(fr)),
-             sprintf("connectivity\t8-neighbour"),
+             sprintf("connectivity\t8-neighbor"),
              sprintf("min_patch_cells\t%d", MINCELL)),
            file.path(OUT, "donor_patch_summary.tsv"))
 
@@ -160,7 +173,7 @@ for (S in names(SCEN)) {
 }
 ENV <- do.call(rbind, envrows)
 write.csv(ENV, file.path(OUT, "donor_patch_environment.csv"), row.names = FALSE)
-cat("\npatch mean predictors, standardised, against the locality range:\n")
+cat("\npatch mean predictors, standardized, against the locality range:\n")
 e1 <- ENV[ENV$scenario == "ssp245", ]
 for (i in seq_len(nrow(e1))) {
   g <- ENV[ENV$predictor == e1$predictor[i], ]

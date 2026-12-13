@@ -1,18 +1,32 @@
-### Author: Zachary G. MacDonald (zmacdona@ucr.edu)
-### Claude (Anthropic) was used to standardize formatting and annotation across all scripts.
+# Author: Zachary G. MacDonald (zmacdona@ucr.edu)
+# Claude (Anthropic) was used to standardize formatting and annotation across all scripts.
+#
+# genomic_offset_future_climate.R. Genomic offset per individual and per
+# locality under three future climate scenarios (SSP2-4.5, SSP3-7.0, and
+# SSP5-8.5, 2071 to 2100), from the redundancy analysis fitted in
+# gea_rda_lfmm.R, eigenvalue-weighted over the constrained axes, for the
+# conditioned and unconditioned models, with an unweighted version for
+# comparison.
+#
+# Inputs:  $OUT_DIR/GEA/quino_gea.rds (the saved RDA fit, from gea_rda_lfmm.R);
+#          $METADATA (sample coordinates and location_ID);
+#          $CLIMATE_DIR/climatena_300m_reduced.tif (present-day predictors);
+#          $CLIMATE_DIR/ssp245_2071-2100.tif, ssp370_2071-2100.tif, and
+#          ssp585_2071-2100.tif (future climate)
+# Outputs: $OUT_DIR/offset/offset_by_individual.csv,
+#          $OUT_DIR/offset/offset_by_locality.csv
+# Usage:   Rscript genomic_offset_future_climate.R
 
-###  genomic_offset_future_climate.R. Genomic offset for Quino, from the
-### redundancy analysis fitted in gea_rda_lfmm.R.
 ### RDA rather than gradient forest, because the offset then derives from the
 ### same model as the association test: an individual's position in the
-### constrained ordination is its standardised predictor vector times the
+### constrained ordination is its standardized predictor vector times the
 ### canonical coefficients, and substituting future predictors gives where the
 ### same genotype would sit under future climate. The distance between the two
 ### positions is the offset.
 ### Squared displacements are summed across constrained axes, each weighted
 ### by its share of the constrained variance, after Capblancq and Forester
-### (2021), so an axis that captures most of the genotype-environment relationship counts for more
-### than a trailing axis that captures little. With unequal eigenvalues the
+### (2021), so an axis that captures most of the genotype-environment
+### relationship counts for more than a trailing axis that captures little. With unequal eigenvalues the
 ### weighted and unweighted sums rank individuals differently, which is what
 ### the offset is read for, so both are computed and their correlation is
 ### printed. The weighted version is the default.
@@ -21,33 +35,32 @@
 ### their eigenvalue proportions differ. The offset of each is weighted by that
 ### model's own proportions, taken from the fit by name. The axis count is
 ### shared between the two models; offset_common.R explains the choice.
-### Scaling note: the RDA was fitted on predictors standardised within the
-### sample, so future values must be standardised on the same centre and
-### scale. Restandardising the future layers would erase the shift the offset
+### Scaling: the RDA was fitted on predictors standardized within the
+### sample, so future values must be standardized on the same center and
+### scale. Restandardizing the future layers would erase the shift the offset
 ### is meant to measure.
-### Usage: Rscript genomic_offset_future_climate.R GEA_RDS META_CSV OUT_DIR [PRESENT_TIF] [SCENARIO=FILE...]
 
 suppressPackageStartupMessages({library(terra)})
 ### offset_common.R holds the shared offset weighting, placement, and distance
-### and sits beside this script. Set SCRIPT_DIR if it is kept elsewhere.
-SCRIPT_DIR <- local({
+### and sits beside this script.
+script_dir <- function() {
   a <- grep("^--file=", commandArgs(FALSE), value = TRUE)
-  if (length(a)) dirname(sub("^--file=", "", a[1])) else "."
-})
-source(file.path(Sys.getenv("SCRIPT_DIR", SCRIPT_DIR), "offset_common.R"))
+  if (length(a)) dirname(normalizePath(sub("^--file=", "", a[1]))) else getwd()
+}
+REPO        <- script_dir()
+DATA_DIR    <- Sys.getenv("DATA_DIR", file.path(REPO, "data"))
+OUT_DIR     <- Sys.getenv("OUT_DIR",  file.path(REPO, "results"))
+METADATA    <- Sys.getenv("METADATA", file.path(DATA_DIR, "sample_metadata.csv"))
+CLIMATE_DIR <- Sys.getenv("CLIMATE_DIR", file.path(DATA_DIR, "climate"))
+source(file.path(REPO, "offset_common.R"))
 
-args <- commandArgs(trailingOnly = TRUE)
-if (length(args) < 3) stop("usage: genomic_offset_future_climate.R GEA_RDS META_CSV OUT_DIR [PRESENT_TIF] [name=file ...]")
-RDS <- args[1]; META_CSV <- args[2]; OUT_DIR <- args[3]
-BASE <- Sys.getenv("BASE", "..")
-SDM_DIR <- Sys.getenv("SDM_DIR", "../sdm")
-PRED_PRESENT <- if (length(args) >= 4) args[4] else
-  file.path(SDM_DIR, "ccgp/predictors/final_predictors/climatena_300m_reduced.tif")
-rest <- if (length(args) > 4) args[5:length(args)] else c(
-  paste0("ssp245=", file.path(SDM_DIR, "climatena_data/ssp245_2071-2100.tif")),
-  paste0("ssp370=", file.path(SDM_DIR, "climatena_data/ssp370_2071-2100.tif")),
-  paste0("ssp585=", file.path(SDM_DIR, "climatena_data/ssp585_2071-2100.tif")))
-SCENARIOS <- setNames(sub("^[^=]+=", "", rest), sub("=.*$", "", rest))
+RDS <- file.path(OUT_DIR, "GEA", "quino_gea.rds")
+META_CSV <- METADATA
+OUT <- file.path(OUT_DIR, "offset")
+PRED_PRESENT <- file.path(CLIMATE_DIR, "climatena_300m_reduced.tif")
+SCENARIOS <- c(ssp245 = file.path(CLIMATE_DIR, "ssp245_2071-2100.tif"),
+               ssp370 = file.path(CLIMATE_DIR, "ssp370_2071-2100.tif"),
+               ssp585 = file.path(CLIMATE_DIR, "ssp585_2071-2100.tif"))
 
 USE <- c(continentality = "Normal_1991_2020_TD",
          temp_winter    = "Normal_1991_2020_Tave_wt",
@@ -59,7 +72,7 @@ USE <- c(continentality = "Normal_1991_2020_TD",
 CLIMATE_MAP <- c(continentality = "TD", temp_winter = "Tave_wt", temp_summer = "Tave_sm",
                  precip_winter = "PPT_wt", precip_summer = "PPT_sm")
 
-dir.create(OUT_DIR, recursive = TRUE, showWarnings = FALSE)
+dir.create(OUT, recursive = TRUE, showWarnings = FALSE)
 
 stopifnot(file.exists(RDS))
 gea <- readRDS(RDS)
@@ -98,7 +111,7 @@ pts <- terra::project(vect(meta, geom = c("lon", "lat"), crs = "EPSG:4326", keep
                       crs(present))
 
 env_now <- terra::extract(present, pts)[, -1]
-### The centre and scale of the present-day predictors at the sampled
+### The center and scale of the present-day predictors at the sampled
 ### individuals, which the RDA was fitted on, so the future values are put on
 ### the same footing.
 ctr <- colMeans(env_now); sdv <- apply(env_now, 2, sd)
@@ -135,9 +148,9 @@ for (S in names(SCENARIOS)) {
   res[[paste0("offset_", S, "_uncond")]] <- offset_from(offset_coefficients(gea, "unconditioned"),
                                                       Z_present, Z_future, naxes, w_unc)
 }
-write.csv(res, file.path(OUT_DIR, "offset_by_individual.csv"), row.names = FALSE)
+write.csv(res, file.path(OUT, "offset_by_individual.csv"), row.names = FALSE)
 
-### Does the weighting change the answer?
+### Weighted against unweighted offset, per scenario
 cat("\n=== weighted against unweighted offset ===\n")
 for (S in names(SCENARIOS)) {
   a <- res[[paste0("offset_", S)]]; b <- res[[paste0("offset_", S, "_equal")]]
@@ -147,10 +160,10 @@ for (S in names(SCENARIOS)) {
 
 num <- grep("^offset_", names(res), value = TRUE)
 loc <- aggregate(res[num], by = list(location_ID = res$location_ID), FUN = mean)
-write.csv(loc, file.path(OUT_DIR, "offset_by_locality.csv"), row.names = FALSE)
+write.csv(loc, file.path(OUT, "offset_by_locality.csv"), row.names = FALSE)
 
 cat("\n=== offset by locality, eigenvalue weighted ===\n")
 main <- paste0("offset_", names(SCENARIOS)[1])
 print(loc[order(-loc[[main]]), c("location_ID", num[num %in% paste0("offset_", names(SCENARIOS))])],
       row.names = FALSE)
-cat("\nWrote", file.path(OUT_DIR, "offset_by_individual.csv"), "and offset_by_locality.csv\n")
+cat("\nWrote", file.path(OUT, "offset_by_individual.csv"), "and offset_by_locality.csv\n")

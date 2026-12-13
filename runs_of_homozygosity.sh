@@ -1,11 +1,29 @@
 #!/usr/bin/env bash
 # Author: Zachary G. MacDonald (zmacdona@ucr.edu)
 # Claude (Anthropic) was used to standardize formatting and annotation across all scripts.
-
-# ============================================================
-#  runs_of_homozygosity.sh. Runs of homozygosity from the variant set
-# (biallelic_snp_set_and_ld_pruning.sh) and the callable intervals
-# (callable_sites_and_heterozygosity.sh).
+#
+# runs_of_homozygosity.sh. Calls runs of homozygosity with bcftools roh from
+# the filtered SNP set, once over the whole autosomes for all individuals
+# (naive) and once per individual within its callable intervals (masked), and
+# summarizes run counts, lengths by class, and F_ROH for each.
+#
+# Inputs:  $VCF (the filtered SNP set), $KEEP (default
+#          <repo>/inputs/sample_list_quino.txt),
+#          $OUT_DIR/callable/bed/<sample>.<chr>.bed (from
+#          callable_sites_and_heterozygosity.sh), <repo>/inputs/chromosomes.txt,
+#          ${REFERENCE}.fai (autosome lengths)
+# Outputs: under $OUT_DIR/$ROH_RUN (ROH_RUN defaults to roh):
+#          naive.txt (bcftools roh output, all samples), naive_summary.tsv,
+#          <sample>.masked.txt (bcftools roh output, one sample),
+#          <sample>.callable.bed (the concatenated mask),
+#          <sample>.masked_summary.tsv, roh_summary.tsv (one row per sample
+#          and analysis)
+# Usage:   bash runs_of_homozygosity.sh [naive | masked | <sample> | combine | resummarize]
+#          With no argument, the naive analysis, then the masked analysis for
+#          every individual in the keep list in turn, stopping at the first
+#          failure, then combine. naive, combine, and resummarize run that
+#          step only; masked runs the masked analysis for every individual;
+#          a sample name runs the masked analysis for that individual.
 #
 # BCFtools/RoH rather than PLINK. It is a hidden Markov model rather than a
 # sliding window, so it accommodates variable marker density and missing data
@@ -23,12 +41,12 @@
 # Two analyses per individual, differing in which sites the HMM sees and in
 # the denominator of F_ROH:
 #   naive   run on the whole variant call set, with F_ROH computed against
-#           the total length of the analysed autosomes.
+#           the total length of the analyzed autosomes.
 #   masked  run only within that individual's callable intervals, with
 #           F_ROH computed against that individual's callable span.
 # These are two denominators rather than upper and lower bounds: because
 # genotype_and_site_filters.sh sets every uncallable genotype to missing, both
-# analyses see almost the same informative markers. MODE=combine prints the
+# analyses see almost the same informative markers. The combine step prints the
 # summed run length of the two analyses and the ratio of their F_ROH values,
 # beside the ratio of autosome length to callable span, so that this can be
 # checked on each run.
@@ -54,13 +72,13 @@
 # Run quality. Only runs with phred-scaled quality of at least MINQUAL (30)
 # are counted, here and in every script that reads the runs.
 #
-# Four modes, because the two analyses cost very different amounts.
-#   MODE=naive        one job. bcftools roh processes every sample in a
-#                     single pass, so the call set is read once.
-#   MODE=masked       one array task per individual, since each mask differs.
-#   MODE=combine      one job, after the other two, writing the summary table.
-#   MODE=resummarise  rebuilds every summary from the bcftools output already
-#                     written, without rerunning the HMM.
+# Four steps, because the two analyses cost very different amounts.
+#   naive        bcftools roh processes every sample in a single pass, so
+#                the call set is read once.
+#   masked       one run per individual, since each mask differs.
+#   combine      after the other two, writing the summary table.
+#   resummarize  rebuilds every summary from the bcftools output already
+#                written, without rerunning the HMM.
 #
 # The mask is applied with -T, not -R. The callable intervals are
 # genotype-level and highly fragmented, so each individual has millions of
@@ -76,34 +94,41 @@
 # only, so the script checks the bcftools log for the number of samples used
 # and for sites skipped for want of a frequency, and stops if either is wrong.
 # Estimating frequencies from the sample is mildly circular; external
-# frequencies do not exist for this subspecies. Under MODE=masked the estimate
-# uses only the sites inside that individual's mask.
+# frequencies do not exist for this subspecies. In the masked analysis the
+# estimate uses only the sites inside that individual's mask.
 #
 # Failure. bcftools stderr is captured, since bcftools 1.22 can report a read
 # error and exit 0. Outputs are written to a temporary directory and moved
 # into place only after all checks pass.
 #
-# Settings can be overridden from the environment: VCF, KEEP, BEDDIR, CHROMS,
-# FAI, OUTDIR, SAMPLE, MODE, MIN_CALLABLE, MINQUAL, and GT_ONLY.
-# Outputs:
-#   outputs/roh/naive.txt                 bcftools roh output, all samples
-#   outputs/roh/naive_summary.tsv         summary of the naive analysis
-#   outputs/roh/<sample>.masked.txt       bcftools roh output, one sample
-#   outputs/roh/<sample>.callable.bed     the concatenated mask
-#   outputs/roh/<sample>.masked_summary.tsv  summary of the masked analysis
-#   outputs/roh/roh_summary.tsv           one row per sample and analysis
-# ============================================================
+# Settings can be overridden from the environment: DATA_DIR, OUT_DIR, VCF,
+# REFERENCE, KEEP, ROH_RUN, MIN_CALLABLE, MINQUAL, and GT_ONLY. ROH_RUN names
+# the output folder, so that the GT_ONLY=1 sensitivity analysis can be written
+# beside the main runs rather than over them.
 
 
 set -euo pipefail
-BASE="${BASE:-..}"   # project root; override with BASE=/path
-VCF="${VCF:-${BASE}/outputs/variants/quino_variants.vcf.gz}"
-KEEP="${KEEP:-${BASE}/outputs/quino_keep.txt}"
-BEDDIR="${BEDDIR:-${BASE}/outputs/callable/bed}"
-CHROMS="${CHROMS:-${BASE}/all_sites/chromosomes.txt}"
-FAI="${FAI:-${BASE}/reference/ilEupEdit1.0.hap1.fna.fai}"
-OUTDIR="${OUTDIR:-${BASE}/outputs/roh}"
-MODE="${MODE:-masked}"
+REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+DATA_DIR="${DATA_DIR:-${REPO}/data}"
+OUT_DIR="${OUT_DIR:-${REPO}/results}"
+VCF="${VCF:-${DATA_DIR}/quino_snps_filtered.vcf.gz}"
+REFERENCE="${REFERENCE:-${DATA_DIR}/reference/ilEupEdit1.0.hap1.fna}"
+KEEP="${KEEP:-${REPO}/inputs/sample_list_quino.txt}"
+ROH_RUN="${ROH_RUN:-roh}"
+BEDDIR="${OUT_DIR}/callable/bed"
+CHROMS="${REPO}/inputs/chromosomes.txt"
+FAI="${REFERENCE}.fai"
+OUTDIR="${OUT_DIR}/${ROH_RUN}"
+### The argument: naive, masked (every individual), combine, resummarize, a
+### sample name (the masked analysis for that individual), or nothing for
+### naive, masked, and combine in turn
+ARG="${1:-}"
+case "${ARG}" in
+    "")                                  MODE=all ;;
+    naive|combine|resummarize)           MODE="${ARG}" ;;
+    masked)                              MODE=masked_all ;;
+    *)                                   MODE=masked; SAMPLE="${ARG}" ;;
+esac
 
 ### Minimum phred-scaled quality for a run to be retained.
 MINQUAL="${MINQUAL:-30}"
@@ -127,7 +152,6 @@ CLASS3=1000000    # 1 Mb
 MIN_CALLABLE="${MIN_CALLABLE:-10000000}"
 
 echo "Started: $(date)"
-echo "Host:    $(hostname)"
 echo "mode:    ${MODE}"
 echo "GT_ONLY: ${GT_ONLY}"
 
@@ -137,6 +161,17 @@ for F in "${VCF}" "${KEEP}" "${CHROMS}" "${FAI}"; do
 done
 [[ -d "${BEDDIR}" ]] || { echo "ERROR: missing ${BEDDIR}"; exit 1; }
 NKEEP=$(wc -l < "${KEEP}")
+
+### No argument, or masked: each step or individual in turn. set -e stops at
+### the first failure, before anything that depends on it.
+if [[ "${MODE}" == "all" || "${MODE}" == "masked_all" ]]; then
+    [[ "${MODE}" == "all" ]] && bash "${BASH_SOURCE[0]}" naive
+    while read -r S; do
+        bash "${BASH_SOURCE[0]}" "${S}" < /dev/null
+    done < "${KEEP}"
+    [[ "${MODE}" == "all" ]] && bash "${BASH_SOURCE[0]}" combine
+    exit 0
+fi
 
 mkdir -p "${OUTDIR}"
 WORK=$(mktemp -d "${OUTDIR}/.work.XXXXXX")
@@ -158,8 +193,8 @@ check_af () {
         || { echo "ERROR: sites were skipped for having no allele frequency:"; cat "${E}"; exit 1; }
 }
 
-# Summarises RG lines: sample, analysis, denominator, counts and lengths by class
-summarise () {
+# Summarizes RG lines: sample, analysis, denominator, counts and lengths by class
+summarize () {
     local F=$1 S=$2 A=$3 D=$4
     ### grep exits 1 when an individual has no runs at all, which is a valid
     ### result, so its status is ignored here.
@@ -194,9 +229,7 @@ build_mask () {
     done < "${WORK}/autosomes.tsv"
 }
 
-# ============================================================
-# MODE=naive: every sample in one pass over the call set
-# ============================================================
+# naive: every sample in one pass over the call set
 
 if [[ "${MODE}" == "naive" ]]; then
     echo "running bcftools roh on all ${NKEEP} samples, one pass"
@@ -211,7 +244,7 @@ if [[ "${MODE}" == "naive" ]]; then
     echo "RG lines: ${NRG}, samples with runs: ${NS} of ${NKEEP}"
     [[ "${NRG}" -gt 0 ]] || { echo "ERROR: no runs found for any sample"; exit 1; }
     printf "%s\n" "${HEADER}" > "${WORK}/naive_summary.tsv"
-    while read -r S; do summarise "${WORK}/naive.txt" "${S}" naive "${AUTOLEN}" >> "${WORK}/naive_summary.tsv"; done < "${KEEP}"
+    while read -r S; do summarize "${WORK}/naive.txt" "${S}" naive "${AUTOLEN}" >> "${WORK}/naive_summary.tsv"; done < "${KEEP}"
     [[ $(( $(wc -l < "${WORK}/naive_summary.tsv") - 1 )) -eq "${NKEEP}" ]] || { echo "ERROR: summary rows do not match the keep list"; exit 1; }
     mv "${WORK}/naive.txt" "${OUTDIR}/naive.txt"
     mv "${WORK}/naive_summary.tsv" "${OUTDIR}/naive_summary.tsv"
@@ -225,17 +258,15 @@ if [[ "${MODE}" == "naive" ]]; then
     exit 0
 fi
 
-# ============================================================
-# MODE=resummarise: rebuild every summary from the bcftools output already
+# resummarize: rebuild every summary from the bcftools output already
 # written, without running the HMM again. The masked denominators are
 # recomputed from each individual's callable intervals, not read back from an
 # existing summary.
-# ============================================================
 
-if [[ "${MODE}" == "resummarise" ]]; then
+if [[ "${MODE}" == "resummarize" ]]; then
     [[ -s "${OUTDIR}/naive.txt" ]] || { echo "ERROR: missing ${OUTDIR}/naive.txt"; exit 1; }
     printf "%s\n" "${HEADER}" > "${WORK}/naive_summary.tsv"
-    while read -r S; do summarise "${OUTDIR}/naive.txt" "${S}" naive "${AUTOLEN}" >> "${WORK}/naive_summary.tsv"; done < "${KEEP}"
+    while read -r S; do summarize "${OUTDIR}/naive.txt" "${S}" naive "${AUTOLEN}" >> "${WORK}/naive_summary.tsv"; done < "${KEEP}"
     [[ $(( $(wc -l < "${WORK}/naive_summary.tsv") - 1 )) -eq "${NKEEP}" ]] || { echo "ERROR: naive summary rows do not match the keep list"; exit 1; }
 
     N=0
@@ -246,29 +277,27 @@ if [[ "${MODE}" == "resummarise" ]]; then
         CALLABLE=$(awk '{s += $3 - $2} END {print s + 0}' "${WORK}/mask.bed")
         [[ "${CALLABLE}" -ge "${MIN_CALLABLE}" ]] || { echo "ERROR: only ${CALLABLE} bp callable for ${S}"; exit 1; }
         printf "%s\n" "${HEADER}" > "${WORK}/${S}.masked_summary.tsv"
-        summarise "${F}" "${S}" masked "${CALLABLE}" >> "${WORK}/${S}.masked_summary.tsv"
+        summarize "${F}" "${S}" masked "${CALLABLE}" >> "${WORK}/${S}.masked_summary.tsv"
         N=$((N + 1))
     done < "${KEEP}"
-    [[ "${N}" -eq "${NKEEP}" ]] || { echo "ERROR: ${N} of ${NKEEP} individuals resummarised"; exit 1; }
+    [[ "${N}" -eq "${NKEEP}" ]] || { echo "ERROR: ${N} of ${NKEEP} individuals resummarized"; exit 1; }
 
     mv "${WORK}/naive_summary.tsv" "${OUTDIR}/naive_summary.tsv"
     while read -r S; do mv "${WORK}/${S}.masked_summary.tsv" "${OUTDIR}/${S}.masked_summary.tsv"; done < "${KEEP}"
-    echo "resummarised ${NKEEP} individuals from existing bcftools output"
+    echo "resummarized ${NKEEP} individuals from existing bcftools output"
     echo "Finished: $(date)"
     exit 0
 fi
 
-# ============================================================
-# MODE=combine: one summary table from the naive and masked runs
-# ============================================================
+# combine: one summary table from the naive and masked runs
 
 if [[ "${MODE}" == "combine" ]]; then
-    [[ -s "${OUTDIR}/naive_summary.tsv" ]] || { echo "ERROR: missing ${OUTDIR}/naive_summary.tsv; run MODE=naive first"; exit 1; }
+    [[ -s "${OUTDIR}/naive_summary.tsv" ]] || { echo "ERROR: missing ${OUTDIR}/naive_summary.tsv; run the naive step first"; exit 1; }
     printf "%s\n" "${HEADER}" > "${WORK}/roh_summary.tsv"
     awk 'NR > 1' "${OUTDIR}/naive_summary.tsv" >> "${WORK}/roh_summary.tsv"
     while read -r S; do
         F="${OUTDIR}/${S}.masked_summary.tsv"
-        [[ -s "${F}" ]] || { echo "ERROR: missing ${F}; has every masked task finished?"; exit 1; }
+        [[ -s "${F}" ]] || { echo "ERROR: missing ${F}; has every masked run finished?"; exit 1; }
         awk 'NR > 1' "${F}" >> "${WORK}/roh_summary.tsv"
     done < "${KEEP}"
     NROW=$(( $(wc -l < "${WORK}/roh_summary.tsv") - 1 ))
@@ -293,17 +322,8 @@ if [[ "${MODE}" == "combine" ]]; then
     exit 0
 fi
 
-[[ "${MODE}" == "masked" ]] || { echo "ERROR: MODE must be naive, masked, combine, or resummarise"; exit 1; }
+# masked: one individual, restricted to its callable intervals
 
-# ============================================================
-# MODE=masked: one individual, restricted to its callable intervals
-# ============================================================
-
-if [[ -z "${SAMPLE:-}" ]]; then
-    TASK="${SLURM_ARRAY_TASK_ID:?ERROR: no SLURM_ARRAY_TASK_ID and no SAMPLE}"
-    SAMPLE=$(sed -n "${TASK}p" "${KEEP}")
-    [[ -n "${SAMPLE}" ]] || { echo "ERROR: no individual number ${TASK} in ${KEEP}"; exit 1; }
-fi
 grep -qxF "${SAMPLE}" "${KEEP}" || { echo "ERROR: ${SAMPLE} is not in ${KEEP}"; exit 1; }
 echo "sample:  ${SAMPLE}"
 echo "autosomal length: ${AUTOLEN}"
@@ -324,7 +344,7 @@ check_af "${WORK}/e.roh"
 [[ -s "${WORK}/masked.txt" ]] || { echo "ERROR: no output"; exit 1; }
 
 ### Zero runs is a valid result for an outbred individual, so it is
-### reported rather than treated as a failure. The naive mode, which sees
+### reported rather than treated as a failure. The naive step, which sees
 ### every individual at once, does stop if nobody has a run at all.
 NRG=$(grep -c "^RG" "${WORK}/masked.txt" || true)
 NOTHER=$(awk -v s="${SAMPLE}" '$1 == "RG" && $2 != s' "${WORK}/masked.txt" | wc -l)
@@ -332,7 +352,7 @@ echo "RG lines: ${NRG}"
 [[ "${NOTHER}" -eq 0 ]] || { echo "ERROR: output holds runs for other samples"; exit 1; }
 
 printf "%s\n" "${HEADER}" > "${WORK}/summary.tsv"
-summarise "${WORK}/masked.txt" "${SAMPLE}" masked "${CALLABLE}" >> "${WORK}/summary.tsv"
+summarize "${WORK}/masked.txt" "${SAMPLE}" masked "${CALLABLE}" >> "${WORK}/summary.tsv"
 ### F_ROH is a fraction of the callable span; anything at or above 1 means
 ### the denominator and the runs disagree.
 awk -F'\t' 'NR == 2 && ($6 < 0 || $6 >= 1) {exit 1}' "${WORK}/summary.tsv" || { echo "ERROR: implausible F_ROH:"; cat "${WORK}/summary.tsv"; exit 1; }

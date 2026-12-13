@@ -1,9 +1,15 @@
-### structure_figure.R. Ancestry proportions from ADMIXTURE and fastSTRUCTURE,
-### as stacked bars at each K, with the model selection criteria beside them.
-###
-### Author: Zachary G. MacDonald (zmacdona@ucr.edu)
-### Claude (Anthropic) was used to standardize formatting and annotation across all scripts.
-###
+# Author: Zachary G. MacDonald (zmacdona@ucr.edu)
+# Claude (Anthropic) was used to standardize formatting and annotation across all scripts.
+#
+# structure_figure.R. Ancestry proportions from ADMIXTURE and fastSTRUCTURE,
+# as stacked bars at each K, with the model selection criteria beside them.
+#
+# Inputs:  from $OUT_DIR/paper_data: metadata_individuals.csv,
+#          admixture_cv_error.csv, faststructure_chooseK.csv,
+#          admixture_Q_K<K>.csv, and faststructure_Q_K<K>.csv
+# Outputs: $OUT_DIR/figures/structure/quino_structure.pdf and .jpg
+# Usage:   Rscript structure_figure.R
+
 ### Both programs are shown. ADMIXTURE and fastSTRUCTURE fit the same model
 ### by different means and have different model selection criteria, so they
 ### are drawn on one figure, at the same K values and in the same sample
@@ -14,38 +20,37 @@
 ### K, and a bar panel on its own invites reading the K the eye prefers.
 ###
 ### Cluster numbering is arbitrary. Neither program labels clusters
-### consistently across K or across replicates, so clusters are coloured in
+### consistently across K or across replicates, so clusters are colored in
 ### order of their mean proportion in the first region. The ordering only
-### chooses colours.
+### chooses colors.
 ###
 ### Individuals are ordered by region and then by locality, both read from the
 ### metadata, so that a block of shared ancestry can be read against
-### geography. Sorting on ancestry proportion would create blocks.
+### geography. Sorting on ancestry proportion would create blocks whether or
+### not they exist in the data.
 ###
 ### The output is one stand-alone figure, quino_structure: ADMIXTURE and
 ### fastSTRUCTURE bars at each K in K_SHOWN, then the cross-validation error
 ### and chooseK panels.
-###
-### Usage: Rscript structure_figure.R
 
-DATA <- Sys.getenv("QUINO_DATA", ".")
-setwd(DATA)
+script_dir <- function() {
+  a <- grep("^--file=", commandArgs(FALSE), value = TRUE)
+  if (length(a)) dirname(normalizePath(sub("^--file=", "", a[1]))) else getwd()
+}
+REPO     <- script_dir()
+OUT_DIR  <- Sys.getenv("OUT_DIR",  file.path(REPO, "results"))
 
 ### figure_common.R holds save_fig, which writes every figure as a PDF and a
 ### JPEG, and sits beside this script.
-SCRIPT_DIR <- local({
-  a <- grep("^--file=", commandArgs(FALSE), value = TRUE)
-  if (length(a)) dirname(sub("^--file=", "", a[1])) else "."
-})
-source(file.path(Sys.getenv("SCRIPT_DIR", SCRIPT_DIR), "figure_common.R"))
+source(file.path(REPO, "figure_common.R"))
 
 ### Settings
 
-PAPER     <- "Euphydryas/quino/data/paper_data"
+PAPER     <- file.path(OUT_DIR, "paper_data")
 IND_CSV   <- file.path(PAPER, "metadata_individuals.csv")
 CV_CSV    <- file.path(PAPER, "admixture_cv_error.csv")
 CHOOSEK   <- file.path(PAPER, "faststructure_chooseK.csv")
-FIG_DIR   <- "Euphydryas/quino/figures/structure"
+FIG_DIR   <- file.path(OUT_DIR, "figures", "structure")
 
 ### The K values drawn as bars. K = 1 carries no structure to show, so it is
 ### read for the selection panels but not plotted.
@@ -109,7 +114,7 @@ read_Q <- function(path, K) {
 }
 
 ### Cluster numbering is arbitrary, so clusters are ordered by the mean
-### proportion they reach in the first region. This only chooses which colour
+### proportion they reach in the first region. This only chooses which color
 ### each column is drawn in.
 align <- function(M) {
   first <- ind$region == REGION_ORDER[1]

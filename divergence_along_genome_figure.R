@@ -1,10 +1,16 @@
-### Author: Zachary G. MacDonald (zmacdona@ucr.edu)
-### Claude (Anthropic) was used to standardize formatting and annotation across all scripts.
-
-### The folder holding the analysis tree that the paths below are relative to.
-### Set QUINO_DATA to that folder, or run with it as the working directory.
-DATA <- Sys.getenv("QUINO_DATA", ".")
-setwd(DATA)
+# Author: Zachary G. MacDonald (zmacdona@ucr.edu)
+# Claude (Anthropic) was used to standardize formatting and annotation across all scripts.
+#
+# divergence_along_genome_figure.R. Draws F_ST and d_XY in genomic windows along
+# the chromosomes for the county contrast and the Riverside elevation contrast,
+# recomputing each window from its pixy components, and prints the genome-wide
+# values and the most differentiated windows.
+#
+# Inputs:  $OUT_DIR/paper_data/scaffold_key.csv,
+#          $OUT_DIR/paper_data/pixy_{county,riverside_elev}_10kb_{fst,dxy}.csv
+# Outputs: $OUT_DIR/figures/divergence/quino_divergence_manhattan_10kb.{pdf,jpg},
+#          $OUT_DIR/figures/divergence/panels/quino_<contrast>_<fst|dxy>_10kb.{pdf,jpg}
+# Usage:   Rscript divergence_along_genome_figure.R
 
 ### Differentiation along the genome, for the two contrasts in the paper: the two
 ### counties, and high against low elevation within Riverside. Rows are the
@@ -13,25 +19,36 @@ setwd(DATA)
 ### statistics for one contrast.
 ###
 ### F_ST and d_XY answer different questions and can disagree. F_ST is
-### relative: it compares variation between groups with
-### variation within them, so it rises where diversity within groups is low even
-### if the groups are not far apart in absolute terms. d_XY is absolute: it is
+### relative: it compares variation between groups with variation within them,
+### so it rises where diversity within groups is low even if the groups are not
+### far apart in absolute terms. d_XY is absolute: it is
 ### the proportion of sites at which two sequences drawn from different groups
 ### differ, and does not depend on within-group diversity. A peak in F_ST with no
 ### peak in d_XY is the signature of reduced diversity within groups rather than
 ### of divergence between them.
 ###
 ### Window values are recomputed from their components rather than read from the
-### avg_ columns, for the same reason genome-wide values are summed rather than
-### averaged: F_ST as a/(a+b+c) from the summed Weir and Cockerham components,
-### and d_XY as differences over comparisons. Windows below a minimum of callable
+### avg_ columns: F_ST as a/(a+b+c) from the Weir and Cockerham components, and
+### d_XY as differences over comparisons. Genome-wide values are computed the
+### same way from components summed across windows, rather than by averaging
+### window values, which would weight sparse windows as heavily as dense ones. Windows below a minimum of callable
 ### sites, or of SNPs for F_ST, are dropped, since a window with a handful of
 ### sites returns an extreme value with no information behind it.
 
 ### Paths
-PAPER     <- "Euphydryas/quino/data/paper_data"
+### Every path is built from the repository folder, which holds this script
+### and figure_common.R, and from OUT_DIR, under which the packaged paper_data
+### are read and every figure and table is written.
+script_dir <- function() {
+  a <- grep("^--file=", commandArgs(FALSE), value = TRUE)
+  if (length(a)) dirname(normalizePath(sub("^--file=", "", a[1]))) else getwd()
+}
+REPO     <- script_dir()
+OUT_DIR  <- Sys.getenv("OUT_DIR",  file.path(REPO, "results"))
+
+PAPER     <- file.path(OUT_DIR, "paper_data")
 KEY_CSV   <- file.path(PAPER, "scaffold_key.csv")
-FIG_DIR   <- "Euphydryas/quino/figures/divergence"
+FIG_DIR   <- file.path(OUT_DIR, "figures", "divergence")
 PANEL_DIR <- file.path(FIG_DIR, "panels")
 
 WINDOW   <- "10kb"      ### "10kb" or "20kb"
@@ -51,11 +68,7 @@ dir.create(PANEL_DIR, showWarnings = FALSE, recursive = TRUE)
 
 ### figure_common.R holds save_fig, which writes every figure as a PDF and a
 ### JPEG, and sits beside this script.
-SCRIPT_DIR <- local({
-  a <- grep("^--file=", commandArgs(FALSE), value = TRUE)
-  if (length(a)) dirname(sub("^--file=", "", a[1])) else "."
-})
-source(file.path(Sys.getenv("SCRIPT_DIR", SCRIPT_DIR), "figure_common.R"))
+source(file.path(REPO, "figure_common.R"))
 
 ### Text size. Everything is a ratio to the tick labels, so changing CEX_BASE
 ### moves the whole figure and the proportions hold.
@@ -63,8 +76,6 @@ CEX_BASE  <- 1.1
 CEX_AXIS  <- CEX_BASE           ### tick labels
 CEX_LAB   <- CEX_BASE * 1.15    ### axis titles
 CEX_TITLE <- CEX_BASE * 1.15    ### panel titles
-CEX_LEG   <- CEX_BASE * 0.95    ### legends
-CEX_TAG   <- CEX_BASE * 1.60    ### panel letters
 
 ### Margins and label positions are measured in lines of text, so they have to
 ### grow with the type or labels run off the page.
@@ -76,11 +87,6 @@ MARF <- CEX_BASE
 panel <- function(mar = c(4.6, 5.4, 2.4, 1.2), mgp = c(3.4, 0.7, 0)) {
   par(mar = mar * MARF, mgp = mgp * MARF, cex = 1, bty = "l", las = 1)
 }
-
-### a panel letter in the margin, where it cannot land on a legend
-panel_tag <- function(tag, cex = CEX_TAG)
-  mtext(tag, side = 3, line = 0.4 * MARF, adj = 0, cex = cex)
-
 
 
 ### Scaffold order and cumulative positions
@@ -167,7 +173,7 @@ manhattan <- function(d, stat, label, cex_lab = CEX_LAB, cex_axis = CEX_AXIS,
   mtext(sprintf("%.4f", gw), side = 4, at = gw, las = 1, line = 0.3 * MARF,
         col = HIGH, cex = CEX_AXIS * 0.9)
   if (show_chr) {
-    ### every second chromosome labelled, so the numbers do not collide
+    ### every second chromosome labeled, so the numbers do not collide
     lab <- seq_len(nrow(key)) %% 2 == 1
     axis(1, at = key$mid[lab], labels = sub("^chr", "", key$chr_label[lab]),
          tick = FALSE, cex.axis = CEX_AXIS * 0.85, line = -0.4)

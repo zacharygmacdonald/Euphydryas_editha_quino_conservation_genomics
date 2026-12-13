@@ -1,15 +1,18 @@
-### Author: Zachary G. MacDonald (zmacdona@ucr.edu)
-### Claude (Anthropic) was used to standardize formatting and annotation across all scripts.
-
-### package_paper_data.R. Packages what the figure scripts read into one
-### folder, outputs/paper_data/, as plain CSV and TSV.
-###
+# Author: Zachary G. MacDonald (zmacdona@ucr.edu)
+# Claude (Anthropic) was used to standardize formatting and annotation across all scripts.
+#
+# package_paper_data.R. Collects what the figure scripts read into one folder, $OUT_DIR/paper_data/, as plain CSV and TSV, with a manifest and a README that trace each file to the analysis output it came from.
+#
+# Inputs:  $METADATA, inputs/sample_list_quino.txt, inputs/scaling_decisions.tsv, inputs/chromosomes.txt, ${REFERENCE}.fai, and analysis outputs under $OUT_DIR: figure_data/, admixture/, fastSTRUCTURE/, roh/, checks/, GEA/, pixy/, rda_figure_inputs/, and translocation_offset/
+# Outputs: $OUT_DIR/paper_data/ (the packaged tables, MANIFEST.csv, and README.md)
+# Usage:   Rscript package_paper_data.R
+#
 ### The folder holds what the figures read, and nothing else: every file is
 ### an input to a figure script, plus the manifest and README that describe
 ### them. An analysis output that no figure reads stays where the analysis
 ### wrote it, so the folder is a figure's dependency list.
 ###
-### The figures are made locally in R from this folder, so the packaging is a
+### The figures are made in R from this folder, so the packaging is a
 ### script: each file can be traced to the analysis output it came from, and
 ### rerunning this script after any upstream step rebuilds the whole folder.
 ###
@@ -25,21 +28,28 @@
 ### of the package. Anything absent is recorded as missing in the manifest and
 ### in the README.
 ###
-### Usage: Rscript package_paper_data.R [OUTDIR]
+### Sources in the manifest and README are given relative to $OUT_DIR, or to
+### the repository folder for files in inputs/.
 
 suppressPackageStartupMessages({ library(stats) })
-BASE <- Sys.getenv("BASE", "..")
-INPUTS <- Sys.getenv("INPUTS", "inputs")
-OUTPUTS   <- file.path(BASE, "outputs")
-args <- commandArgs(trailingOnly = TRUE)
-OUT  <- if (length(args) >= 1) args[1] else file.path(OUTPUTS, "paper_data")
+script_dir <- function() {
+  a <- grep("^--file=", commandArgs(FALSE), value = TRUE)
+  if (length(a)) dirname(normalizePath(sub("^--file=", "", a[1]))) else getwd()
+}
+REPO      <- script_dir()
+DATA_DIR  <- Sys.getenv("DATA_DIR", file.path(REPO, "data"))
+OUT_DIR   <- Sys.getenv("OUT_DIR",  file.path(REPO, "results"))
+METADATA  <- Sys.getenv("METADATA",  file.path(DATA_DIR, "sample_metadata.csv"))
+REFERENCE <- Sys.getenv("REFERENCE", file.path(DATA_DIR, "reference", "ilEupEdit1.0.hap1.fna"))
+INPUT_DIR <- file.path(REPO, "inputs")
+OUT       <- file.path(OUT_DIR, "paper_data")
 
-### The scaling decisions live in one file, inputs/scaling_decisions.tsv,
-### so that the rate, the generation time, and the choice of -r are recorded on
-### disk rather than being repeated in each script that needs them. They are
-### read from there and copied into the package, so a figure can be labelled
-### without anyone having to remember which value was used.
-DEC <- read.delim(file.path(INPUTS, "scaling_decisions.tsv"))
+### The scaling decisions (the mutation rate, the generation time, and the
+### choice of -r) are recorded in one file, inputs/scaling_decisions.tsv,
+### rather than repeated in each script that needs them. They are read from
+### there and copied into the package, so the values used to label a figure
+### are stored with its data.
+DEC <- read.delim(file.path(INPUT_DIR, "scaling_decisions.tsv"))
 getdec <- function(par, role = "main") {
   v <- DEC$value[DEC$parameter == par & DEC$role == role]
   if (!length(v)) stop("scaling_decisions.tsv has no ", role, " value for ", par)
@@ -71,9 +81,16 @@ have <- function(...) { p <- file.path(...); if (file.exists(p)) p else NA_chara
 ### into R and writing it back would reformat the numbers: R drops a trailing
 ### ".0", and in the sharing table that zero is what marks a count as a mean
 ### over draws rather than an exact count.
+### The source is recorded relative to OUT_DIR (or to the repository folder),
+### as the tables built by emit() record theirs.
+rel_source <- function(p) {
+  for (root in c(OUT_DIR, REPO))
+    if (startsWith(p, paste0(root, "/"))) return(substring(p, nchar(root) + 2))
+  p
+}
 copy_verbatim <- function(src, name, what, status, columns) {
   file.copy(src, file.path(OUT, name), overwrite = TRUE)
-  note(name, what, status, src, columns)
+  note(name, what, status, rel_source(src), columns)
   cat(sprintf("  %-44s copied verbatim\n", name))
 }
 
@@ -91,12 +108,12 @@ cat("writing to", OUT, "\n\n")
 
 ### 1. Metadata, which every other table joins to
 cat("metadata and genetic distance\n")
-meta_src <- file.path(BASE, "Euphydryas_metadata_vcf_order.csv")
+meta_src <- METADATA
 meta <- read.csv(meta_src, check.names = FALSE, fileEncoding = "UTF-8-BOM")
 names(meta) <- trimws(names(meta))
 ### written by per_individual_table.py
-per_ind <- read.delim(file.path(OUTPUTS, "figure_data/per_individual.tsv"))
-keep <- readLines(file.path(OUTPUTS, "quino_keep.txt"))
+per_ind <- read.delim(file.path(OUT_DIR, "figure_data/per_individual.tsv"))
+keep <- readLines(file.path(INPUT_DIR, "sample_list_quino.txt"))
 keep <- trimws(keep[nzchar(trimws(keep))])
 
 ### The metadata carries every sequenced individual. The merge below keeps only
@@ -130,7 +147,7 @@ if (any(grepl("\\.(x|y)$", names(m)))) stop("the merge still duplicated a column
 m <- m[order(m$sample), ]
 stopifnot(nrow(m) == length(keep))
 emit(m, "metadata_individuals.csv",
-     "one row per individual: locality, county, elevation group, elevation, depth, callable fraction, heterozygosity, F_ROH (runs of at least 100 kb and quality at least 30 over the analysed autosomes, as in Figure 2d), F_ROH_all_runs (runs of every length over the callable span), plus the metadata columns",
+     "one row per individual: locality, county, elevation group, elevation, depth, callable fraction, heterozygosity, F_ROH (runs of at least 100 kb and quality at least 30 over the analyzed autosomes, as in Figure 2d), F_ROH_all_runs (runs of every length over the callable span), plus the metadata columns",
      "final", "figure_data/per_individual.tsv (per_individual_table.py) joined to the metadata CSV",
      paste(names(m), collapse = "; "))
 
@@ -138,12 +155,12 @@ emit(m, "metadata_individuals.csv",
 cat("\nstructure\n")
 
 ### ADMIXTURE: bare matrices, sample order held separately
-ord <- have(OUTPUTS, "admixture/sample_order.txt")
+ord <- have(OUT_DIR, "admixture/sample_order.txt")
 if (!is.na(ord)) {
   so <- trimws(readLines(ord)); so <- so[nzchar(so)]
   got <- c()
   for (K in 1:6) {
-    q <- have(OUTPUTS, sprintf("admixture/quino.K%d.Q", K))
+    q <- have(OUT_DIR, sprintf("admixture/quino.K%d.Q", K))
     if (is.na(q)) next
     Q <- read.table(q)
     if (nrow(Q) != length(so)) { skip(sprintf("admixture_Q_K%d.csv", K),
@@ -158,7 +175,7 @@ if (!is.na(ord)) {
   if (!length(got)) skip("admixture_Q_K*.csv", "no Q matrices found")
 } else skip("admixture_Q_K*.csv", "sample_order.txt not found")
 
-f <- have(OUTPUTS, "admixture/cv_error.tsv")
+f <- have(OUT_DIR, "admixture/cv_error.tsv")
 if (!is.na(f)) {
   x <- read.delim(f)
   emit(x, "admixture_cv_error.csv", "ADMIXTURE cross-validation error by K", "final",
@@ -166,11 +183,11 @@ if (!is.na(f)) {
 } else skip("admixture_cv_error.csv", "cv_error.tsv not found")
 
 ### fastSTRUCTURE, replicate 1 by convention, with chooseK across replicates
-fs_ord <- have(OUTPUTS, "fastSTRUCTURE/sample_order.txt")
+fs_ord <- have(OUT_DIR, "fastSTRUCTURE/sample_order.txt")
 if (!is.na(fs_ord)) {
   so <- trimws(readLines(fs_ord)); so <- so[nzchar(so)]
   for (K in 1:6) {
-    q <- have(OUTPUTS, sprintf("fastSTRUCTURE/replicate_1/quino.%d.meanQ", K))
+    q <- have(OUT_DIR, sprintf("fastSTRUCTURE/replicate_1/quino.%d.meanQ", K))
     if (is.na(q)) next
     Q <- read.table(q)
     if (nrow(Q) != length(so)) next
@@ -182,7 +199,7 @@ if (!is.na(fs_ord)) {
   }
 } else skip("faststructure_Q_K*.csv", "fastSTRUCTURE sample_order.txt not found")
 
-f <- have(OUTPUTS, "fastSTRUCTURE/chooseK_summary.tsv")
+f <- have(OUT_DIR, "fastSTRUCTURE/chooseK_summary.tsv")
 if (!is.na(f)) {
   x <- read.delim(f)
   emit(x, "faststructure_chooseK.csv", "fastSTRUCTURE chooseK across replicates", "final",
@@ -191,7 +208,7 @@ if (!is.na(f)) {
 
 ### 3. Diversity
 cat("\ndiversity\n")
-f <- have(OUTPUTS, "figure_data/group_stats.tsv")
+f <- have(OUT_DIR, "figure_data/group_stats.tsv")
 if (!is.na(f)) {
   x <- read.delim(f)
   emit(x, "diversity_by_group.csv",
@@ -202,7 +219,7 @@ if (!is.na(f)) {
 ### 4. Variant sharing
 cat("\nvariant sharing\n")
 for (nm in c("variant_sharing.csv", "variant_sharing_direction.csv")) {
-  f <- have(OUTPUTS, "figure_data", nm)
+  f <- have(OUT_DIR, "figure_data", nm)
   if (is.na(f)) { skip(nm, "not found"); next }
   copy_verbatim(f, nm,
        if (grepl("direction", nm))
@@ -214,7 +231,7 @@ for (nm in c("variant_sharing.csv", "variant_sharing_direction.csv")) {
 
 ### 5. Runs of homozygosity
 cat("\nruns of homozygosity\n")
-rf <- Sys.glob(file.path(OUTPUTS, "roh/*.masked.txt"))
+rf <- Sys.glob(file.path(OUT_DIR, "roh/*.masked.txt"))
 if (length(rf)) {
   all <- list()
   for (f in rf) {
@@ -241,9 +258,9 @@ cat("\ndemography\n")
 ### PSMC is parsed by psmc_trajectories_and_diagnostics.py. Its tables are
 ### read here, so there is one parser: the choice of the final EM block and the
 ### meaning of each RS field are analysis decisions.
-pint <- have(OUTPUTS, "checks/psmc_intervals.tsv")
-pper <- have(OUTPUTS, "checks/psmc_per_individual.tsv")
-pkept <- have(OUTPUTS, "checks/psmc_kept_intervals.tsv")
+pint <- have(OUT_DIR, "checks/psmc_intervals.tsv")
+pper <- have(OUT_DIR, "checks/psmc_per_individual.tsv")
+pkept <- have(OUT_DIR, "checks/psmc_kept_intervals.tsv")
 if (!is.na(pint) && !is.na(pper) && !is.na(pkept)) {
   P <- read.delim(pint)
   S <- read.delim(pper)
@@ -270,7 +287,7 @@ if (!is.na(pint) && !is.na(pper) && !is.na(pkept)) {
   S$role <- ifelse(as.character(S$r) == PSMC_MAIN, "main",
             ifelse(as.character(S$r) == PSMC_SUPP, "supplementary", "other"))
   ### Years as well as generations, at both generation times, so a trajectory
-  ### can be labelled without redoing the arithmetic.
+  ### can be labeled without redoing the arithmetic.
   P[[paste0("years_g", GEN_MAIN)]] <- P$generations * GEN_MAIN
   for (g in GEN_SENS) P[[paste0("years_g", g)]] <- P$generations * g
   ycols <- paste0("years_g", c(GEN_MAIN, GEN_SENS))
@@ -305,7 +322,7 @@ if (!is.na(pint) && !is.na(pper) && !is.na(pkept)) {
 
 ### 7. Genotype-environment association
 cat("\ngenotype environment association\n")
-gf <- have(OUTPUTS, "GEA/quino_gea.rds")
+gf <- have(OUT_DIR, "GEA/quino_gea.rds")
 if (!is.na(gf)) {
   g <- readRDS(gf)
   ss <- as.data.frame(g$site_scores); ss <- data.frame(sample = g$samples, ss, check.names = FALSE)
@@ -320,7 +337,7 @@ if (!is.na(gf)) {
 ### histograms and QQ plots are drawn from these, since a list of significant
 ### loci does not hold the full p-value distribution a diagnostic plot needs.
 for (nm in c("lfmm_pvalue_histograms", "lfmm_qq_points", "lfmm_gif_table")) {
-  f <- have(OUTPUTS, "checks", paste0(nm, ".csv"))
+  f <- have(OUT_DIR, "checks", paste0(nm, ".csv"))
   if (is.na(f)) { skip(paste0(nm, ".csv"), "lfmm_diagnostics_and_thresholds.R has not been run"); next }
   copy_verbatim(f, paste0(nm, ".csv"),
     switch(nm,
@@ -332,19 +349,19 @@ for (nm in c("lfmm_pvalue_histograms", "lfmm_qq_points", "lfmm_gif_table")) {
 ### Every tested locus, compressed, so a Manhattan plot can be drawn from the
 ### whole call set. Copied verbatim because it is already a finished
 ### compressed table.
-f <- have(OUTPUTS, "figure_data/lfmm_pvalues_all.csv.gz")
+f <- have(OUT_DIR, "figure_data/lfmm_pvalues_all.csv.gz")
 if (!is.na(f)) {
   copy_verbatim(f, "lfmm_pvalues_all.csv.gz",
     "every tested locus for all nine LFMM analyses, gzip compressed: analysis, predictor, chromosome, position, p, adjusted p and a significance flag at FDR 0.05. P-values carry six significant digits.",
     "final", "analysis; predictor; chromosome; position; p; p_adjusted; significant")
-  f2 <- have(OUTPUTS, "figure_data/lfmm_pvalues_all_provenance.tsv")
+  f2 <- have(OUT_DIR, "figure_data/lfmm_pvalues_all_provenance.tsv")
   if (!is.na(f2))
     copy_verbatim(f2, "lfmm_pvalues_all_provenance.tsv",
       "row count, part count, precision and the adjustment rule for lfmm_pvalues_all.csv.gz",
       "final", "quantity; value")
 } else skip("lfmm_pvalues_all.csv.gz", "lfmm_all_loci_export.R has not been run")
 ### The thinned table, for a Manhattan plot drawn as a vector figure.
-f <- have(OUTPUTS, "checks", "lfmm_pvalues_thinned.csv")
+f <- have(OUT_DIR, "checks", "lfmm_pvalues_thinned.csv")
 if (!is.na(f)) {
   copy_verbatim(f, "lfmm_pvalues_thinned.csv",
     "a shared background of loci drawn one per equal-width genomic bin, plus every locus significant at FDR 0.05, for each LFMM analysis, with p on both the controlled and the uncontrolled scale",
@@ -361,7 +378,7 @@ COMPARISONS <- list(
   riverside_elev = "Riverside High vs Riverside Low")
 for (g in names(COMPARISONS)) {
   for (w in c("10kb", "20kb")) {
-    d <- file.path(OUTPUTS, "pixy", paste0(g, "_", w))
+    d <- file.path(OUT_DIR, "pixy", paste0(g, "_", w))
     if (!dir.exists(d)) {
       skip(sprintf("pixy_%s_%s_*.csv", g, w), "grouping not run at this window size"); next
     }
@@ -382,8 +399,8 @@ for (g in names(COMPARISONS)) {
 }
 
 ### 9. Scaffold key
-fai <- file.path(BASE, "reference/ilEupEdit1.0.hap1.fna.fai")
-chl <- file.path(BASE, "all_sites/chromosomes.txt")
+fai <- paste0(REFERENCE, ".fai")
+chl <- file.path(INPUT_DIR, "chromosomes.txt")
 if (file.exists(fai)) {
   f <- read.delim(fai, header = FALSE)[, 1:2]
   names(f) <- c("accession", "length_bp")
@@ -395,18 +412,17 @@ if (file.exists(fai)) {
     f <- merge(f, cm, by = "accession", all.x = TRUE)
     f <- f[order(f$rank_by_length), ]
   }
-  ### Mark the scaffolds the analysis actually used, so a figure does not plot
-  ### the unplaced remainder alongside the autosomes. chrZ carries a label but
-  ### is not genotyped here and is skipped everywhere, so it is not analysed.
-  ### Without the chromosome map there is no label to go on, so the column
-  ### cannot be filled and the table is reported as missing.
+  ### Mark the scaffolds the analysis used, so a figure does not plot the
+  ### unplaced scaffolds alongside the autosomes. chrZ carries a label but is
+  ### not genotyped, so it is marked as not analyzed. Without the chromosome
+  ### map the column cannot be filled, and the table is reported as missing.
   if (is.null(f$chr_label)) {
     skip("scaffold_key.csv", paste("chromosome map not found at", chl))
   } else {
   f$analysed <- !is.na(f$chr_label) & !grepl("^chrZ$", f$chr_label, ignore.case = TRUE)
   emit(f, "scaffold_key.csv",
        "every scaffold in the reference: accession, length, rank by length, the chrN label where it has one, and whether the analysis used it",
-       "final", "reference/*.fna.fai with all_sites/chromosomes.txt",
+       "final", "the reference index (REFERENCE.fai) with inputs/chromosomes.txt",
        paste(names(f), collapse = "; "))
   }
 } else skip("scaffold_key.csv", "reference index not found")
@@ -416,29 +432,29 @@ if (file.exists(fai)) {
 ### the note that explains their scaling, since a distance read off the raw
 ### ordination coordinates is not the offset.
 for (nm in c("locality_pair_offsets.csv", "rda_figure_inputs_README.md")) {
-  f <- have(OUTPUTS, "rda_figure_inputs", nm)
+  f <- have(OUT_DIR, "rda_figure_inputs", nm)
   if (is.na(f)) { skip(nm, "genomic_offset_locality_pairs.R has not been run"); next }
   copy_verbatim(f, nm,
     switch(nm,
-      "locality_pair_offsets.csv" = "offset between every distinct pair of the 25 sampled localities, 300 rows, under both the conditioned and unconditioned models, with county, pair type, elevations and standardised environmental distance",
+      "locality_pair_offsets.csv" = "offset between every distinct pair of the 25 sampled localities, 300 rows, under both the conditioned and unconditioned models, with county, pair type, elevations and standardized environmental distance",
       "rda_figure_inputs_README.md" = "how the offsets in locality_pair_offsets.csv are weighted and scaled, and why the translocation sites and the sampled localities are separate rows"),
     "final", if (grepl("README", nm)) "free text"
              else paste(names(read.csv(f, nrows = 1)), collapse = "; "))
 }
 
 ### The actual translocation pairs, from genomic_offset_translocations.R.
-f <- have(OUTPUTS, "translocation_offset", "translocation_offset.csv")
+f <- have(OUT_DIR, "translocation_offset", "translocation_offset.csv")
 if (is.na(f)) {
   skip("translocation_offset.csv", "genomic_offset_translocations.R has not been run")
 } else {
   copy_verbatim(f, "translocation_offset.csv",
-    "offset for each translocation pair under the unconditioned and PC-conditioned models, with its percentile among the distinct pairs of sampled localities and the standardised environmental distance, plus the climate-change offsets for the source localities",
+    "offset for each translocation pair under the unconditioned and PC-conditioned models, with its percentile among the distinct pairs of sampled localities and the standardized environmental distance, plus the climate-change offsets for the source localities",
     "final",
     paste(names(read.csv(f, nrows = 1)), collapse = "; "))
 }
 
 ### 11. The scaling decisions, copied with the data
-copy_verbatim(file.path(INPUTS, "scaling_decisions.tsv"), "scaling_decisions.tsv",
+copy_verbatim(file.path(INPUT_DIR, "scaling_decisions.tsv"), "scaling_decisions.tsv",
   sprintf("the mutation rate, generation time, and PSMC -r choice used here: mu = %g, generation time %g years with %s years as sensitivities, -r %s main and -r %s supplementary",
           MU, GEN_MAIN, paste(GEN_SENS, collapse = " and "), PSMC_MAIN, PSMC_SUPP),
   "final", "parameter; value; role; note")
@@ -448,7 +464,6 @@ cat("\nmanifest\n")
 M <- do.call(rbind, MAN)
 utils::write.csv(M, file.path(OUT, "MANIFEST.csv"), row.names = FALSE)
 
-prov <- M[!grepl("^final$", M$status), ]
 rd <- c(
 "# paper_data",
 "",
@@ -478,6 +493,7 @@ sprintf("PSMC trajectories come from psmc_trajectories_and_diagnostics.py, scale
 "## Files",
 "",
 "`MANIFEST.csv` lists every file with its contents, status, source and columns.",
+"Sources are given relative to the results folder (`OUT_DIR`), or to the repository folder for files in `inputs/`.",
 "")
 for (i in seq_len(nrow(M))) {
   rd <- c(rd, sprintf("### `%s`", M$file[i]), "",

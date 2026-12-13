@@ -1,16 +1,29 @@
-### Author: Zachary G. MacDonald (zmacdona@ucr.edu)
-### Claude (Anthropic) was used to standardize formatting and annotation across all scripts.
+# Author: Zachary G. MacDonald (zmacdona@ucr.edu)
+# Claude (Anthropic) was used to standardize formatting and annotation across all scripts.
+#
+# pca_and_permutation_test.R. PCA of the Quino genotypes, with eigenvalues and
+# clustering of PC scores tested against permuted data, the geographic
+# coherence of the PC clusters, and PC distance within and between localities.
+#
+# Inputs:  $PRUNED (LD-pruned PLINK bed/bim/fam), $METADATA (sample,
+#          location_ID, lat, lon), <repo>/inputs/locality_elevations.tsv
+# Outputs: $OUT_DIR/figures/PCA/quino_PCA_eigenvalues, quino_PCA, quino_PCA_labelled,
+#          quino_PCA_large_text, quino_PC_distance_PC1toPC3, and
+#          quino_PC_distance_allaxes (each .pdf and .jpg);
+#          $OUT_DIR/tables/quino_PCA.csv, $OUT_DIR/tables/quino_PC_clusters.csv,
+#          and $OUT_DIR/tables/quino_PCA_summary.txt
+# Usage:   Rscript pca_and_permutation_test.R
 
 ### PCA of Quino, as a check on the fastSTRUCTURE clustering. PCA does
 ### not collapse weak structure the way a clustering model does, so
 ### differentiation that fails to resolve into discrete ancestry components
 ### can still appear on the leading axes.
 ###
-### Individuals are coloured by elevation, the variable the colonisation test
+### Individuals are colored by elevation, the variable the colonization test
 ### turns on, and the two county groups are outlined with buffered convex
-### hulls so the geographic split is visible without competing for the colour
+### hulls so the geographic split is visible without competing for the color
 ### scale. Two versions of the figure are written, one plain and one with the
-### Riverside clumps labelled by the localities they contain.
+### Riverside clumps labeled by the localities they contain.
 ###
 ### Related individuals are excluded upstream, in the variant set, since
 ### related individuals are drawn toward each other on PC axes.
@@ -28,17 +41,20 @@ pkgs.not.installed <- required.pkg[!sapply(required.pkg, function(p) require(p, 
 if (length(pkgs.not.installed) > 0) install.packages(pkgs.not.installed, dependencies=TRUE)
 lapply(required.pkg, library, character.only = TRUE)
 
-### The folder holding the analysis tree that the paths below are relative to.
-### Set QUINO_DATA to that folder, or run with it as the working directory.
-DATA <- Sys.getenv("QUINO_DATA", ".")
-setwd(DATA)
+script_dir <- function() {
+  a <- grep("^--file=", commandArgs(FALSE), value = TRUE)
+  if (length(a)) dirname(normalizePath(sub("^--file=", "", a[1]))) else getwd()
+}
+REPO     <- script_dir()
+DATA_DIR <- Sys.getenv("DATA_DIR", file.path(REPO, "data"))
+OUT_DIR  <- Sys.getenv("OUT_DIR",  file.path(REPO, "results"))
 
-BED_PREFIX <- "Euphydryas/quino/data/quino_pruned"
-META_CSV   <- "Euphydryas/Euphydryas_metadata_vcf_order.csv"
-ELEV_TSV   <- Sys.getenv("QUINO_ELEV", "Euphydryas/quino/data/quino_elevations.tsv")   ### location_ID and elevation in m; the same values as
-   ### inputs/locality_elevations.tsv in this repository
-FIG_DIR    <- "Euphydryas/quino/figures/PCA"
-RES_DIR    <- "Euphydryas/quino/results"
+BED_PREFIX <- Sys.getenv("PRUNED", file.path(DATA_DIR, "quino_snps_ldpruned"))
+META_CSV   <- Sys.getenv("METADATA", file.path(DATA_DIR, "sample_metadata.csv"))
+### location_ID and elevation in m
+ELEV_TSV   <- file.path(REPO, "inputs", "locality_elevations.tsv")
+FIG_DIR    <- file.path(OUT_DIR, "figures", "PCA")
+RES_DIR    <- file.path(OUT_DIR, "tables")
 
 ### Individuals to drop here. Empty: one of each pair with popkin kinship
 ### above 0.10 is already excluded upstream in the variant set
@@ -71,16 +87,10 @@ set.seed(1)
 
 ### figure_common.R holds save_fig, which writes every figure as a PDF and a
 ### JPEG, and sits beside this script.
-SCRIPT_DIR <- local({
-  a <- grep("^--file=", commandArgs(FALSE), value = TRUE)
-  if (length(a)) dirname(sub("^--file=", "", a[1])) else "."
-})
-source(file.path(Sys.getenv("SCRIPT_DIR", SCRIPT_DIR), "figure_common.R"))
+source(file.path(REPO, "figure_common.R"))
 
 
-################################################################################
 ### Load genotypes
-################################################################################
 
 ### genio returns a loci x individuals matrix of allele dosages (0, 1, 2)
 d <- read_plink(BED_PREFIX)
@@ -107,9 +117,7 @@ N_IND  <- ncol(dose)
 cat("after dropping invariant sites:", N_LOCI, "loci\n")
 
 
-################################################################################
 ### Metadata and grouping
-################################################################################
 
 meta <- read.csv(META_CSV, stringsAsFactors = FALSE)
 idx  <- match(colnames(dose), meta$sample)
@@ -140,11 +148,9 @@ elev_bin <- cut(elev, breaks = seq(elev_rng[1], elev_rng[2], length.out = NCOL +
 pt_col   <- pal[elev_bin]
 
 
-################################################################################
 ### PCA
 ### Genotypes are scaled by locus so that common and rare variants contribute
 ### comparably, following the usual convention for genotype PCA.
-################################################################################
 
 p   <- prcomp(t(dose), center = TRUE, scale. = TRUE)
 vex <- 100 * summary(p)$importance[2, ]
@@ -158,7 +164,6 @@ pcs <- data.frame(sample = colnames(dose), county = as.character(county),
 write.csv(pcs, file.path(RES_DIR, "quino_PCA.csv"), row.names = FALSE)
 
 
-################################################################################
 ### Eigenvalue spectrum against a permuted null
 ###
 ### Eigenvalues are sorted and sum to 100, so the mean of 100/n is exceeded by
@@ -171,7 +176,6 @@ write.csv(pcs, file.path(RES_DIR, "quino_PCA.csv"), row.names = FALSE)
 ### Permutation runs on a random subset of loci for tractability, and the
 ### observed spectrum is recomputed on the same subset so the comparison is
 ### like for like.
-################################################################################
 
 nsub <- min(NSUB, N_LOCI)
 sub  <- sample(N_LOCI, nsub)
@@ -217,13 +221,11 @@ for (j in 1:5)
               j, eig_obs[j], eig_md[j], eig_lo[j], eig_hi[j], eig_p[j]))
 
 
-################################################################################
 ### Clustering
 ###
-### Run before the figure so the clumps can be labelled. The cut height is the
+### Run before the figure so the clumps can be labeled. The cut height is the
 ### first trough in the distribution of pairwise distances, which separates
 ### within-group from between-group pairs if discrete groups exist.
-################################################################################
 
 dm  <- dist(p$x[, 1:NAXIS])
 dpc <- as.vector(dm)
@@ -241,16 +243,13 @@ cat(sprintf("\ncut at %.0f gives %d clusters, sizes: %s\n",
             CUT, NG, paste(table(g), collapse = " ")))
 
 
-################################################################################
 ### Figure
 ###
-### Hulls are true geometric buffers: each edge of the convex hull is offset
-### outward by a fixed distance and the corners joined by circular arcs. This
-### is smooth by construction, uniform in width, and cannot exclude a point,
-### unlike a spline through expanded vertices, which cuts corners. The offset
-### is computed in axis-normalised units so the buffer is visually circular
-### rather than stretched by the aspect ratio.
-################################################################################
+### Hulls are geometric buffers: each edge of the convex hull is offset
+### outward by a fixed distance and the corners are joined by circular arcs,
+### so the outline is smooth, uniform in width, and contains every point. The
+### offset is computed in axis-normalized units so the buffer is circular on
+### the page rather than stretched by the aspect ratio.
 
 buffer_hull <- function(x, y, sel, col, pad = 0.035, narc = 14) {
   px <- x[sel]; py <- y[sel]
@@ -297,10 +296,10 @@ buffer_hull <- function(x, y, sel, col, pad = 0.035, narc = 14) {
   polygon(ox * sx, oy * sy, border = col, lwd = 2.2)
 }
 
-### fs scales every font size in the figure, with the margins and the colour
+### fs scales every font size in the figure, with the margins and the color
 ### bar column grown in step so the larger labels still fit. fs = 1 gives
 ### the base sizes.
-### lab_riv places the Riverside label; center_bar centres the colour bar on
+### lab_riv places the Riverside label; center_bar centers the color bar on
 ### the plot boxes rather than on the page
 draw_figure <- function(path_no_ext, label_clusters, fs = 1,
                         lab_riv = LAB_RIVERSIDE, center_bar = FALSE) {
@@ -350,8 +349,8 @@ draw_figure <- function(path_no_ext, label_clusters, fs = 1,
              bg = pt_col, col = "grey20")
     }
     
-    ### shared colour bar, ticked every 200 m
-    ### same bar length either way; centred, its bottom and top margins are
+    ### shared color bar, ticked every 200 m
+    ### same bar length either way; centered, its bottom and top margins are
     ### offset to match the plot boxes' bottom (5.2 * fs) and top (1.5) margins
     bar_tb <- if (center_bar) (9 + c(1, -1) * (5.2 * fs - 1.5)) / 2 else c(6, 3)
     par(mar = c(bar_tb[1], 0.2, bar_tb[2], 4.2 * fs))
@@ -376,9 +375,7 @@ draw_figure(file.path(FIG_DIR, "quino_PCA_large_text"), label_clusters = FALSE, 
             lab_riv = c(LAB_RIVERSIDE[1], 400), center_bar = TRUE)
 
 
-################################################################################
 ### What do the axes separate?
-################################################################################
 
 cat("\n=== county separation ===\n")
 cty_w <- numeric(4); cty_p <- numeric(4)
@@ -419,16 +416,14 @@ for (j in 1:4) {
 }
 
 
-################################################################################
 ### Are the visible clumps real clusters?
 ###
 ### Three questions. Whether the distribution of pairwise distances is
 ### multimodal, which it must be if discrete groups exist. Whether the
 ### clustering is better than chance, by comparison against data with the same
 ### dimensions and no structure. And whether the clusters are geographic,
-### since a genomic grouping that matches geography is interpretable whereas
-### one that does not is noise.
-################################################################################
+### since a genomic grouping that matches geography has a biological
+### interpretation and one that does not is more likely noise.
 
 cat("\n\n=== pairwise distance distribution, PC1 to PC", NAXIS, " ===\n", sep = "")
 cat(sprintf("%d pairs, range %.0f to %.0f\n", length(dpc), min(dpc), max(dpc)))
@@ -540,9 +535,7 @@ for (i in seq_along(stab_k))
               stab_k[i], NAXIS, stab_v[i]))
 
 
-################################################################################
 ### Distance by locality, and isolation by distance
-################################################################################
 
 dpcm <- as.matrix(dm)
 same <- outer(loc, loc, "=="); diag(same) <- NA
@@ -560,9 +553,7 @@ cat(sprintf("\nPC distance vs geographic distance: r = %+.3f  p = %.3e\n",
             ibd$estimate, ibd$p.value))
 
 
-################################################################################
 ### Site means, north to south
-################################################################################
 
 cat("\n=== site means, north to south ===\n")
 sm <- aggregate(p$x[, 1:2], by = list(location_ID = loc), FUN = mean)
@@ -578,10 +569,7 @@ print(head(pcs[order(-pcs$missing), c("sample","location_ID","elev","missing","P
            5), row.names = FALSE, digits = 3)
 
 
-################################################################################
 ### Summary file
-### Everything needed to interpret the analysis, on one page
-################################################################################
 
 SUMM <- file.path(RES_DIR, "quino_PCA_summary.txt")
 sink(SUMM)

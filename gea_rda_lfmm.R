@@ -1,7 +1,12 @@
-### Author: Zachary G. MacDonald (zmacdona@ucr.edu)
-### Claude (Anthropic) was used to standardize formatting and annotation across all scripts.
-
-### gea_rda_lfmm.R. Genotype-environment association: RDA and LFMM2.
+# Author: Zachary G. MacDonald (zmacdona@ucr.edu)
+# Claude (Anthropic) was used to standardize formatting and annotation across all scripts.
+#
+# gea_rda_lfmm.R. Genotype-environment association in R: an RDA of the LD-pruned genotypes on seven environmental predictors, unconditioned and conditioned on genotype PCs, and LFMM2 on every filtered locus, with the loci detected by both methods.
+#
+# Inputs:  the full and pruned plink filesets, $METADATA, and the keep list, all handed over by gea_rda_lfmm.sh; $CLIMATE_DIR/climatena_300m_reduced.tif (present-day predictors); inputs/pop_county.txt (only with RDA_COUNTY=1)
+# Outputs: $OUT_DIR/$GEA_RUN/ (moved there by gea_rda_lfmm.sh): quino_gea.rds, quino_rda_unconditioned.rds, quino_rda_conditioned.rds, quino_rda_outliers.csv, quino_shared_loci.txt, genotype_pcs.rds, environment_extracted.csv, and the optional quino_lfmm_by_predictor.csv, quino_lfmm_byvar_hits.txt, quino_lfmm_byvar.rds, quino_lfmm_unconditioned.csv, quino_lfmm_k_sweep.csv, quino_rda_county.rds
+# Usage:   run through gea_rda_lfmm.sh, which calls Rscript gea_rda_lfmm.R BED_PREFIX PRUNED_PREFIX META_CSV KEEP_FILE WORK_OUT_DIR [PRED_TIF]
+#
 ### RDA     ordination of genotypes constrained by environment. Multivariate,
 ###         so it finds loci responding to combinations of predictors, and it
 ###         is conditioned on genotype PCs so neutral structure that covaries
@@ -25,8 +30,9 @@
 ###    from the raw F scores of all blocks together, not within each.
 ### 4. LFMM2 runs on the set gea_rda_lfmm.sh builds: MAF >= 0.05 and at most
 ###    10% missingness per locus.
-###
-### Usage: Rscript gea_rda_lfmm.R BED_PREFIX PRUNED_PREFIX META_CSV KEEP_FILE OUT_DIR
+### 5. The script takes its filesets and output folder as arguments because
+###    gea_rda_lfmm.sh builds them in a temporary folder and moves the results
+###    into $OUT_DIR/$GEA_RUN only after checking them.
 
 suppressPackageStartupMessages({
   library(vegan); library(LEA); library(terra); library(data.table); library(genio)
@@ -36,8 +42,15 @@ args <- commandArgs(trailingOnly = TRUE)
 if (length(args) < 5) stop("usage: gea_rda_lfmm.R BED_PREFIX PRUNED_PREFIX META_CSV KEEP_FILE OUT_DIR [PRED_TIF]")
 BED_PREFIX <- args[1]; PRUNED_PREFIX <- args[2]; META_CSV <- args[3]
 KEEP_FILE  <- args[4]; GEA_DIR <- args[5]
+script_dir <- function() {
+  a <- grep("^--file=", commandArgs(FALSE), value = TRUE)
+  if (length(a)) dirname(normalizePath(sub("^--file=", "", a[1]))) else getwd()
+}
+REPO        <- script_dir()
+DATA_DIR    <- Sys.getenv("DATA_DIR", file.path(REPO, "data"))
+CLIMATE_DIR <- Sys.getenv("CLIMATE_DIR", file.path(DATA_DIR, "climate"))
 PRED <- if (length(args) >= 6) args[6] else
-  file.path(Sys.getenv("SDM_DIR", "../sdm"), "ccgp/predictors/final_predictors/climatena_300m_reduced.tif")
+  file.path(CLIMATE_DIR, "climatena_300m_reduced.tif")
 
 ### Seven predictors: five climate, greenness, and the topographic term most
 ### likely to matter for a butterfly whose larvae depend on insolation.
@@ -64,8 +77,8 @@ LFMM_BYVAR  <- Sys.getenv("LFMM_BYVAR", "0") == "1"   # which predictor drives e
 LFMM_UNCOND <- Sys.getenv("LFMM_UNCOND", "0") == "1"  # the same test with no latent factors
 RDA_COUNTY  <- Sys.getenv("RDA_COUNTY", "0") == "1"   # condition the RDA on county, not PCs
 LFMM_K_SWEEP <- Sys.getenv("LFMM_K_SWEEP", "")        # e.g. "1 2 3 4 5"
-### the county population file from population_group_files.sh, for RDA_COUNTY
-POP_COUNTY <- Sys.getenv("POP_COUNTY", file.path(Sys.getenv("BASE", ".."), "outputs/pops/pop_county.txt"))
+### the county population file, for RDA_COUNTY
+POP_COUNTY <- file.path(REPO, "inputs", "pop_county.txt")
 set.seed(as.integer(Sys.getenv("SEED", "1")))
 
 dir.create(GEA_DIR, showWarnings = FALSE, recursive = TRUE)
@@ -195,12 +208,11 @@ run_gea <- function(idx, tag) {
   cat(sprintf("adjusted R2 on %d loci: %.5f\n", ncol(Xp_thin), r_thin))
   Xp_i <- Xp_thin
 
-  ### Re-standardised within the subset
+  ### Re-standardized within the subset
   ei <- as.data.frame(scale(ei))
 
-  ## Check the optional K sweep here rather than where it is used. It is used
-  ## only at the very end, and a typo should not cost a whole run, nor be
-  ## discovered after the main outputs have already been written.
+  ### The optional K sweep values are validated here, before any model is fitted
+  ### or any output written, although the sweep itself runs last.
   K_SWEEP_VALUES <- integer(0)
   if (nzchar(LFMM_K_SWEEP)) {
     K_SWEEP_VALUES <- suppressWarnings(as.integer(strsplit(trimws(LFMM_K_SWEEP), "\\s+")[[1]]))
@@ -319,11 +331,10 @@ run_gea <- function(idx, tag) {
 
   ### Which predictor drives each locus
   ### The test above uses full = TRUE, which asks whether a locus responds to
-  ### the seven predictors taken together and returns one p-value. That is the
-  ### right question for counting loci, and the wrong one for saying what they
-  ### respond to. With full = FALSE the same model gives a z score per
-  ### predictor. The fitted model is reused, so the latent factors are
-  ### identical and the two tests are the same analysis asked differently.
+  ### the seven predictors taken together and returns one p-value, which counts
+  ### associated loci but does not say which predictor each responds to. With
+  ### full = FALSE the same model gives a z score per predictor. The fitted
+  ### model is reused, so the latent factors are identical in the two tests.
   ### The calibration differs: with full = FALSE lfmm2.test computes one
   ### inflation factor per predictor, as the median of that predictor's
   ### squared z scores over the null. So the blocks return raw z scores and
@@ -401,10 +412,10 @@ run_gea <- function(idx, tag) {
     rm(fu, pu); gc(full = TRUE)
   }
 
-  ### How many latent factors should there be? With a small subset the answer
-  ### is not obvious, and the inflation factor is the usual guide: too few
-  ### factors leaves structure behind and inflates it, too many absorb the
-  ### signal. The sweep reports both so the choice is visible.
+  ### Sensitivity to the number of latent factors. The inflation factor is the
+  ### usual guide to K: too few factors leave structure behind and inflate it,
+  ### and too many absorb the signal. The sweep reports the inflation factor
+  ### and the number of loci at the FDR threshold for each K.
   if (nzchar(LFMM_K_SWEEP)) {
     cat("\n--- how the result depends on the number of latent factors ---\n")
     ks <- K_SWEEP_VALUES

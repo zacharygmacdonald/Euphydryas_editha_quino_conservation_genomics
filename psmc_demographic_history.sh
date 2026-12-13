@@ -1,27 +1,41 @@
 #!/usr/bin/env bash
 # Author: Zachary G. MacDonald (zmacdona@ucr.edu)
 # Claude (Anthropic) was used to standardize formatting and annotation across all scripts.
-
-# ============================================================
-#  psmc_demographic_history.sh. PSMC, one array task per individual: the
-# individual with the most callable sequence at each of the 25 localities
-# (selected in psmc_select_individuals.sh).
+#
+# psmc_demographic_history.sh. Infers each selected individual's population
+# size history with PSMC: assembles its consensus across the autosomes,
+# converts it to psmcfa, runs PSMC from a range of starting theta/rho values,
+# and keeps the runs that converged.
+#
+# Inputs:  $OUT_DIR/psmc/consensus/<sample>/<chr>.fa and
+#          $OUT_DIR/psmc/consensus/counts/<chr>.tsv (from
+#          psmc_consensus_sequences.sh), $OUT_DIR/psmc/psmc_samples.txt (from
+#          psmc_select_individuals.sh), <repo>/inputs/chromosomes.txt,
+#          $PSMC_DIR (psmc and utils/fq2psmcfa)
+# Outputs: per individual, in $OUT_DIR/psmc/: <sample>.consensus.fa.gz,
+#          <sample>.psmcfa, <sample>.het.tsv, <sample>.r<R>.psmc (fitted),
+#          and <sample>.r<R>.psmc.unfitted
+# Usage:   PSMC_DIR=/path/to/psmc bash psmc_demographic_history.sh [sample]
+#          With no argument, every individual in psmc_samples.txt is run in
+#          turn, stopping at the first failure.
+#
+# One run per individual: the individual with the most callable sequence at
+# each of the 25 localities (selected in psmc_select_individuals.sh).
 #
 # More individuals rather than bootstraps. Bootstraps show how well a single
 # genome's curve is constrained by its own data; independent genomes show
-# whether the inferred history is shared, which is the question for a
-# subspecies. Bootstrapping is not part of this script.
+# whether the inferred history is shared across the subspecies. Bootstrapping
+# is not part of this script.
 #
-# PSMC resolves the deep past far better than the recent past. What it
-# contributes is the long-term trajectory against which any recent event is
-# read.
+# PSMC resolves the deep past far better than the recent past, so it is used
+# here for the long-term trajectory of population size.
 #
 # Input. The per-autosome consensus sequences from
 # psmc_consensus_sequences.sh, built from the masked Quino call set
 # (genotype_and_site_filters.sh). Uncallable sequence is N, never reference,
 # and heterozygotes at sites that are multiallelic elsewhere in E. editha are
 # kept. The consensus is assembled in the chromosome order of
-# all_sites/chromosomes.txt, chrZ excluded.
+# inputs/chromosomes.txt, chrZ excluded.
 #
 # fq2psmcfa bins the consensus into 100 bp blocks: a block is N if more than
 # 90% of it is N, K if it holds a heterozygous (two-base IUPAC) site, and T
@@ -31,9 +45,9 @@
 # and in <sample>.het.tsv.
 #
 # On -r. -r sets the starting value of theta/rho for the EM; psmc
-# re-estimates rho during optimisation. Some starting values leave every
+# re-estimates rho during optimization. Some starting values leave every
 # lambda at its initial value of 1, with QD returning -1e308 in every round,
-# which means the objective function overflowed and the optimiser never
+# which means the objective function overflowed and the optimizer never
 # moved. Which starting values converge depends on theta, so a range of
 # values is run for every individual and each run is checked. The range
 # starts from a value derived from biology: the paternal linkage map of
@@ -54,26 +68,22 @@
 #
 # Failure. The consensus, psmcfa, and PSMC runs are written to a temporary
 # directory and moved into place only when at least one starting value has
-# converged, so a failed task leaves earlier output for that individual
+# converged, so a failed run leaves earlier output for that individual
 # untouched. An existing psmcfa is never reused: it is rebuilt from the
 # consensus every time.
 #
-# Settings can be overridden from the environment: CONSENSUS, SAMPLES,
-# CHROMS, OUTDIR, SAMPLE, MIN_CALLABLE, MIN_HETBINS, PSMC_N, and R_LIST.
-#
-# Outputs, per individual, in outputs/psmc/
-#   <sample>.consensus.fa.gz, <sample>.psmcfa, <sample>.het.tsv,
-#   <sample>.r<R>.psmc (fitted) and <sample>.r<R>.psmc.unfitted
-# ============================================================
+# Settings can be overridden from the environment: OUT_DIR, PSMC_DIR,
+# MIN_CALLABLE, MIN_HETBINS, PSMC_N, and R_LIST.
 
 
 set -euo pipefail
-BASE="${BASE:-..}"   # project root; override with BASE=/path
-SOFT="${PSMC_DIR:?set PSMC_DIR to the directory holding the psmc, fq2psmcfa and psmc_plot.pl binaries}"
-CHROMS="${CHROMS:-${BASE}/all_sites/chromosomes.txt}"
-CONSENSUS="${CONSENSUS:-${BASE}/outputs/psmc/consensus}"
-SAMPLES="${SAMPLES:-${BASE}/outputs/psmc/psmc_samples.txt}"
-OUTDIR="${OUTDIR:-${BASE}/outputs/psmc}"
+REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+OUT_DIR="${OUT_DIR:-${REPO}/results}"
+SOFT="${PSMC_DIR:?set PSMC_DIR to the PSMC directory, holding psmc and utils/fq2psmcfa}"
+CHROMS="${REPO}/inputs/chromosomes.txt"
+CONS_DIR="${OUT_DIR}/psmc/consensus"
+SAMPLE_LIST="${OUT_DIR}/psmc/psmc_samples.txt"
+OUTDIR="${OUT_DIR}/psmc"
 
 MIN_CALLABLE="${MIN_CALLABLE:-10000000}"   # fewer callable sites than this means something upstream failed
 MIN_HETBINS="${MIN_HETBINS:-10000}"        # heterozygous 100 bp bins; without them PSMC has nothing to fit
@@ -84,23 +94,28 @@ PSMC_N="${PSMC_N:-25}"                     # EM iterations
 read -r -a R_VALUES <<< "${R_LIST:-0.1 0.5 1 5 10 20}"
 PATTERN="4+25*2+4+6"
 
+### With no argument, every selected individual in turn, stopping at the
+### first failure; otherwise the argument names one individual.
+if [[ $# -eq 0 ]]; then
+    [[ -s "${SAMPLE_LIST}" ]] || { echo "ERROR: missing ${SAMPLE_LIST}"; exit 1; }
+    while read -r S; do
+        bash "${BASH_SOURCE[0]}" "${S}" < /dev/null || { echo "ERROR: ${S} failed"; exit 1; }
+    done < "${SAMPLE_LIST}"
+    exit 0
+fi
+SAMPLE="$1"
+
 echo "Started: $(date)"
-echo "Host:    $(hostname)"
 
 for B in "${SOFT}/psmc" "${SOFT}/utils/fq2psmcfa"; do
     [[ -x "$B" ]] || { echo "ERROR: missing $B"; exit 1; }
 done
 for T in gzip; do command -v "$T" > /dev/null 2>&1 || { echo "ERROR: $T not on PATH"; exit 1; }; done
-for F in "${CHROMS}" "${SAMPLES}"; do
+for F in "${CHROMS}" "${SAMPLE_LIST}"; do
     [[ -s "$F" ]] || { echo "ERROR: missing $F"; exit 1; }
 done
 
-if [[ -z "${SAMPLE:-}" ]]; then
-    TASK="${SLURM_ARRAY_TASK_ID:?ERROR: no SLURM_ARRAY_TASK_ID and no SAMPLE}"
-    SAMPLE=$(sed -n "${TASK}p" "${SAMPLES}")
-    [[ -n "${SAMPLE}" ]] || { echo "ERROR: no individual number ${TASK} in ${SAMPLES}"; exit 1; }
-fi
-grep -qxF "${SAMPLE}" "${SAMPLES}" || { echo "ERROR: ${SAMPLE} is not in ${SAMPLES}"; exit 1; }
+grep -qxF "${SAMPLE}" "${SAMPLE_LIST}" || { echo "ERROR: ${SAMPLE} is not in ${SAMPLE_LIST}"; exit 1; }
 echo "individual: ${SAMPLE}"
 
 mkdir -p "${OUTDIR}"
@@ -116,8 +131,8 @@ NAUTO=$(wc -l < "${WORK}/autosomes.tsv")
 : > "${WORK}/consensus.fa"
 NCALL=0; NHET=0
 while read -r C S; do
-    F="${CONSENSUS}/${SAMPLE}/${C}.fa"
-    CT="${CONSENSUS}/counts/${C}.tsv"
+    F="${CONS_DIR}/${SAMPLE}/${C}.fa"
+    CT="${CONS_DIR}/counts/${C}.tsv"
     [[ -s "${F}" && -s "${CT}" ]] || { echo "ERROR: missing ${F} or ${CT}; has psmc_consensus_sequences.sh finished?"; exit 1; }
     [[ "$(head -1 "${F}")" == ">${S}" ]] || { echo "ERROR: ${F} is not ${S}"; exit 1; }
     cat "${F}" >> "${WORK}/consensus.fa"

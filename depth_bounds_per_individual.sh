@@ -1,13 +1,15 @@
 #!/usr/bin/env bash
 # Author: Zachary G. MacDonald (zmacdona@ucr.edu)
 # Claude (Anthropic) was used to standardize formatting and annotation across all scripts.
-
-# ============================================================
-#  depth_bounds_per_individual.sh. Quino sample list and per-individual
-# depth bounds.
 #
-# First script of the pipeline. Every script reads either the raw all-sites
-# call set or earlier outputs, and writes only to outputs.
+# depth_bounds_per_individual.sh. Builds the list of the 59 Quino individuals from the metadata, and computes each individual's genome-wide depth distribution and its depth bounds (1st and 99th percentiles, floor 5x) used for genotype masking.
+#
+# Inputs:  $METADATA (sample metadata CSV), $OUT_DIR/all_sites/<chr>.all_sites.vcf.gz (+.tbi, from joint_genotyping.sh), ${REFERENCE}.fai, <repo>/inputs/chromosomes.txt
+# Outputs: $OUT_DIR/quino_keep.txt (the 59 individuals, one per line), $OUT_DIR/depth/sample_regions/<chr>.tsv (sampled windows, one file per autosome), $OUT_DIR/depth/depth_bounds.tsv (one row per individual)
+# Usage:   bash depth_bounds_per_individual.sh   (all autosomes in one run)
+
+# First filtering step of the pipeline. It reads the raw all-sites call set
+# and writes only under $OUT_DIR.
 #
 # Sample list. Built here from the metadata: Quino localities (location_ID
 # beginning with Q), excluding rows marked TRUE in the exclude column. Exactly
@@ -17,7 +19,7 @@
 # Any exclude value other than TRUE or FALSE stops the script, so a typo
 # cannot keep an excluded individual.
 #
-# Depth bounds. One pair of bounds per individual, genome-wide. Realised depth
+# Depth bounds. One pair of bounds per individual, genome-wide. Realized depth
 # varies several fold among individuals, so a pooled bound would mask
 # legitimate calls in poorly covered genomes and admit paralogous ones in
 # well covered genomes. The lower bound is that individual's 1st percentile,
@@ -52,28 +54,25 @@
 # script would carry on with part of a chromosome. Its stderr is therefore
 # captured per chromosome, and any message at all stops the script.
 #
-# Settings can be overridden from the environment (for example ALLSITES, FAI,
-# META, OUTPUTS, EXPECT, NAUTO, and WIN) so the same script can be pointed at
-# a subset. The defaults are the production values.
-# OUTPUTS
-#   outputs/quino_keep.txt          the 59 individuals, one per line
-#   outputs/depth/sample_regions/   sampled windows, one file per autosome
-#   outputs/depth/depth_bounds.tsv  one row per individual
-# ============================================================
+# Settings can be overridden from the environment (for example EXPECT, NAUTO,
+# and WIN) so the same script can be run on a subset. The defaults are the
+# values used for the published results.
 
 
 set -euo pipefail
-BASE="${BASE:-..}"   # project root; override with BASE=/path
-ALLSITES="${ALLSITES:-${BASE}/all_sites}"
-CHROMS="${CHROMS:-${ALLSITES}/chromosomes.txt}"
-FAI="${FAI:-${BASE}/reference/ilEupEdit1.0.hap1.fna.fai}"
-META="${META:-${BASE}/Euphydryas_metadata_vcf_order.csv}"
+REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+DATA_DIR="${DATA_DIR:-${REPO}/data}"
+OUT_DIR="${OUT_DIR:-${REPO}/results}"
+REFERENCE="${REFERENCE:-${DATA_DIR}/reference/ilEupEdit1.0.hap1.fna}"
+METADATA="${METADATA:-${DATA_DIR}/sample_metadata.csv}"
+ALLSITES_DIR="${OUT_DIR}/all_sites"
+CHROMS="${REPO}/inputs/chromosomes.txt"
+FAI="${REFERENCE}.fai"
 
-OUTPUTS="${OUTPUTS:-${BASE}/outputs}"
-KEEP="${OUTPUTS}/quino_keep.txt"
-OUTDIR="${OUTPUTS}/depth"
-REGDIR="${OUTDIR}/sample_regions"
-BOUNDS="${OUTDIR}/depth_bounds.tsv"
+KEEP="${OUT_DIR}/quino_keep.txt"
+DEPTH_DIR="${OUT_DIR}/depth"
+REGDIR="${DEPTH_DIR}/sample_regions"
+BOUNDS="${DEPTH_DIR}/depth_bounds.tsv"
 
 EXPECT="${EXPECT:-59}"                 # Quino individuals after missingness and relatedness exclusions
 NAUTO="${NAUTO:-30}"                   # autosomes expected in the chromosome list
@@ -86,24 +85,21 @@ OFFSET="${OFFSET:-25001}"              # first window start
 MIN_SAMPLED="${MIN_SAMPLED:-1000000}"  # fewest nonzero depths accepted per individual
 
 echo "Started: $(date)"
-echo "Host:    $(hostname)"
 
 command -v bcftools > /dev/null 2>&1 || { echo "ERROR: bcftools not on PATH"; exit 1; }
 command -v python3  > /dev/null 2>&1 || { echo "ERROR: python3 not on PATH"; exit 1; }
-for F in "${CHROMS}" "${FAI}" "${META}"; do
+for F in "${CHROMS}" "${FAI}" "${METADATA}"; do
     [[ -s "$F" ]] || { echo "ERROR: missing $F"; exit 1; }
 done
 
-mkdir -p "${OUTDIR}"
-WORK=$(mktemp -d "${OUTDIR}/.work.XXXXXX")
+mkdir -p "${DEPTH_DIR}"
+WORK=$(mktemp -d "${DEPTH_DIR}/.work.XXXXXX")
 trap 'rm -rf "${WORK}"' EXIT
 mkdir -p "${WORK}/sample_regions"
 
-# ------------------------------------------------------------
 # Sample list
-# ------------------------------------------------------------
 
-python3 - "${META}" "${WORK}/quino_keep.txt" <<'PY'
+python3 - "${METADATA}" "${WORK}/quino_keep.txt" <<'PY'
 import csv, sys
 meta, out = sys.argv[1], sys.argv[2]
 with open(meta, newline='', encoding='utf-8-sig') as f:
@@ -137,11 +133,9 @@ echo "Quino individuals: ${NKEEP}"
 [[ "${NKEEP}" -eq "${EXPECT}" ]] || { echo "ERROR: expected ${EXPECT}"; exit 1; }
 [[ "${NUNIQ}" -eq "${NKEEP}" ]]  || { echo "ERROR: duplicate names in the sample list"; exit 1; }
 
-# ------------------------------------------------------------
 # Chromosome list and sampled windows, one file per autosome. Tab-delimited
 # regions files are read by bcftools as 1-based and inclusive. Every VCF must
 # carry every kept individual.
-# ------------------------------------------------------------
 
 NCHR=0
 while read -r CHRNAME SCAF REST; do
@@ -149,7 +143,7 @@ while read -r CHRNAME SCAF REST; do
     [[ -z "${CHRNAME}" || "${CHRNAME}" == "chrZ" ]] && continue
     LEN=$(awk -v s="${SCAF}" '$1 == s {print $2; exit}' "${FAI}")
     [[ -n "${LEN}" ]] || { echo "ERROR: ${SCAF} not in ${FAI}"; exit 1; }
-    V="${ALLSITES}/${CHRNAME}.all_sites.vcf.gz"
+    V="${ALLSITES_DIR}/${CHRNAME}.all_sites.vcf.gz"
     [[ -s "${V}" && -s "${V}.tbi" ]] || { echo "ERROR: missing ${V} or its index"; exit 1; }
     bcftools query -l "${V}" > "${WORK}/insample.txt"
     NABS=$( { grep -vxFf "${WORK}/insample.txt" "${WORK}/quino_keep.txt" || true; } | wc -l)
@@ -171,17 +165,15 @@ echo "autosomes: ${NCHR}, windows: ${NWIN}, positions targeted: $((NWIN * WIN))"
 echo "all ${NKEEP} individuals present in every autosome VCF"
 [[ "${NCHR}" -eq "${NAUTO}" ]] || { echo "ERROR: expected ${NAUTO} autosomes"; exit 1; }
 
-# ------------------------------------------------------------
-# Depth histograms and bounds. Progress goes to the .err log, since stdout
+# Depth histograms and bounds. Progress goes to stderr, since stdout
 # of the loop feeds the awk.
-# ------------------------------------------------------------
 
 echo
 echo "reading depths"
 
 while read -r CHRNAME SCAF; do
     bcftools query -H -S "${WORK}/quino_keep.txt" -R "${WORK}/sample_regions/${CHRNAME}.tsv" \
-        -f '%CHROM\t%POS[\t%DP]\n' "${ALLSITES}/${CHRNAME}.all_sites.vcf.gz" \
+        -f '%CHROM\t%POS[\t%DP]\n' "${ALLSITES_DIR}/${CHRNAME}.all_sites.vcf.gz" \
         2> "${WORK}/bcftools_${CHRNAME}.err"
     if [[ -s "${WORK}/bcftools_${CHRNAME}.err" ]]; then
         echo "ERROR: bcftools reported problems reading ${CHRNAME}:" >&2
@@ -247,9 +239,7 @@ done < "${WORK}/autosomes.txt" \
         }
       }' > "${WORK}/depth_bounds.tsv"
 
-# ------------------------------------------------------------
 # Checks
-# ------------------------------------------------------------
 
 NROW=$(( $(wc -l < "${WORK}/depth_bounds.tsv") - 1 ))
 [[ "${NROW}" -eq "${NKEEP}" ]] || { echo "ERROR: bounds for ${NROW} of ${NKEEP} individuals"; exit 1; }
@@ -272,22 +262,18 @@ if [[ "${NINV}" -ne 0 ]]; then
     exit 1
 fi
 
-# ------------------------------------------------------------
 # All checks passed: move outputs into place. The regions directory is
 # replaced whole, so no windows from a previous run with other parameters
 # remain beside the new ones.
-# ------------------------------------------------------------
 
-mkdir -p "${OUTPUTS}"
+mkdir -p "${OUT_DIR}"
 rm -rf "${REGDIR}"
 mv "${WORK}/sample_regions" "${REGDIR}"
 mv "${WORK}/quino_keep.txt" "${KEEP}"
 mv "${WORK}/depth_bounds.tsv" "${BOUNDS}"
 
-# ------------------------------------------------------------
 # Summary. Strict mode is off here, since head closing a pipe early is
 # harmless in a report but would stop the script under pipefail.
-# ------------------------------------------------------------
 
 set +eu +o pipefail
 

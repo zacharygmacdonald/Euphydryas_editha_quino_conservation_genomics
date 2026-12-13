@@ -1,14 +1,24 @@
-### Author: Zachary G. MacDonald (zmacdona@ucr.edu)
-### Claude (Anthropic) was used to standardize formatting and annotation across all scripts.
-
+# Author: Zachary G. MacDonald (zmacdona@ucr.edu)
+# Claude (Anthropic) was used to standardize formatting and annotation across all scripts.
+#
+# lfmm_manhattan_plots.R. Draws Manhattan plots of the LFMM2 association tests in R: the full-59 joint test and Riverside at K = 1 in one figure, one panel per predictor in another, and each panel on its own, with the FDR 0.05 line from the diagnostics table.
+#
+# Inputs:  $OUT_DIR/paper_data/lfmm_pvalues_all.csv.gz (or lfmm_pvalues_thinned.csv with LFMM_RESOLUTION=thinned), $OUT_DIR/paper_data/lfmm_gif_table.csv, $OUT_DIR/paper_data/scaffold_key.csv (all from package_paper_data.R)
+# Outputs: $OUT_DIR/figures/LFMM/lfmm_manhattan_<resolution>.png (or .pdf and .jpg), $OUT_DIR/figures/LFMM/lfmm_manhattan_by_predictor_<resolution>.*, $OUT_DIR/figures/LFMM/panels/lfmm_manhattan_<resolution>_<analysis or predictor>.*
+# Usage:   LFMM_RESOLUTION=thinned Rscript lfmm_manhattan_plots.R
+#
 ### Packages
 ### data.table, because the full-resolution table holds every tested locus
 ### and read.csv is far slower on a table that size.
 required.pkg <- c("data.table")
 if (length(required.pkg)) lapply(required.pkg, library, character.only = TRUE)
 
-### The folder the paths below are relative to.
-setwd(Sys.getenv("BASE", ".."))
+script_dir <- function() {
+  a <- grep("^--file=", commandArgs(FALSE), value = TRUE)
+  if (length(a)) dirname(normalizePath(sub("^--file=", "", a[1]))) else getwd()
+}
+REPO    <- script_dir()
+OUT_DIR <- Sys.getenv("OUT_DIR", file.path(REPO, "results"))
 
 ### Where along the genome the environmental associations fall, one panel per
 ### predictor and one for the joint test.
@@ -21,14 +31,14 @@ setwd(Sys.getenv("BASE", ".."))
 ### what the thresholds are set on, and p_adjusted the Benjamini and Hochberg
 ### value.
 ### Two resolutions. The table of every tested locus gives the
-### full-resolution figures and needs a raster device and a machine that can
+### full-resolution figures and needs a raster device and enough memory to
 ### hold it. The thinned table, a background sample along the genome plus every
 ### significant locus, gives the same panels from a small file and can be drawn
 ### as a vector. Set LFMM_RESOLUTION to choose; everything else is identical,
 ### and output names carry the resolution so the two cannot be confused.
 
 ### Settings
-PAPER      <- Sys.getenv("PAPER_DIR", "outputs/paper_data")
+PAPER      <- file.path(OUT_DIR, "paper_data")
 RESOLUTION <- Sys.getenv("LFMM_RESOLUTION", "all")   # "all" or "thinned"
 if (!RESOLUTION %in% c("all", "thinned"))
   stop("LFMM_RESOLUTION must be all or thinned")
@@ -36,7 +46,7 @@ PVAL_CSV  <- file.path(PAPER, if (RESOLUTION == "all") "lfmm_pvalues_all.csv.gz"
                               else "lfmm_pvalues_thinned.csv")
 GIF_CSV   <- file.path(PAPER, "lfmm_gif_table.csv")
 KEY_CSV   <- file.path(PAPER, "scaffold_key.csv")
-FIG_DIR   <- Sys.getenv("LFMM_FIG_DIR", "outputs/figures/LFMM")
+FIG_DIR   <- file.path(OUT_DIR, "figures", "LFMM")
 PANEL_DIR <- file.path(FIG_DIR, "panels")
 ### Output names carry the resolution, and the device suits the point count.
 SUFFIX <- paste0("_", RESOLUTION)
@@ -91,7 +101,7 @@ panel <- function(mar, mgp = c(2.8, 0.7, 0)) {
   par(mar = mar * MARF, mgp = mgp * MARF, cex = 1, bty = "l", las = 1)
 }
 
-### Ticks and limits that begin and end on a labelled value, unless rounding
+### Ticks and limits that begin and end on a labeled value, unless rounding
 ### outward would stretch the axis by more than a tenth of its range.
 nice_axis <- function(lim, n = 5, expand = 0.12) {
   lim <- range(lim, finite = TRUE); span <- diff(lim)
@@ -207,7 +217,7 @@ save_fig(file.path(FIG_DIR, paste0("lfmm_manhattan_by_predictor", SUFFIX)), 13,
            layout(1)
          })
 
-### the same panels on their own, for talks
+### the same panels, each as its own file
 for (a in ANALYSES) local({
   an <- a
   save_fig(file.path(PANEL_DIR, paste0("lfmm_manhattan", SUFFIX, "_", an)), 11, 4.4,

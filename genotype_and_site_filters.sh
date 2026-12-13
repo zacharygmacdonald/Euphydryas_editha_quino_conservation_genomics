@@ -1,22 +1,24 @@
 #!/usr/bin/env bash
 # Author: Zachary G. MacDonald (zmacdona@ucr.edu)
 # Claude (Anthropic) was used to standardize formatting and annotation across all scripts.
-
-# ============================================================
-#  genotype_and_site_filters.sh. Masked Quino all-sites call set, one file
-# per autosome.
 #
+# genotype_and_site_filters.sh. Builds the masked Quino all-sites call set, one file per autosome: subsets the raw call set to the 59 Quino individuals, masks genotypes on each individual's own depth bounds, GQ (or RGQ), and non-SNP alleles, and applies the site filters (duplicate positions, QUAL on variant records, and excess heterozygosity).
+#
+# Inputs:  $OUT_DIR/all_sites/<chr>.all_sites.vcf.gz (+.tbi, from joint_genotyping.sh), $KEEP (default <repo>/inputs/sample_list_quino.txt), $OUT_DIR/depth/depth_bounds.tsv (from depth_bounds_per_individual.sh), <repo>/inputs/chromosomes.txt
+# Outputs: $OUT_DIR/masked/<chr>.quino_masked.vcf.gz (+.tbi), $OUT_DIR/masked/stats/<chr>.sites.tsv (site counts at each step), $OUT_DIR/masked/stats/<chr>.genotypes.tsv (per-individual genotype counts)
+# Usage:   bash genotype_and_site_filters.sh [chromosome]   (with no argument, every autosome in inputs/chromosomes.txt in turn, chrZ skipped)
+
 # This is the single input for every all-sites analysis (heterozygosity,
 # pixy, PSMC, and ROH) and for the variant set built by
 # biallelic_snp_set_and_ld_pruning.sh. Site-level fields in the raw
 # 311-sample file (ALT lists, QUAL, INFO, FILTER) describe all of E. editha,
 # so every filter is applied once, here, to the 59 Quino individuals only.
-# One array task per autosome, in the order of all_sites/chromosomes.txt with
-# chrZ skipped (chrZ is not genotyped).
+# One autosome per run, in the order of inputs/chromosomes.txt with chrZ
+# skipped (chrZ is not genotyped).
 #
 # Steps, in order:
-#  1. Subset to the 59 (outputs/quino_keep.txt, from
-#     depth_bounds_per_individual.sh) and trim ALT alleles no Quino
+#  1. Subset to the 59 ($KEEP, the list depth_bounds_per_individual.sh
+#     writes) and trim ALT alleles no Quino
 #     individual carries (bcftools view -S -a). A record whose ALT becomes "."
 #     is invariant in Quino.
 #  2. Strip INFO and FILTER, which were computed from all 311 samples, and
@@ -60,8 +62,8 @@
 #     the single differing base (C>T); any other allele stops the script.
 #     One record per position, and no record now spans a following
 #     position.
-#  9. Records whose REF base is not A, C, G, or T are dropped before step 4,
-#     since a SNP cannot be classified against an ambiguous base.
+# Records whose REF base is not A, C, G, or T are dropped before genotype
+# masking (step 4), since a SNP cannot be classified against an ambiguous base.
 # Per-individual genotype counts are tallied only for records that are
 # written, so they equal the genotypes in the output
 # (callable_sites_and_heterozygosity.sh checks this).
@@ -69,28 +71,23 @@
 # subset to the remaining alleles by bcftools in steps 1 and 7.
 #
 # Failure. bcftools 1.22 can print a read error and still exit 0, so every
-# stage's stderr is captured and any message stops the task. Output is written
+# stage's stderr is captured and any message stops the run. Output is written
 # to a temporary directory and moved into place only after the record counts
-# from each stage agree and the index is built, so a failed task leaves any
+# from each stage agree and the index is built, so a failed run leaves any
 # earlier output for that chromosome untouched.
 #
-# Paths can be overridden from the environment (ALLSITES, KEEP, BOUNDS,
-# OUTDIR, CHRNAME), and REGION restricts the task to one region (records
-# starting inside it only). The defaults are the production values.
-# OUTPUTS, per autosome
-#   outputs/masked/<chr>.quino_masked.vcf.gz (+.tbi)
-#   outputs/masked/stats/<chr>.sites.tsv       site counts at each step
-#   outputs/masked/stats/<chr>.genotypes.tsv   per-individual genotype counts
-# ============================================================
+# REGION, from the environment, restricts the run to one region (records
+# starting inside it only). It is empty by default.
 
 
 set -euo pipefail
-BASE="${BASE:-..}"   # project root; override with BASE=/path
-ALLSITES="${ALLSITES:-${BASE}/all_sites}"
-CHROMS="${CHROMS:-${ALLSITES}/chromosomes.txt}"
-KEEP="${KEEP:-${BASE}/outputs/quino_keep.txt}"
-BOUNDS="${BOUNDS:-${BASE}/outputs/depth/depth_bounds.tsv}"
-OUTDIR="${OUTDIR:-${BASE}/outputs/masked}"
+REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+OUT_DIR="${OUT_DIR:-${REPO}/results}"
+ALLSITES_DIR="${OUT_DIR}/all_sites"
+CHROMS="${REPO}/inputs/chromosomes.txt"
+KEEP="${KEEP:-${REPO}/inputs/sample_list_quino.txt}"
+BOUNDS="${OUT_DIR}/depth/depth_bounds.tsv"
+MASK_DIR="${OUT_DIR}/masked"
 REGION="${REGION:-}"
 
 EXPECT="${EXPECT:-59}"   # Quino individuals
@@ -100,34 +97,35 @@ HET_MINCALLED=10         # excess-heterozygosity test needs this many called gen
 HET_FRAC_NUM=9           # and drops the record at het / called >= 9/10
 HET_FRAC_DEN=10
 
+# With no argument, process every autosome in the list in turn, stopping at
+# the first failure.
+if [[ $# -eq 0 ]]; then
+    [[ -s "${CHROMS}" ]] || { echo "ERROR: missing ${CHROMS}"; exit 1; }
+    for C in $(awk '{sub(/\r$/, "")} NF && $1 != "chrZ" {print $1}' "${CHROMS}"); do
+        bash "${BASH_SOURCE[0]}" "${C}" || { echo "ERROR: ${C} failed"; exit 1; }
+    done
+    exit 0
+fi
+CHRNAME="$1"
+
 echo "Started: $(date)"
-echo "Host:    $(hostname)"
 
 command -v bcftools > /dev/null 2>&1 || { echo "ERROR: bcftools not on PATH"; exit 1; }
 for F in "${CHROMS}" "${KEEP}" "${BOUNDS}"; do
     [[ -s "$F" ]] || { echo "ERROR: missing $F"; exit 1; }
 done
 
-# ------------------------------------------------------------
 # Which autosome
-# ------------------------------------------------------------
 
-if [[ -z "${CHRNAME:-}" ]]; then
-    TASK="${SLURM_ARRAY_TASK_ID:?ERROR: no SLURM_ARRAY_TASK_ID and no CHRNAME}"
-    CHRNAME=$(awk '{sub(/\r$/, "")} NF && $1 != "chrZ" {n++; if (n == t) {print $1; exit}}' t="${TASK}" "${CHROMS}")
-    [[ -n "${CHRNAME}" ]] || { echo "ERROR: no autosome number ${TASK} in ${CHROMS}"; exit 1; }
-fi
 [[ "${CHRNAME}" != "chrZ" ]] || { echo "ERROR: chrZ is not genotyped"; exit 1; }
-IN="${ALLSITES}/${CHRNAME}.all_sites.vcf.gz"
+IN="${ALLSITES_DIR}/${CHRNAME}.all_sites.vcf.gz"
 [[ -s "${IN}" && -s "${IN}.tbi" ]] || { echo "ERROR: missing ${IN} or its index"; exit 1; }
 echo "Autosome: ${CHRNAME}${REGION:+ region ${REGION}}"
 
-# ------------------------------------------------------------
 # Inputs from depth_bounds_per_individual.sh
-# ------------------------------------------------------------
 
-mkdir -p "${OUTDIR}/stats"
-WORK=$(mktemp -d "${OUTDIR}/.work.${CHRNAME}.XXXXXX")
+mkdir -p "${MASK_DIR}/stats"
+WORK=$(mktemp -d "${MASK_DIR}/.work.${CHRNAME}.XXXXXX")
 trap 'rm -rf "${WORK}"' EXIT
 
 NKEEP=$(wc -l < "${KEEP}")
@@ -149,18 +147,16 @@ awk -F'\t' 'NR==FNR {k[$1]; next}
          for (s in k) if (!(s in seen)) {print "ERROR: " s " has no depth bounds"; bad = 1}
          exit bad}' "${KEEP}" "${BOUNDS}"
 
-OUT="${OUTDIR}/${CHRNAME}.quino_masked.vcf.gz"
-SITES="${OUTDIR}/stats/${CHRNAME}.sites.tsv"
-GENOS="${OUTDIR}/stats/${CHRNAME}.genotypes.tsv"
+OUT="${MASK_DIR}/${CHRNAME}.quino_masked.vcf.gz"
+SITES="${MASK_DIR}/stats/${CHRNAME}.sites.tsv"
+GENOS="${MASK_DIR}/stats/${CHRNAME}.genotypes.tsv"
 
 REGARGS=()
 [[ -n "${REGION}" ]] && REGARGS=(-r "${REGION}" --regions-overlap pos)
 
-# ------------------------------------------------------------
 # Steps 1 to 8. Each stage's stderr goes to its own file. Strict mode is
 # suspended around the pipeline so every stage's messages can be reported
-# before the task stops.
-# ------------------------------------------------------------
+# before the run stops.
 
 echo "processing $(date +%T)"
 
@@ -326,10 +322,8 @@ echo "processed $(date +%T)"
 
 bcftools index -t "${WORK}/out.vcf.gz"
 
-# ------------------------------------------------------------
 # Checks: the counts from each stage must agree with each other and with
 # the indexed output.
-# ------------------------------------------------------------
 
 get () { awk -v k="$2" '$1 == k {print $2}' "$1"; }
 IN_N=$(get "${WORK}/sites1.tsv" records_in)

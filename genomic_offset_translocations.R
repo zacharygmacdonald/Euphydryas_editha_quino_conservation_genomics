@@ -1,60 +1,76 @@
-### Author: Zachary G. MacDonald (zmacdona@ucr.edu)
-### Claude (Anthropic) was used to standardize formatting and annotation across all scripts.
+# Author: Zachary G. MacDonald (zmacdona@ucr.edu)
+# Claude (Anthropic) was used to standardize formatting and annotation across all scripts.
+#
+# genomic_offset_translocations.R. Genomic offset for each actual
+# translocation pair, every source and recipient read from the coordinates
+# file, under the unconditioned and conditioned RDA models, with its percentile
+# among all pairs of sampled localities, and the environmental and genetic
+# (1 minus IBS) distance from each source to the sampled San Diego localities.
+#
+# Inputs:  $SITES_FILE (translocation sites: site, role, lat, lon, locality,
+#          and optionally source_site; withheld); $OUT_DIR/GEA/quino_gea.rds
+#          (from gea_rda_lfmm.R); $OUT_DIR/offset/offset_by_individual.csv and
+#          offset_by_locality.csv (from genomic_offset_future_climate.R);
+#          $OUT_DIR/landscape/quino_ibd.mdist and quino_ibd.mdist.id (1 minus
+#          IBS, from genetic_distance_ibs.sh); $METADATA;
+#          $CLIMATE_DIR/climatena_300m_reduced.tif and
+#          $CLIMATE_DIR/ssp245_2071-2100.tif, ssp370_2071-2100.tif, and
+#          ssp585_2071-2100.tif
+# Outputs: $OUT_DIR/translocation_offset/translocation_environment.csv,
+#          $OUT_DIR/translocation_offset/translocation_offset.csv,
+#          $OUT_DIR/translocation_offset/translocation_source_to_sandiego.csv
+# Usage:   Rscript genomic_offset_translocations.R
 
-### genomic_offset_translocations.R. Genomic offset for each actual
-### translocation pair, every source and recipient read from the coordinates
-### file.
 ### Nothing is refitted. The canonical coefficients, axis count, axis weights,
-### and standardisation come from the fit saved by gea_rda_lfmm.R, and each
+### and standardization come from the fit saved by gea_rda_lfmm.R, and each
 ### model is weighted by its own eigenvalues. The script stops unless it
 ### reproduces the climate offsets written by genomic_offset_future_climate.R.
 ### The climate offset measures the distance in the constrained ordination
 ### between a locality's position under present climate and under future
-### climate. Here the recipient's present environment
-### replaces future climate, so the quantity is how far a recipient's
-### environment sits from the source's, in the units the genotype-environment
-### model says matter. That is the forward offset used for assisted gene flow.
+### climate. Here the recipient's present environment replaces future climate,
+### so the quantity is how far a recipient's environment sits from the
+### source's, in the units of the genotype-environment model. That is the forward offset used for assisted gene flow.
 ### It is symmetric in the two environments.
 ### Every translocation site is placed the same way, at the coordinate given
 ### for it, source and recipient alike, so that a pair is a distance between
 ### two sites and not between a site and a sampling point. The sources were
 ### also sampled genetically, at localities near the coordinates given for
 ### them, and both extractions are written out so the two can be compared.
-### Standardisation is the RDA's own: the mean and standard deviation across
+### Standardization is the RDA's own: the mean and standard deviation across
 ### the 59 individuals. That weights localities by sample size, which an
-### unweighted locality mean would not, and restandardising would move every
+### unweighted locality mean would not, and restandardizing would move every
 ### position.
 ### Two models, as a sensitivity comparison. A pair may cross the dividing
 ### latitude, which separates the main axis of genetic structure, so the
-### unconditioned model's offset for a crossing
-### pair can carry regional ancestry as well as environment. The model
+### unconditioned model's offset for a crossing pair can carry regional
+### ancestry as well as environment. The model
 ### conditioned on the leading genotype principal components removes that
 ### axis. Both offsets are reported for every pair, and comparing them shows
 ### how sensitive each pair's offset is to that conditioning.
 ### Elevation is not extracted: it is not one of the seven RDA predictors, so
 ### it plays no part in the offset.
-### Usage: Rscript genomic_offset_translocations.R OUT_DIR
 
 suppressPackageStartupMessages({library(terra)})
 ### offset_common.R holds the shared offset weighting, placement, and distance
-### and sits beside this script. Set SCRIPT_DIR if it is kept elsewhere.
-SCRIPT_DIR <- local({
+### and sits beside this script.
+script_dir <- function() {
   a <- grep("^--file=", commandArgs(FALSE), value = TRUE)
-  if (length(a)) dirname(sub("^--file=", "", a[1])) else "."
-})
-source(file.path(Sys.getenv("SCRIPT_DIR", SCRIPT_DIR), "offset_common.R"))
-BASE <- Sys.getenv("BASE", "..")
-INPUTS <- Sys.getenv("INPUTS", "inputs")
-OUTPUTS   <- file.path(BASE, "outputs")
-args <- commandArgs(trailingOnly = TRUE)
-if (!length(args)) stop("usage: genomic_offset_translocations.R OUT_DIR")
-OUT <- args[1]; dir.create(OUT, recursive = TRUE, showWarnings = FALSE)
+  if (length(a)) dirname(normalizePath(sub("^--file=", "", a[1]))) else getwd()
+}
+REPO        <- script_dir()
+DATA_DIR    <- Sys.getenv("DATA_DIR", file.path(REPO, "data"))
+OUT_DIR     <- Sys.getenv("OUT_DIR",  file.path(REPO, "results"))
+METADATA    <- Sys.getenv("METADATA", file.path(DATA_DIR, "sample_metadata.csv"))
+CLIMATE_DIR <- Sys.getenv("CLIMATE_DIR", file.path(DATA_DIR, "climate"))
+SITES_FILE  <- Sys.getenv("SITES_FILE", file.path(DATA_DIR, "translocation_sites.csv"))
+source(file.path(REPO, "offset_common.R"))
+OUT <- file.path(OUT_DIR, "translocation_offset")
+dir.create(OUT, recursive = TRUE, showWarnings = FALSE)
 
-SDM <- Sys.getenv("SDM_DIR", "../sdm")
-PRESENT <- file.path(SDM, "ccgp/predictors/final_predictors/climatena_300m_reduced.tif")
-SCEN <- c(ssp245 = file.path(SDM, "climatena_data/ssp245_2071-2100.tif"),
-          ssp370 = file.path(SDM, "climatena_data/ssp370_2071-2100.tif"),
-          ssp585 = file.path(SDM, "climatena_data/ssp585_2071-2100.tif"))
+PRESENT <- file.path(CLIMATE_DIR, "climatena_300m_reduced.tif")
+SCEN <- c(ssp245 = file.path(CLIMATE_DIR, "ssp245_2071-2100.tif"),
+          ssp370 = file.path(CLIMATE_DIR, "ssp370_2071-2100.tif"),
+          ssp585 = file.path(CLIMATE_DIR, "ssp585_2071-2100.tif"))
 USE <- c(continentality = "Normal_1991_2020_TD",
          temp_winter    = "Normal_1991_2020_Tave_wt",
          temp_summer    = "Normal_1991_2020_Tave_sm",
@@ -67,10 +83,9 @@ CMAP <- c(continentality = "TD", temp_winter = "Tave_wt", temp_summer = "Tave_sm
 
 ### the translocation sites, WGS84. The coordinates are withheld from the
 ### public repository because they locate an endangered species. Supply them
-### as a CSV with columns site, role, lat, lon, in that order, the two
-### sources first and the recipients after.
-SITES <- read.csv(Sys.getenv("SITES_FILE", file.path(INPUTS, "translocation_sites.csv")),
-                  stringsAsFactors = FALSE)
+### as a CSV with columns site, role, lat, lon, and locality, and optionally
+### source_site; columns are read by name.
+SITES <- read.csv(SITES_FILE, stringsAsFactors = FALSE)
 LAT_CUT <- 33.0        # the latitude dividing the two regions compared
 
 ### Every site-specific name comes out of the coordinates file, so no site or
@@ -109,15 +124,15 @@ PAIRS <- data.frame(source_site = src_of,
 ### crosses it is identified from the coordinates rather than named in advance.
 site_county <- setNames(ifelse(SITES$lat >= LAT_CUT, "north", "south"), SITES$site)
 
-### the fit, and genomic_offset_future_climate.R's standardisation
+### the fit, and genomic_offset_future_climate.R's standardization
 
-gea <- readRDS(file.path(OUTPUTS, "GEA/quino_gea.rds"))
+gea <- readRDS(file.path(OUT_DIR, "GEA/quino_gea.rds"))
 present <- rast(PRESENT)[[USE]]; names(present) <- names(USE)
 build_future <- function(f) {
   pr <- rast(f); cl <- pr[[CMAP]]; names(cl) <- names(CMAP)
   c(cl, present[[setdiff(names(USE), names(CMAP))]])[[names(USE)]]
 }
-meta <- read.csv(file.path(BASE, "Euphydryas_metadata_vcf_order.csv"), stringsAsFactors = FALSE)
+meta <- read.csv(METADATA, stringsAsFactors = FALSE)
 meta$sample <- trimws(meta$sample); meta <- meta[match(gea$samples, meta$sample), ]
 stopifnot(identical(meta$sample, gea$samples))
 ptsI <- terra::project(vect(meta, geom = c("lon", "lat"), crs = "EPSG:4326", keepgeom = TRUE),
@@ -142,7 +157,7 @@ for (mn in names(MODELS))
 W_COND <- MODELS$conditioned_PC1_3$W
 
 ### the offsets written by genomic_offset_future_climate.R must be reproduced
-chk <- read.csv(file.path(OUTPUTS, "offset/offset_by_individual.csv"), stringsAsFactors = FALSE)
+chk <- read.csv(file.path(OUT_DIR, "offset/offset_by_individual.csv"), stringsAsFactors = FALSE)
 chk <- chk[match(gea$samples, chk$sample), ]
 P_now_i <- posf(offset_coefficients(gea, "conditioned"), Zi)
 for (S in names(SCEN)) {
@@ -168,7 +183,7 @@ Zl <- t(sapply(split(seq_len(nrow(Zi)), loc), function(i) colMeans(Zi[i, , drop 
 colnames(Zl) <- colnames(Zi)
 LOCS <- rownames(Zl)
 
-### written out: raw and standardised, for every site and for the localities
+### written out: raw and standardized, for every site and for the localities
 ### the sources were sampled at, so the two placements can be compared
 envout <- rbind(
   data.frame(site = SITES$site, role = SITES$role, lat = SITES$lat, lon = SITES$lon,
@@ -227,7 +242,7 @@ OFF <- do.call(rbind, rows)
 
 ### the climate-change offsets of the source localities, from
 ### genomic_offset_future_climate.R
-cl <- read.csv(file.path(OUTPUTS, "offset/offset_by_locality.csv"), stringsAsFactors = FALSE)
+cl <- read.csv(file.path(OUT_DIR, "offset/offset_by_locality.csv"), stringsAsFactors = FALSE)
 cl <- cl[cl$location_ID %in% SOURCE_LOCALITY, ]
 cat("\n=== existing climate-change offsets, for comparison ===\n")
 for (i in seq_len(nrow(cl)))
@@ -252,9 +267,9 @@ sd_loc <- sort(unique(loc[meta$lat < LAT_CUT]))
 ### the 1 - IBS matrix as PLINK wrote it, which is the same matrix
 ### package_paper_data.R reformats, read here from its own source so that this
 ### script does not depend on package_paper_data.R
-G <- as.matrix(read.table(file.path(OUTPUTS, "landscape/quino_ibd.mdist")))
-dimnames(G) <- list(read.table(file.path(OUTPUTS, "landscape/quino_ibd.mdist.id"))[, 2],
-                    read.table(file.path(OUTPUTS, "landscape/quino_ibd.mdist.id"))[, 2])
+G <- as.matrix(read.table(file.path(OUT_DIR, "landscape/quino_ibd.mdist")))
+dimnames(G) <- list(read.table(file.path(OUT_DIR, "landscape/quino_ibd.mdist.id"))[, 2],
+                    read.table(file.path(OUT_DIR, "landscape/quino_ibd.mdist.id"))[, 2])
 gl <- function(a, b) {
   ia <- gea$samples[loc == a]; ib <- gea$samples[loc == b]
   mean(G[ia, ib])

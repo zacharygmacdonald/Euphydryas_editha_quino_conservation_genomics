@@ -1,10 +1,16 @@
-### Author: Zachary G. MacDonald (zmacdona@ucr.edu)
-### Claude (Anthropic) was used to standardize formatting and annotation across all scripts.
-
-### The folder holding the analysis tree that the paths below are relative to.
-### Set QUINO_DATA to that folder, or run with it as the working directory.
-DATA <- Sys.getenv("QUINO_DATA", ".")
-setwd(DATA)
+# Author: Zachary G. MacDonald (zmacdona@ucr.edu)
+# Claude (Anthropic) was used to standardize formatting and annotation across all scripts.
+#
+# psmc_trajectory_figures.R. Draws PSMC effective population size trajectories
+# for the 25 genomes over the supported time range, with group medians and
+# interquartile bands, at one and two years per generation and at both -r
+# settings, and prints the spread between genomes and what it tracks.
+#
+# Inputs:  $OUT_DIR/paper_data/psmc_trajectories.csv, $OUT_DIR/paper_data/psmc_kept_intervals.csv,
+#          $OUT_DIR/paper_data/psmc_fitted.csv (optional), $OUT_DIR/paper_data/metadata_individuals.csv
+# Outputs: $OUT_DIR/figures/psmc/quino_psmc{,_gen2,_r20}.{pdf,jpg},
+#          $OUT_DIR/figures/psmc/panels/quino_psmc_{individuals,bands}.{pdf,jpg}
+# Usage:   Rscript psmc_trajectory_figures.R
 
 ### Effective population size through time, from PSMC run on 25 Quino genomes,
 ### one per sampled locality. Each line is one genome: PSMC reads the spacing of
@@ -15,8 +21,8 @@ setwd(DATA)
 ### drawn. psmc_trajectories_and_diagnostics.py keeps a parameter block only
 ### when every genome clears its event threshold (MIN_EVENTS) in every
 ### interval of it, and the kept range is the longest run of consecutive kept
-### blocks. Cutting on
-### block boundaries matters because PSMC was run with -p 4+25*2+4+6:
+### blocks. Cutting on block boundaries matters because PSMC was run with
+### -p 4+25*2+4+6:
 ### consecutive intervals share one estimate, and cutting inside a block would
 ### plot half of one. The range is read from psmc_kept_intervals.csv for each
 ### -r setting, and its limits and event counts are printed below. Intervals
@@ -43,12 +49,22 @@ setwd(DATA)
 ### generation and the supplement two.
 
 ### Paths
-PAPER     <- "Euphydryas/quino/data/paper_data"
+### Every path is built from the repository folder, which holds this script
+### and figure_common.R, and from OUT_DIR, under which the packaged paper_data
+### are read and every figure and table is written.
+script_dir <- function() {
+  a <- grep("^--file=", commandArgs(FALSE), value = TRUE)
+  if (length(a)) dirname(normalizePath(sub("^--file=", "", a[1]))) else getwd()
+}
+REPO     <- script_dir()
+OUT_DIR  <- Sys.getenv("OUT_DIR",  file.path(REPO, "results"))
+
+PAPER     <- file.path(OUT_DIR, "paper_data")
 PSMC_CSV  <- file.path(PAPER, "psmc_trajectories.csv")
 FIT_CSV   <- file.path(PAPER, "psmc_fitted.csv")
 KEPT_CSV  <- file.path(PAPER, "psmc_kept_intervals.csv")
 IND_CSV   <- file.path(PAPER, "metadata_individuals.csv")
-FIG_DIR   <- "Euphydryas/quino/figures/psmc"
+FIG_DIR   <- file.path(OUT_DIR, "figures", "psmc")
 PANEL_DIR <- file.path(FIG_DIR, "panels")
 
 R_MAIN   <- 10              ### -r 10 is the main result, -r 20 supplementary
@@ -56,9 +72,9 @@ GEN_MAIN <- 1               ### years per generation, main text
 GEN_SUPP <- 2               ### years per generation, supplement
 GROUP_BY <- "elevation"     ### "elevation" or "county"
 
-### Genomes are coloured by the elevation of their locality, on the same warm
-### to cool ramp as every other figure, so a locality keeps one colour across
-### the paper. Group medians are drawn in the colour of each group's mean
+### Genomes are colored by the elevation of their locality, on the same warm
+### to cool ramp as every other figure, so a locality keeps one color across
+### the paper. Group medians are drawn in the color of each group's mean
 ### elevation, which puts them on the same scale rather than introducing a
 ### second one.
 RAMP <- colorRampPalette(c("#C57B57", "#E0C097", "#A9B7C0", "#5B7C99"))
@@ -72,18 +88,13 @@ dir.create(PANEL_DIR, showWarnings = FALSE, recursive = TRUE)
 
 ### figure_common.R holds save_fig, which writes every figure as a PDF and a
 ### JPEG, and sits beside this script.
-SCRIPT_DIR <- local({
-  a <- grep("^--file=", commandArgs(FALSE), value = TRUE)
-  if (length(a)) dirname(sub("^--file=", "", a[1])) else "."
-})
-source(file.path(Sys.getenv("SCRIPT_DIR", SCRIPT_DIR), "figure_common.R"))
+source(file.path(REPO, "figure_common.R"))
 
 
 ### Load, group, and trim
 
 ps  <- read.csv(PSMC_CSV, stringsAsFactors = FALSE)
 ind <- read.csv(IND_CSV,  stringsAsFactors = FALSE)
-if ("location_ID.x" %in% names(ind)) names(ind)[names(ind) == "location_ID.x"] <- "location_ID"
 ind$county <- ifelse(ind$county %in% c("SanDiego", "San Diego"), "San Diego", "Riverside")
 
 ps$group <- if (GROUP_BY == "county") ind$county[match(ps$sample, ind$sample)] else
@@ -91,7 +102,7 @@ ps$group <- if (GROUP_BY == "county") ind$county[match(ps$sample, ind$sample)] e
 if (anyNA(ps$group)) stop("samples missing from the metadata: ",
                           paste(unique(ps$sample[is.na(ps$group)]), collapse = ", "))
 
-### elevation, and its colour, per genome
+### elevation, and its color, per genome
 ps$elev <- ind$elev_m[match(ps$sample, ind$sample)]
 ELEV_RNG <- range(ind$elev_m)
 PAL      <- RAMP(NCOL)
@@ -175,7 +186,7 @@ draw_axes <- function(xlim, ylim, gen_time, cex_axis = 1.0, cex_lab = 1.15) {
   axis(1, at = xt, labels = xlb, cex.axis = cex_axis)
   axis(1, at = as.vector(outer(2:9, 10^(floor(log10(xlim[1])):ceiling(log10(xlim[2]))))),
        labels = FALSE, tcl = -0.3)
-  ### Ne is labelled in millions, which keeps the tick labels short
+  ### Ne is labeled in millions, which keeps the tick labels short
   yt <- log_ticks(ylim)
   axis(2, at = yt, labels = formatC(yt / 1e6, format = "fg", digits = 2),
        las = 1, cex.axis = cex_axis)
@@ -239,16 +250,16 @@ draw_psmc <- function(d, gen_time = GEN_MAIN, show = c("individuals", "bands"),
       lines(bd[[g]]$x, bd[[g]]$mid, type = "s", lwd = 3.2, col = gcol[g])
   
   ### only the two median lines are named here; the elevation scale is the
-  ### colour bar to the right of the panel
+  ### color bar to the right of the panel
   if (!identical(legend_pos, "n"))
     legend(legend_pos, lwd = 3.0, col = gcol[grp], legend = paste(GLAB[grp], "median"),
            bty = "n", cex = cex_leg)
 }
 
-### The elevation colour bar sits in its own column to the right of the panel,
+### The elevation color bar sits in its own column to the right of the panel,
 ### exactly as in the PCA figure, so it never lands on the curves and the two
 ### figures carry the same scale in the same place.
-colour_bar <- function(cex_axis = 1.2, cex_lab = 1.15) {
+color_bar <- function(cex_axis = 1.2, cex_lab = 1.15) {
   par(mar = c(6, 0.2, 3, 4.2))
   plot(NA, xlim = c(0, 1), ylim = ELEV_RNG, axes = FALSE, xlab = "", ylab = "",
        xaxs = "i", yaxs = "i")
@@ -264,7 +275,7 @@ colour_bar <- function(cex_axis = 1.2, cex_lab = 1.15) {
 with_bar <- function(draw) {
   layout(matrix(c(1, 2), nrow = 1), widths = c(1, 0.17))
   draw()
-  colour_bar()
+  color_bar()
   layout(1)
 }
 

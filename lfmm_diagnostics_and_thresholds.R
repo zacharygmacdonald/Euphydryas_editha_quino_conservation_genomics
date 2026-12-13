@@ -1,10 +1,12 @@
-### Author: Zachary G. MacDonald (zmacdona@ucr.edu)
-### Claude (Anthropic) was used to standardize formatting and annotation across all scripts.
-
-### lfmm_diagnostics_and_thresholds.R. Diagnostics for the latent-factor
-### association analyses, in a form a figure script can read without being
-### handed every locus.
-###
+# Author: Zachary G. MacDonald (zmacdona@ucr.edu)
+# Claude (Anthropic) was used to standardize formatting and annotation across all scripts.
+#
+# lfmm_diagnostics_and_thresholds.R. Reduces the LFMM2 fits to p-value histograms, thinned QQ points, a table of inflation factors and FDR thresholds on both the controlled and uncontrolled p scales, and a table of significant loci with positions, so figure scripts need not read every locus.
+#
+# Inputs:  $OUT_DIR/GEA/quino_gea.rds, $OUT_DIR/GEA_riverside/quino_gea.rds, $OUT_DIR/GEA_riverside_k1/quino_gea.rds, $OUT_DIR/GEA_byvar2/quino_lfmm_byvar.rds, $OUT_DIR/GEA_riverside/quino_lfmm_k_sweep.csv (all from gea_rda_lfmm.sh)
+# Outputs: $OUT_DIR/checks/lfmm_pvalue_histograms.csv, $OUT_DIR/checks/lfmm_qq_points.csv, $OUT_DIR/checks/lfmm_gif_table.csv, $OUT_DIR/checks/lfmm_hits_by_predictor_loci.csv, $OUT_DIR/checks/lfmm_diagnostics_notes.txt
+# Usage:   Rscript lfmm_diagnostics_and_thresholds.R
+#
 ### The packaged hit lists hold only the significant loci, so a p-value
 ### histogram or a QQ plot cannot be drawn from them: both need the whole
 ### distribution, one row per tested locus. This reduces each one to NBIN
@@ -33,12 +35,14 @@
 ### The K sweep records only the inflation factor and hit count per K, so it
 ### provides no p-value distributions. K = 1 and K = 3 are covered by complete
 ### fits at those values.
-### Usage: Rscript lfmm_diagnostics_and_thresholds.R [OUTDIR]
 
-BASE <- Sys.getenv("BASE", "..")
-OUTPUTS   <- file.path(BASE, "outputs")
-args <- commandArgs(trailingOnly = TRUE)
-OUT  <- if (length(args) >= 1) args[1] else file.path(OUTPUTS, "checks")
+script_dir <- function() {
+  a <- grep("^--file=", commandArgs(FALSE), value = TRUE)
+  if (length(a)) dirname(normalizePath(sub("^--file=", "", a[1]))) else getwd()
+}
+REPO     <- script_dir()
+OUT_DIR  <- Sys.getenv("OUT_DIR",  file.path(REPO, "results"))
+OUT      <- file.path(OUT_DIR, "checks")
 dir.create(OUT, showWarnings = FALSE, recursive = TRUE)
 
 FDR    <- 0.05
@@ -65,7 +69,7 @@ bin_counts <- function(p) {
 }
 
 for (f in FITS) {
-  path <- file.path(OUTPUTS, f$rds)
+  path <- file.path(OUT_DIR, f$rds)
   if (!file.exists(path)) { notes <- c(notes, sprintf("%s: %s absent", f$key, f$rds)); next }
   g <- readRDS(path)
   for (nm in c("lfmm_p", "lfmm_padj", "loci", "gif")) {
@@ -96,7 +100,7 @@ for (f in FITS) {
       stringsAsFactors = FALSE)
 
     ### QQ points, thinned evenly in log space over the rank, so the tail that
-    ### a QQ plot is read for keeps its resolution while the bulk is summarised
+    ### a QQ plot is read for keeps its resolution while the bulk is summarized
     o <- sort(p, decreasing = FALSE)
     mm <- length(o)
     idx <- unique(round(exp(seq(log(1), log(mm), length.out = min(NQQ, mm)))))
@@ -129,10 +133,10 @@ for (f in FITS) {
 }
 
 ### per predictor
-BYVAR <- Sys.getenv("BYVAR", "GEA_byvar2/quino_lfmm_byvar.rds")
+BYVAR <- "GEA_byvar2/quino_lfmm_byvar.rds"
 byvar_padj <- NULL; byvar_obj <- NULL
-if (file.exists(file.path(OUTPUTS, BYVAR))) {
-  b <- readRDS(file.path(OUTPUTS, BYVAR))
+if (file.exists(file.path(OUT_DIR, BYVAR))) {
+  b <- readRDS(file.path(OUT_DIR, BYVAR))
   if (is.null(b$zscores) || is.null(b$pvalues))
     stop(BYVAR, " holds no z-score or p-value matrix; rerun gea_rda_lfmm.R with LFMM_BYVAR=1")
   {
@@ -190,12 +194,12 @@ if (file.exists(file.path(OUTPUTS, BYVAR))) {
 } else notes <- c(notes, "full_per_predictor: no byvar fit found")
 
 ### the K sweep: gif and hit counts only
-sw <- file.path(OUTPUTS, "GEA_riverside/quino_lfmm_k_sweep.csv")
+sw <- file.path(OUT_DIR, "GEA_riverside/quino_lfmm_k_sweep.csv")
 if (file.exists(sw)) {
   x <- read.csv(sw)
   ### the sweep was run on the same individuals and loci as the Riverside fit
   ### in the same directory
-  n_sweep <- length(readRDS(file.path(OUTPUTS, "GEA_riverside/quino_gea.rds"))$loci)
+  n_sweep <- length(readRDS(file.path(OUT_DIR, "GEA_riverside/quino_gea.rds"))$loci)
   for (i in seq_len(nrow(x))) {
     ### distributions_available describes this row, so it is FALSE for every
     ### sweep row: the sweep itself kept no p-values. Where a complete fit at
@@ -234,7 +238,7 @@ add <- function(analysis, label, K, loci, p, padj, predictor = "") {
     p = p, p_adjusted = padj, z_sign = NA_integer_, stringsAsFactors = FALSE)
 }
 for (f in FITS) {
-  path <- file.path(OUTPUTS, f$rds)
+  path <- file.path(OUT_DIR, f$rds)
   if (!file.exists(path)) next
   g <- readRDS(path)
   i <- match(g$lfmm_hits, g$loci)

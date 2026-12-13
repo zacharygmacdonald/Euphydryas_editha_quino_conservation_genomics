@@ -1,27 +1,42 @@
 #!/usr/bin/env bash
 # Author: Zachary G. MacDonald (zmacdona@ucr.edu)
 # Claude (Anthropic) was used to standardize formatting and annotation across all scripts.
-# ============================================================
-#  population_group_files.sh. Population files for pixy.
+#
+# population_group_files.sh. Writes the population files pixy reads: five
+# groupings of the Quino individuals (elevation, county, Riverside-only
+# elevation, locality, and equal-size elevation replicates), from the sample
+# metadata and the locality elevations, using Python.
+#
+# Inputs:  $METADATA (sample metadata CSV), $KEEP (default
+#          <repo>/inputs/sample_list_quino.txt), <repo>/inputs/locality_elevations.tsv
+# Outputs: $OUT_DIR/pops/pop_elevation.txt, pop_county.txt,
+#          pop_riverside_elev.txt, pop_locality.txt, and
+#          pop_elev_equal_rep<i>.txt (i = 1 to NREP)
+# Usage:   bash population_group_files.sh
+#
+# The files it writes are also in inputs/ (pop_*.txt), which is where the
+# other scripts read them, so the analyses can run without the withheld
+# metadata. Running this script regenerates them for comparison.
+#
 # Each file is headerless and tab separated, sample then population, which
-# is the format pixy expects. Membership comes from outputs/quino_keep.txt
-# (the Quino individuals defined in
-# depth_bounds_per_individual.sh) and from the metadata, read with
-# Python's csv module because the file is quoted, has CRLF endings, and
-# contains commas inside quoted fields.
+# is the format pixy expects. Membership comes from the keep list (the Quino
+# individuals defined in depth_bounds_per_individual.sh) and from the
+# metadata, read with Python's csv module because the file is quoted, has
+# CRLF endings, and contains commas inside quoted fields.
 # Five groupings:
 #   elevation   localities at or above 1,100 m against the rest. Those above
 #               are the high-elevation sites identified by Parmesan et al. (2015)
-#               as the region of recent upslope expansion, and this is the
-#               comparison the colonisation test turns on. The groups are
+#               as the region of recent upslope expansion, so this is the
+#               comparison used to test for colonization. The groups are
 #               unequal in size.
 #   county      split at 33.0 degrees latitude, corresponding to the 75 km
 #               gap between the Riverside and San Diego groups.
 #   riverside_elev
-#               the elevation contrast restricted to Riverside. Every high-elevation individual is in Riverside, so the
-#               elevation grouping above also carries the county contrast;
-#               this one does not, and the two together separate elevation
-#               from county.
+#               the elevation contrast restricted to Riverside. Every
+#               high-elevation individual is in Riverside, so the elevation
+#               grouping above also carries the county contrast; this one
+#               does not, and the two together separate elevation from
+#               county.
 #   locality    every locality with at least two individuals, for the
 #               per-locality diversity used in the elevational regression.
 #               Localities with one individual are dropped rather than
@@ -34,24 +49,24 @@
 #               equal number drawn without replacement from the low-elevation
 #               ones.
 #               Replicates use fixed seeds, 1001 to 1000 + NREP (1001 to
-#               1005 by default), so the files are reproducible, and the spread across replicates shows how much the answer
-#               depends on which individuals were drawn.
+#               1005 by default), so the files are reproducible, and the
+#               spread across replicates shows how much the result depends
+#               on which individuals were drawn.
 # Every individual in the keep list must be present in the metadata and must
 # have an elevation for its locality, or the script stops. Files are written
 # to a temporary directory and moved into place only after those checks pass.
-# Run directly: bash population_group_files.sh
-# Paths and parameters can be overridden from the environment (META, KEEP,
-# ELEV, OUTDIR, ELEV_CUT, MIN_N, NREP) for testing.
-# ============================================================
+# Settings can be overridden from the environment: DATA_DIR, OUT_DIR,
+# METADATA, KEEP, ELEV_CUT, LAT_CUT, MIN_N, and NREP.
 
 set -euo pipefail
-BASE="${BASE:-..}"   # project root; override with BASE=/path
-INPUTS="${INPUTS:-inputs}"
-META="${META:-${BASE}/Euphydryas_metadata_vcf_order.csv}"
-KEEP="${KEEP:-${BASE}/outputs/quino_keep.txt}"
+REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+DATA_DIR="${DATA_DIR:-${REPO}/data}"
+OUT_DIR="${OUT_DIR:-${REPO}/results}"
+METADATA="${METADATA:-${DATA_DIR}/sample_metadata.csv}"
+KEEP="${KEEP:-${REPO}/inputs/sample_list_quino.txt}"
 ### Elevations are per locality, read only.
-ELEV="${ELEV:-${INPUTS}/locality_elevations.tsv}"
-OUTDIR="${OUTDIR:-${BASE}/outputs/pops}"
+ELEV="${REPO}/inputs/locality_elevations.tsv"
+OUTDIR="${OUT_DIR}/pops"
 
 ELEV_CUT="${ELEV_CUT:-1100}"   # meters; separates the high-elevation localities from the rest
 LAT_CUT="${LAT_CUT:-33.0}"     # degrees; the Riverside and San Diego split
@@ -59,7 +74,7 @@ MIN_N="${MIN_N:-2}"            # fewest individuals for a locality to be its own
 NREP="${NREP:-5}"              # equal-sample-size replicates
 
 command -v python3 > /dev/null 2>&1 || { echo "ERROR: python3 not on PATH"; exit 1; }
-for F in "${META}" "${KEEP}" "${ELEV}"; do
+for F in "${METADATA}" "${KEEP}" "${ELEV}"; do
     [[ -s "$F" ]] || { echo "ERROR: missing $F"; exit 1; }
 done
 
@@ -67,7 +82,7 @@ mkdir -p "${OUTDIR}"
 WORK=$(mktemp -d "${OUTDIR}/.work.XXXXXX")
 trap 'rm -rf "${WORK}"' EXIT
 
-python3 - "${META}" "${KEEP}" "${ELEV}" "${WORK}" "${ELEV_CUT}" "${LAT_CUT}" "${MIN_N}" "${NREP}" <<'PY'
+python3 - "${METADATA}" "${KEEP}" "${ELEV}" "${WORK}" "${ELEV_CUT}" "${LAT_CUT}" "${MIN_N}" "${NREP}" <<'PY'
 import csv, os, random, sys
 meta, keepf, elevf, work, elev_cut, lat_cut, min_n, nrep = sys.argv[1:9]
 elev_cut, lat_cut, min_n, nrep = float(elev_cut), float(lat_cut), int(min_n), int(nrep)
@@ -131,8 +146,7 @@ if not riv or not sd:
 # Every high-elevation individual is in Riverside, so the genome-wide
 # elevation grouping compares Riverside individuals against a group that is
 # mostly in San Diego, and any difference confounds elevation with county.
-# Restricting the low group to Riverside asks the elevation question on its
-# own. It is defined from the two cuts above rather than from a new rule, so
+# Restricting the low group to Riverside tests elevation alone. It is defined from the two cuts above rather than from a new rule, so
 # it cannot drift away from them.
 riv_set = set(riv)
 rh = [s for s in high if s in riv_set]

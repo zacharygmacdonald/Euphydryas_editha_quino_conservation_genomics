@@ -1,15 +1,15 @@
-### Author: Zachary G. MacDonald (zmacdona@ucr.edu)
-### Claude (Anthropic) was used to standardize formatting and annotation across all scripts.
-
-### ============================================================
-###  lfmm_thinned_export.R. A thinned sample of every tested locus, so a
-### Manhattan plot can show the background cloud without every locus. It
-### writes lfmm_pvalues_thinned.csv, which package_paper_data.R copies and
-### lfmm_manhattan_plots.R draws from with LFMM_RESOLUTION=thinned.
-###
+# Author: Zachary G. MacDonald (zmacdona@ucr.edu)
+# Claude (Anthropic) was used to standardize formatting and annotation across all scripts.
+#
+# lfmm_thinned_export.R. Draws a shared background of loci, one at random per equal-width genomic bin, and adds every significant locus, for each latent-factor analysis, so a Manhattan plot can show the background cloud without every locus. It writes lfmm_pvalues_thinned.csv, which package_paper_data.R copies and lfmm_manhattan_plots.R draws from with LFMM_RESOLUTION=thinned.
+#
+# Inputs:  $OUT_DIR/GEA/quino_gea.rds, $OUT_DIR/GEA_riverside_k1/quino_gea.rds, $OUT_DIR/GEA_byvar2/quino_lfmm_byvar.rds (all from gea_rda_lfmm.sh)
+# Outputs: $OUT_DIR/checks/lfmm_pvalues_thinned.csv, $OUT_DIR/checks/lfmm_thinned_provenance.tsv
+# Usage:   Rscript lfmm_thinned_export.R
+#
 ### A Manhattan plot drawn as a vector figure cannot carry every tested
-### locus. What it needs is a background dense enough to look continuous
-### plus every point that stands above it.
+### locus. It is drawn from a background dense enough to look continuous
+### plus every significant locus.
 ###
 ### One shared background. The panels are meant to be compared, so every
 ### analysis reports the same background loci. The background is therefore
@@ -30,14 +30,14 @@
 ### with matching thresholds in lfmm_gif_table.csv
 ### (lfmm_diagnostics_and_thresholds.R): p goes with neglog10_p_threshold and
 ### p_raw with neglog10_p_raw_threshold.
-###
-### Usage: Rscript lfmm_thinned_export.R [OUTDIR]
-### ============================================================
 
-BASE <- Sys.getenv("BASE", "..")
-OUTPUTS <- file.path(BASE, "outputs")
-args <- commandArgs(trailingOnly = TRUE)
-OUT  <- if (length(args) >= 1) args[1] else file.path(OUTPUTS, "checks")
+script_dir <- function() {
+  a <- grep("^--file=", commandArgs(FALSE), value = TRUE)
+  if (length(a)) dirname(normalizePath(sub("^--file=", "", a[1]))) else getwd()
+}
+REPO    <- script_dir()
+OUT_DIR <- Sys.getenv("OUT_DIR", file.path(REPO, "results"))
+OUT     <- file.path(OUT_DIR, "checks")
 dir.create(OUT, showWarnings = FALSE, recursive = TRUE)
 
 FDR    <- 0.05
@@ -50,17 +50,17 @@ JOINT <- list(
        label = "full 59, joint F test", K = 3, n = 59),
   list(key = "riverside_k1", rds = "GEA_riverside_k1/quino_gea.rds",
        label = "Riverside 30, joint F test, chosen K", K = 1, n = 30))
-BYVAR <- Sys.getenv("BYVAR", "GEA_byvar2/quino_lfmm_byvar.rds")
+BYVAR <- "GEA_byvar2/quino_lfmm_byvar.rds"
 
 for (f in c(sapply(JOINT, `[[`, "rds"), BYVAR))
-  if (!file.exists(file.path(OUTPUTS, f))) stop("missing ", f)
+  if (!file.exists(file.path(OUT_DIR, f))) stop("missing ", f)
 
 ### The shared background
-loci_sets <- lapply(JOINT, function(f) readRDS(file.path(OUTPUTS, f$rds))$loci)
-bv_loci <- readRDS(file.path(OUTPUTS, BYVAR))$loci
-### the per-predictor fit is the same sample and the same filters as the joint
-### full-59 fit, so its locus set must be identical; if it is not, something
-### upstream has changed and the comparison would be silently wrong
+loci_sets <- lapply(JOINT, function(f) readRDS(file.path(OUT_DIR, f$rds))$loci)
+bv_loci <- readRDS(file.path(OUT_DIR, BYVAR))$loci
+### the per-predictor fit uses the same sample and the same filters as the
+### joint full-59 fit, so its locus set must be identical; the script stops if
+### it is not, since the panels would then not be comparable
 if (!identical(bv_loci, loci_sets[[1]]))
   stop("the per-predictor fit does not share the full-59 locus set")
 
@@ -104,7 +104,7 @@ emit <- function(analysis, label, predictor, K, locus, chr, position,
 
 ### The joint tests
 for (f in JOINT) {
-  g <- readRDS(file.path(OUTPUTS, f$rds))
+  g <- readRDS(file.path(OUT_DIR, f$rds))
   df2 <- f$n - D_ENV - 1
   gif <- as.numeric(g$gif)[1]
   praw_of <- function(p) pf(qf(p, D_ENV, df2, lower.tail = FALSE) * gif,
@@ -129,14 +129,13 @@ for (f in JOINT) {
 }
 
 ### The per-predictor tests
-b <- readRDS(file.path(OUTPUTS, BYVAR))
+b <- readRDS(file.path(OUT_DIR, BYVAR))
 ib <- match(bg_locus, b$loci)
 for (k in seq_along(b$predictors)) {
   pr <- b$predictors[k]
   p  <- b$pvalues[k, ]
   pa <- p.adjust(p, method = "BH")
   z  <- b$zscores[k, ]
-  gi <- as.numeric(b$gif)[k]
   praw <- pchisq(z^2, df = 1, lower.tail = FALSE)
   emit("full_per_predictor", "full 59, per predictor, z test", pr, b$K,
        bg_locus, bg_chrom, bg_pos, p[ib], praw[ib], pa[ib], "background")

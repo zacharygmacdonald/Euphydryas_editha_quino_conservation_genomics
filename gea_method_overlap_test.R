@@ -1,9 +1,12 @@
-### Author: Zachary G. MacDonald (zmacdona@ucr.edu)
-### Claude (Anthropic) was used to standardize formatting and annotation across all scripts.
-
-### gea_method_overlap_test.R. Is the overlap between the RDA outliers and
-### the LFMM2 hits more than chance?
-###
+# Author: Zachary G. MacDonald (zmacdona@ucr.edu)
+# Claude (Anthropic) was used to standardize formatting and annotation across all scripts.
+#
+# gea_method_overlap_test.R. Tests whether the overlap between the RDA outliers and the LFMM2 hits of the main association run is larger than chance, with a hypergeometric test, and reports the expected overlap under two hit rates.
+#
+# Inputs:  $OUT_DIR/GEA/quino_gea.rds (from gea_rda_lfmm.sh)
+# Outputs: $OUT_DIR/checks/gea_shared_enrichment.tsv
+# Usage:   Rscript gea_method_overlap_test.R
+#
 ### The two methods test different loci. LFMM2 tests the full filtered set,
 ### while the RDA is fitted on a pruned, thinned set, so the overlap is capped
 ### by the RDA's smaller number of loci. The null therefore uses the LFMM2 hit
@@ -17,15 +20,16 @@
 ### reported beside it for comparison.
 ###
 ### Everything is read from the summary gea_rda_lfmm.R saves (loci,
-### lfmm_hits, rda_loci, rda_outliers, and both), so the test can be run on
-### any of the association runs.
-###
-### Usage: Rscript gea_method_overlap_test.R [GEA_RDS] [OUTDIR]
+### lfmm_hits, rda_loci, rda_outliers, and both).
 
-BASE <- Sys.getenv("BASE", "..")
-args <- commandArgs(trailingOnly = TRUE)
-RDS <- if (length(args) >= 1) args[1] else file.path(BASE, "outputs/GEA/quino_gea.rds")
-OUT <- if (length(args) >= 2) args[2] else file.path(BASE, "outputs/checks")
+script_dir <- function() {
+  a <- grep("^--file=", commandArgs(FALSE), value = TRUE)
+  if (length(a)) dirname(normalizePath(sub("^--file=", "", a[1]))) else getwd()
+}
+REPO    <- script_dir()
+OUT_DIR <- Sys.getenv("OUT_DIR", file.path(REPO, "results"))
+RDS <- file.path(OUT_DIR, "GEA", "quino_gea.rds")
+OUT <- file.path(OUT_DIR, "checks")
 if (!file.exists(RDS)) stop("missing ", RDS)
 dir.create(OUT, recursive = TRUE, showWarnings = FALSE)
 

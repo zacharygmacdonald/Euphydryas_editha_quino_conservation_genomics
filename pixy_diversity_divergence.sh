@@ -1,11 +1,21 @@
 #!/usr/bin/env bash
 # Author: Zachary G. MacDonald (zmacdona@ucr.edu)
 # Claude (Anthropic) was used to standardize formatting and annotation across all scripts.
-
-# ============================================================
-#  pixy_diversity_divergence.sh. Nucleotide diversity, divergence,
-# differentiation, Watterson's theta, and Tajima's D in windows. One array
-# task per autosome.
+#
+# pixy_diversity_divergence.sh. Computes nucleotide diversity, divergence,
+# differentiation (Weir and Cockerham FST), Watterson's theta, and Tajima's D
+# in windows with pixy, from the masked all-sites call set, for each
+# population grouping and window size, one autosome at a time.
+#
+# Inputs:  $OUT_DIR/masked/<chr>.quino_masked.vcf.gz (+.tbi, from
+#          genotype_and_site_filters.sh), <repo>/inputs/pop_<grouping>.txt
+#          (supplied in the repository; population_group_files.sh regenerates
+#          them under $OUT_DIR/pops), <repo>/inputs/chromosomes.txt
+# Outputs: $OUT_DIR/pixy/<grouping>_<window>kb/<chr>_{pi,dxy,fst,watterson_theta,tajima_d}.txt,
+#          $OUT_DIR/pixy/<grouping>_<window>kb/<chr>.pixy.log
+# Usage:   bash pixy_diversity_divergence.sh [chromosome]
+#          With no argument, every autosome in inputs/chromosomes.txt is run
+#          in turn (chrZ skipped), stopping at the first failure.
 #
 # pixy is used because pi, dxy, Watterson's theta, and Tajima's D all need
 # the number of sites at which a genotype could have been called as a
@@ -20,9 +30,13 @@
 # its ALT lists describe Quino alone.
 #
 # pixy 2.2.4 or newer is required. In 2.2.3 the no_snps column of the FST
-# output counts something other than SNPs per window; the author fixed this in
-# 2.2.4. The script stops if it finds an older version. Nothing downstream
-# uses no_snps; pixy_genomewide_summaries.py works from the component columns.
+# output counts something other than SNPs per window. The script stops if it
+# finds an older version. pixy_genomewide_summaries.py works from the
+# component columns; divergence_along_genome_figure.R uses no_snps to set a
+# minimum number of SNPs per FST window.
+# pixy is taken from the conda environment named in PIXY_ENV (default pixy);
+# set PIXY_ENV empty to use the pixy already on PATH without activating an
+# environment.
 #
 # FST is Weir and Cockerham, as in previous work on this subspecies. The
 # --fst_components and --tajima_components options write the per-window
@@ -35,7 +49,7 @@
 # differentiation; the larger carries more callable sites per window and so
 # gives less noisy per-window diversity and Tajima's D.
 #
-# Five groupings, from population_group_files.sh:
+# Five groupings, as defined in population_group_files.sh:
 #   elevation       localities at or above 1,100 m against the rest, 13 against 46
 #   county          Riverside against San Diego, across the 75 km sampling gap
 #   riverside_elev  the elevation contrast within Riverside, 13 against 17
@@ -51,87 +65,93 @@
 # pixy_genomewide_summaries.py needs. Output goes to a temporary directory and
 # is moved into place only after those checks pass.
 #
-# Settings can be overridden from the environment: MASKED, POPDIR, OUTDIR,
-# CHROMS, CHRNAME, WINDOWS, NCORES, PIXY_ENV, POPSETS, and EXTRA_POPGLOB.
-# OUTPUTS
-#   outputs/pixy/<grouping>_<window>kb/<chr>_{pi,dxy,fst,watterson_theta,tajima_d}.txt
-# ============================================================
+# Settings can be overridden from the environment: OUT_DIR, WINDOWS, NCORES,
+# PIXY_ENV, POPSETS, and EXTRA_POPGLOB.
 
 
 set -euo pipefail
-BASE="${BASE:-..}"   # project root; override with BASE=/path
-CHROMS="${CHROMS:-${BASE}/all_sites/chromosomes.txt}"
-MASKED="${MASKED:-${BASE}/outputs/masked}"
-POPDIR="${POPDIR:-${BASE}/outputs/pops}"
-OUTDIR="${OUTDIR:-${BASE}/outputs/pixy}"
-PIXY_ENV="${PIXY_ENV:-my_pixy_2.2.4}"
+REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+OUT_DIR="${OUT_DIR:-${REPO}/results}"
+CHROMS="${REPO}/inputs/chromosomes.txt"
+MASKED="${OUT_DIR}/masked"
+POPDIR="${REPO}/inputs"
+OUTDIR="${OUT_DIR}/pixy"
+### Empty means use the pixy already on PATH
+PIXY_ENV="${PIXY_ENV-pixy}"
 
 WINDOWS="${WINDOWS:-10000 20000}"
-NCORES="${NCORES:-${SLURM_CPUS_PER_TASK:-8}}"
+NCORES="${NCORES:-8}"
 ### Not named GROUPS: that is a bash built-in holding the numeric group IDs
 ### of the current process, and assigning to it does nothing.
 POPSETS="${POPSETS:-elevation county riverside_elev locality}"
 ### Extra group files to run alongside the named sets, added by a glob because
 ### the number of replicates can change. The default picks up the five
-### equal-size elevation replicates. Set it empty to run none: it uses
-### ${VAR-default}, so an empty value means none. The twenty equal-size
-### Riverside Low subsamples that Tajima's D is reported from were run by
-### pointing this at inputs/rivlow_subsamples/pop_rivlow_sub*.txt. Those
-### twenty files are the subsamples used in the paper and are included in
-### inputs/, since they were drawn without a recorded seed.
+### equal-size elevation replicates. Set it empty to run none (it uses
+### ${VAR-default}, so an empty value is not replaced by the default). The
+### twenty equal-size Riverside Low subsamples that Tajima's D is reported
+### from are run by pointing this at inputs/rivlow_subsamples/pop_rivlow_sub*.txt.
+### Those twenty files are the subsamples used in the paper; they are included
+### in inputs/ because they were drawn without a recorded seed.
 EXTRA_POPGLOB="${EXTRA_POPGLOB-${POPDIR}/pop_elev_equal_rep*.txt}"
 STATS="pi dxy fst watterson_theta tajima_d"
 MIN_PIXY="2.2.4"
 
+### With no argument, every autosome in the list in turn, stopping at the
+### first failure; otherwise the argument names one autosome.
+if [[ $# -eq 0 ]]; then
+    [[ -s "${CHROMS}" ]] || { echo "ERROR: missing ${CHROMS}"; exit 1; }
+    for C in $(awk '{sub(/\r$/, "")} NF && $1 != "chrZ" {print $1}' "${CHROMS}"); do
+        bash "${BASH_SOURCE[0]}" "${C}" || { echo "ERROR: ${C} failed"; exit 1; }
+    done
+    exit 0
+fi
+CHRNAME="$1"
+
 echo "Started: $(date)"
-echo "Host:    $(hostname)"
 
-### conda's shell functions are unavailable in a non-interactive shell
-### unless the hook is sourced explicitly
-source "$(conda info --base)/etc/profile.d/conda.sh"
-conda activate "${PIXY_ENV}"
+if [[ -n "${PIXY_ENV}" ]]; then
+    ### conda's shell functions are unavailable inside a script
+    ### unless the hook is sourced explicitly
+    source "$(conda info --base)/etc/profile.d/conda.sh"
+    conda activate "${PIXY_ENV}"
+fi
 
-command -v pixy  > /dev/null 2>&1 || { echo "ERROR: pixy not on PATH in ${PIXY_ENV}"; exit 1; }
+command -v pixy  > /dev/null 2>&1 || { echo "ERROR: pixy not on PATH${PIXY_ENV:+ in ${PIXY_ENV}}"; exit 1; }
 command -v tabix > /dev/null 2>&1 || { echo "ERROR: tabix not on PATH; pixy needs it"; exit 1; }
 
 PIXY_VERSION=$(pixy --version 2>&1 | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | head -1)
 [[ -n "${PIXY_VERSION}" ]] || { echo "ERROR: could not read the pixy version"; exit 1; }
 ### Sort the two versions and require that the minimum is the smaller one.
 if [[ "$(printf '%s\n%s\n' "${MIN_PIXY}" "${PIXY_VERSION}" | sort -V | head -1)" != "${MIN_PIXY}" ]]; then
-    echo "ERROR: pixy ${PIXY_VERSION} is older than ${MIN_PIXY}, which fixes the no_snps bug"; exit 1
+    echo "ERROR: pixy ${PIXY_VERSION} is older than ${MIN_PIXY}, the first version that counts no_snps correctly"; exit 1
 fi
-echo "pixy:    ${PIXY_VERSION} (${PIXY_ENV})"
+echo "pixy:    ${PIXY_VERSION}${PIXY_ENV:+ (${PIXY_ENV})}"
 
 [[ -s "${CHROMS}" ]] || { echo "ERROR: missing ${CHROMS}"; exit 1; }
-[[ -d "${POPDIR}" ]] || { echo "ERROR: missing ${POPDIR}; run population_group_files.sh first"; exit 1; }
+[[ -d "${POPDIR}" ]] || { echo "ERROR: missing ${POPDIR}"; exit 1; }
 
 mkdir -p "${OUTDIR}"
 WORK=$(mktemp -d "${OUTDIR}/.work.XXXXXX")
 trap 'rm -rf "${WORK}"' EXIT
 
 awk '{sub(/\r$/, "")} NF && $1 != "chrZ" {print $1 "\t" $2}' "${CHROMS}" > "${WORK}/autosomes.tsv"
-if [[ -z "${CHRNAME:-}" ]]; then
-    TASK="${SLURM_ARRAY_TASK_ID:?ERROR: no SLURM_ARRAY_TASK_ID and no CHRNAME}"
-    CHRNAME=$(awk -v t="${TASK}" 'NR == t {print $1}' "${WORK}/autosomes.tsv")
-    [[ -n "${CHRNAME}" ]] || { echo "ERROR: no autosome number ${TASK} in ${CHROMS}"; exit 1; }
-fi
 [[ "${CHRNAME}" != "chrZ" ]] || { echo "ERROR: chrZ is not genotyped"; exit 1; }
 SCAF=$(awk -v c="${CHRNAME}" '$1 == c {print $2}' "${WORK}/autosomes.tsv")
 [[ -n "${SCAF}" ]] || { echo "ERROR: ${CHRNAME} not in ${CHROMS}"; exit 1; }
 
-VCF="${MASKED}/${CHRNAME}.quino_masked.vcf.gz"
-[[ -s "${VCF}" && -s "${VCF}.tbi" ]] || { echo "ERROR: missing ${VCF} or its index; has genotype_and_site_filters.sh finished?"; exit 1; }
+MASKED_VCF="${MASKED}/${CHRNAME}.quino_masked.vcf.gz"
+[[ -s "${MASKED_VCF}" && -s "${MASKED_VCF}.tbi" ]] || { echo "ERROR: missing ${MASKED_VCF} or its index; has genotype_and_site_filters.sh finished?"; exit 1; }
 echo "autosome: ${CHRNAME} (${SCAF})"
 
 ### Every individual named in a population file must be in the call set.
 ### pixy reports a missing individual only as a failure deep in its own run,
 ### so this gives the clearer message and stops before any work is done.
 command -v bcftools > /dev/null 2>&1 || { echo "ERROR: bcftools not on PATH; it is needed to check population membership"; exit 1; }
-bcftools query -l "${VCF}" | sort > "${WORK}/insample.txt"
+bcftools query -l "${MASKED_VCF}" | sort > "${WORK}/insample.txt"
 for F in "${POPDIR}"/pop_*.txt; do
     N=$( { comm -23 <(cut -f1 "${F}" | sort -u) "${WORK}/insample.txt" || true; } | wc -l)
     [[ "${N}" -eq 0 ]] || {
-        echo "ERROR: $(basename "${F}") names ${N} individuals absent from ${VCF}:"
+        echo "ERROR: $(basename "${F}") names ${N} individuals absent from ${MASKED_VCF}:"
         comm -23 <(cut -f1 "${F}" | sort -u) "${WORK}/insample.txt" | head -5
         exit 1; }
 done
@@ -183,7 +203,7 @@ for WINDOW in ${WINDOWS}; do
         GWORK="${WORK}/${GROUP}_${WKB}kb"; mkdir -p "${GWORK}"
 
         pixy --stats ${RUNSTATS} \
-             --vcf "${VCF}" \
+             --vcf "${MASKED_VCF}" \
              --populations "${POPFILE}" \
              --window_size "${WINDOW}" \
              --n_cores "${NCORES}" \

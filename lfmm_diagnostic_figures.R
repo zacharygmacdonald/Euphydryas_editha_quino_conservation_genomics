@@ -1,10 +1,16 @@
-### Author: Zachary G. MacDonald (zmacdona@ucr.edu)
-### Claude (Anthropic) was used to standardize formatting and annotation across all scripts.
-
-### The folder holding the analysis tree that the paths below are relative to.
-### Set QUINO_DATA to that folder, or run with it as the working directory.
-DATA <- Sys.getenv("QUINO_DATA", ".")
-setwd(DATA)
+# Author: Zachary G. MacDonald (zmacdona@ucr.edu)
+# Claude (Anthropic) was used to standardize formatting and annotation across all scripts.
+#
+# lfmm_diagnostic_figures.R. Draws calibration diagnostics for the LFMM2
+# genotype-environment association: p-value histograms, quantile-quantile plots,
+# and the genomic inflation factor and number of significant loci across latent
+# factors for the Riverside analysis.
+#
+# Inputs:  $OUT_DIR/paper_data/lfmm_pvalue_histograms.csv, $OUT_DIR/paper_data/lfmm_qq_points.csv,
+#          $OUT_DIR/paper_data/lfmm_gif_table.csv
+# Outputs: $OUT_DIR/figures/LFMM/quino_lfmm_diagnostics.{pdf,jpg},
+#          $OUT_DIR/figures/LFMM/panels/quino_lfmm_{a,b,c}.{pdf,jpg}
+# Usage:   Rscript lfmm_diagnostic_figures.R
 
 ### Diagnostics of the LFMM2 genotype-environment association results:
 ### whether the latent factors control population structure.
@@ -27,11 +33,21 @@ setwd(DATA)
 ###      factors for the Riverside analysis.
 
 ### Paths
-PAPER     <- "Euphydryas/quino/data/paper_data"
+### Every path is built from the repository folder, which holds this script
+### and figure_common.R, and from OUT_DIR, under which the packaged paper_data
+### are read and every figure and table is written.
+script_dir <- function() {
+  a <- grep("^--file=", commandArgs(FALSE), value = TRUE)
+  if (length(a)) dirname(normalizePath(sub("^--file=", "", a[1]))) else getwd()
+}
+REPO     <- script_dir()
+OUT_DIR  <- Sys.getenv("OUT_DIR",  file.path(REPO, "results"))
+
+PAPER     <- file.path(OUT_DIR, "paper_data")
 HIST_CSV  <- file.path(PAPER, "lfmm_pvalue_histograms.csv")
 QQ_CSV    <- file.path(PAPER, "lfmm_qq_points.csv")
 GIF_CSV   <- file.path(PAPER, "lfmm_gif_table.csv")
-FIG_DIR   <- "Euphydryas/quino/figures/LFMM"
+FIG_DIR   <- file.path(OUT_DIR, "figures", "LFMM")
 PANEL_DIR <- file.path(FIG_DIR, "panels")
 
 SCALE  <- "controlled"    ### "controlled" or "raw", which p-values to draw
@@ -44,19 +60,13 @@ dir.create(PANEL_DIR, showWarnings = FALSE, recursive = TRUE)
 
 ### figure_common.R holds save_fig, which writes every figure as a PDF and a
 ### JPEG, and sits beside this script.
-SCRIPT_DIR <- local({
-  a <- grep("^--file=", commandArgs(FALSE), value = TRUE)
-  if (length(a)) dirname(sub("^--file=", "", a[1])) else "."
-})
-source(file.path(Sys.getenv("SCRIPT_DIR", SCRIPT_DIR), "figure_common.R"))
+source(file.path(REPO, "figure_common.R"))
 
 ### Text size. Everything is a ratio to the tick labels, so changing CEX_BASE
 ### moves the whole figure and the proportions hold.
 CEX_BASE  <- 1.1
 CEX_AXIS  <- CEX_BASE           ### tick labels
 CEX_LAB   <- CEX_BASE * 1.15    ### axis titles
-CEX_TITLE <- CEX_BASE * 1.15    ### panel titles
-CEX_LEG   <- CEX_BASE * 0.95    ### legends
 CEX_TAG   <- CEX_BASE * 1.60    ### panel letters
 
 ### Margins and label positions are measured in lines of text, so they have to
@@ -139,8 +149,6 @@ clear_corner <- function(xs, ys, ...) {
 ### can be compared in one panel without one hiding another
 panel_hist <- function(cex_lab = CEX_LAB, cex_axis = CEX_AXIS) {
   panel(MAR_AB, c(2.8, 0.7, 0))
-  d0 <- hs[hs$analysis == ANALYSES[1], ]
-  d0 <- d0[order(d0$bin), ]
   ### counts as a density, so analyses testing different numbers of loci are
   ### comparable: a flat null sits at 1 whatever the number of loci
   dens <- function(d) d$count / d$n_loci * nrow(d)

@@ -1,52 +1,70 @@
 #!/usr/bin/env bash
 # Author: Zachary G. MacDonald (zmacdona@ucr.edu)
 # Claude (Anthropic) was used to standardize formatting and annotation across all scripts.
-
-# ============================================================
-#  clustering_faststructure.sh. fastSTRUCTURE on the LD-pruned variant set.
+#
+# clustering_faststructure.sh. Runs fastSTRUCTURE on the LD-pruned SNP set at
+# K = 1 to KMAX in several replicates, each seeded by its replicate number,
+# runs chooseK.py within each replicate, and tabulates the K chosen by each
+# replicate.
+#
+# Inputs:  $PRUNED.{bed,bim,fam} (the LD-pruned SNP set)
+# Outputs: $OUT_DIR/fastSTRUCTURE/replicate_<n>/quino.<K>.{meanQ,meanP},
+#          $OUT_DIR/fastSTRUCTURE/replicate_<n>/{chooseK.txt,sample_order.txt},
+#          $OUT_DIR/fastSTRUCTURE/sample_order.txt,
+#          $OUT_DIR/fastSTRUCTURE/chooseK_summary.tsv
+# Usage:   bash clustering_faststructure.sh [replicate | combine]
+#          With no argument, every replicate from 1 to NREP is run in turn,
+#          stopping at the first failure, and then the combine step. A
+#          replicate number runs that replicate only; combine runs only the
+#          combine step.
+#
 # Conversion to PLINK format and LD pruning happen in
 # biallelic_snp_set_and_ld_pruning.sh, on the masked genotypes from
 # genotype_and_site_filters.sh, so this script only runs fastSTRUCTURE.
 # Nothing here re-filters or re-prunes: the pruned fileset is taken as given,
-# which is also what the PCA in R reads.
-# One array task per replicate, running K = 1 to KMAX with the replicate
-# number as the seed.
-# Replicates. Variational inference converges to a local optimum that
-# depends on its seed, so agreement across seeds is evidence that the
-# structure found is a property of the data. chooseK.py is run within each
-# replicate, and MODE=combine reports whether the replicates agree.
-# chooseK reports two criteria: the K maximising marginal likelihood and the
-# number of model components used to explain structure. They need not agree,
-# and both are kept.
-# Output layout, which the plotting code reads:
-# one directory per replicate holding quino.<K>.meanQ, and sample_order.txt
-# beside them, since the meanQ rows carry no identifiers.
+# and pca_and_permutation_test.R reads the same fileset.
+#
+# Replicates. Each replicate runs K = 1 to KMAX with the replicate number as
+# the seed. Variational inference converges to a local optimum that depends
+# on its seed, so agreement across seeds is evidence that the structure found
+# is a property of the data. chooseK.py is run within each replicate, and the
+# combine step reports whether the replicates agree. chooseK reports two
+# criteria: the K maximizing marginal likelihood and the number of model
+# components used to explain structure. They need not agree, and both are
+# kept.
+#
+# Output layout, which package_paper_data.R reads: one directory per
+# replicate holding quino.<K>.meanQ, and sample_order.txt beside them, since
+# the meanQ rows carry no identifiers.
+#
 # Failure. fastSTRUCTURE writes its outputs incrementally and can leave a
-# partial set behind, so each task works in a temporary directory and moves
-# the replicate into place only once every K has produced a meanQ of the
+# partial set behind, so each replicate works in a temporary directory and
+# is moved into place only once every K has produced a meanQ of the
 # right shape: one row per individual, K columns, each row summing to one.
-# Settings can be overridden from the environment: PRUNED, OUTDIR, KMAX,
-# NREP, REP, MODE, and EXPECT.
-# OUTPUTS
-#   outputs/fastSTRUCTURE/replicate_<n>/quino.<K>.meanQ
-#   outputs/fastSTRUCTURE/replicate_<n>/chooseK.txt
-#   outputs/fastSTRUCTURE/sample_order.txt
-#   outputs/fastSTRUCTURE/chooseK_summary.tsv   (MODE=combine)
-# ============================================================
+#
+# Settings can be overridden from the environment: DATA_DIR, OUT_DIR, PRUNED,
+# KMAX, NREP, and EXPECT.
 
 
 set -euo pipefail
-BASE="${BASE:-..}"   # project root; override with BASE=/path
-PRUNED="${PRUNED:-${BASE}/outputs/variants/quino_pruned}"
-OUTDIR="${OUTDIR:-${BASE}/outputs/fastSTRUCTURE}"
-MODE="${MODE:-run}"
+REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+DATA_DIR="${DATA_DIR:-${REPO}/data}"
+OUT_DIR="${OUT_DIR:-${REPO}/results}"
+PRUNED="${PRUNED:-${DATA_DIR}/quino_snps_ldpruned}"
+OUTDIR="${OUT_DIR}/fastSTRUCTURE"
+### The argument: a replicate number, combine, or nothing for every
+### replicate followed by the combine step
+ARG="${1:-}"
+if [[ -z "${ARG}" ]]; then MODE=all
+elif [[ "${ARG}" == "combine" ]]; then MODE=combine
+else MODE=run; REP="${ARG}"
+fi
 
 KMAX="${KMAX:-6}"
 NREP="${NREP:-5}"
 EXPECT="${EXPECT:-59}"
 
 echo "Started: $(date)"
-echo "Host:    $(hostname)"
 echo "mode:    ${MODE}"
 
 for T in structure.py chooseK.py; do
@@ -62,13 +80,21 @@ echo "pruned dataset: ${NSNP} SNPs, ${NIND} individuals"
 [[ "${NIND}" -eq "${EXPECT}" ]] || { echo "ERROR: ${NIND} individuals, expected ${EXPECT}"; exit 1; }
 [[ "${NSNP}" -gt 0 ]] || { echo "ERROR: no SNPs in ${PRUNED}.bim"; exit 1; }
 
+### No argument: each replicate in turn, then the combine step. set -e stops
+### at the first replicate that fails, before the combine step.
+if [[ "${MODE}" == "all" ]]; then
+    for R in $(seq 1 "${NREP}"); do
+        bash "${BASH_SOURCE[0]}" "${R}"
+    done
+    bash "${BASH_SOURCE[0]}" combine
+    exit 0
+fi
+
 mkdir -p "${OUTDIR}"
 WORK=$(mktemp -d "${OUTDIR}/.work.XXXXXX")
 trap 'rm -rf "${WORK}"' EXIT
 
-# ============================================================
-# MODE=combine: do the replicates agree?
-# ============================================================
+# combine: do the replicates agree?
 
 if [[ "${MODE}" == "combine" ]]; then
     printf "replicate\tcriterion\tK\n" > "${WORK}/chooseK_summary.tsv"
@@ -97,14 +123,9 @@ if [[ "${MODE}" == "combine" ]]; then
     exit 0
 fi
 
-[[ "${MODE}" == "run" ]] || { echo "ERROR: MODE must be run or combine"; exit 1; }
+# One replicate
 
-# ============================================================
-# MODE=run: one replicate
-# ============================================================
-
-REP="${REP:-${SLURM_ARRAY_TASK_ID:-}}"
-[[ -n "${REP}" ]] || { echo "ERROR: no SLURM_ARRAY_TASK_ID and no REP"; exit 1; }
+[[ "${REP}" =~ ^[0-9]+$ ]] || { echo "ERROR: the argument must be a replicate number or combine, not ${REP}"; exit 1; }
 [[ "${REP}" -ge 1 && "${REP}" -le "${NREP}" ]] || { echo "ERROR: replicate ${REP} is outside 1 to ${NREP}"; exit 1; }
 echo "replicate: ${REP} (used as the seed), K = 1 to ${KMAX}"
 

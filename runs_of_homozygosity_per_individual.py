@@ -3,8 +3,17 @@
 # Claude (Anthropic) was used to standardize formatting and annotation across all scripts.
 #
 # runs_of_homozygosity_per_individual.py. Per-individual detail for the
-# runs of homozygosity, and tests of whether the pattern is biological or
-# technical.
+# runs of homozygosity (counts and lengths by length class, F_ROH against two
+# denominators, and the longest run), and permutation tests of whether the
+# pattern is biological or technical.
+#
+# Inputs:  $OUT_DIR/roh/<sample>.masked.txt (runs_of_homozygosity.sh),
+#          $OUT_DIR/depth/depth_bounds.tsv, $OUT_DIR/callable/heterozygosity.tsv,
+#          $METADATA (sample metadata), ${REFERENCE}.fai, <repo>/inputs/chromosomes.txt,
+#          <repo>/inputs/locality_elevations.tsv, <repo>/inputs/pop_elevation.txt,
+#          <repo>/inputs/pop_county.txt
+# Outputs: $OUT_DIR/roh/roh_per_individual.tsv
+# Usage:   python3 runs_of_homozygosity_per_individual.py
 #
 # runs_of_homozygosity.sh writes one summary row per individual per analysis,
 # with three length classes chosen for the genome-wide picture. Reading the
@@ -18,7 +27,7 @@
 # and is not mixed in here. F_ROH is reported against two denominators from
 # that one set of runs: the individual's own callable sequence, since a run
 # cannot be found where nothing was called, and the total length of the
-# analysed autosomes, read from the reference index and the chromosome list,
+# analyzed autosomes, read from the reference index and the chromosome list,
 # which is the denominator most papers use.
 #
 # Length classes: 10 to 100 kb, 100 to 500 kb, 500 kb to 1 Mb, and above
@@ -27,19 +36,21 @@
 #
 # The tests are permutation tests, since counts of long runs per individual
 # need not be normally distributed.
-# Usage: runs_of_homozygosity_per_individual.py [ROHDIR] [OUTFILE]
 
 import csv
 import os
 import sys
 import random
-BASE = os.environ.get("BASE", "..")
-INPUTS = os.environ.get("INPUTS", "inputs")
-ROH = sys.argv[1] if len(sys.argv) > 1 else f"{BASE}/outputs/roh"
-OUT = sys.argv[2] if len(sys.argv) > 2 else f"{ROH}/roh_per_individual.tsv"
+REPO = os.path.dirname(os.path.abspath(__file__))
+DATA_DIR = os.environ.get("DATA_DIR", os.path.join(REPO, "data"))
+OUT_DIR = os.environ.get("OUT_DIR", os.path.join(REPO, "results"))
+METADATA = os.environ.get("METADATA", os.path.join(DATA_DIR, "sample_metadata.csv"))
+REFERENCE = os.environ.get("REFERENCE", os.path.join(DATA_DIR, "reference", "ilEupEdit1.0.hap1.fna"))
+ROH = os.path.join(OUT_DIR, "roh")
+OUT = os.path.join(ROH, "roh_per_individual.tsv")
 MINQUAL = float(os.environ.get("MINQUAL", "30"))
-CHROMS = os.environ.get("CHROMS", f"{BASE}/all_sites/chromosomes.txt")
-FAI = os.environ.get("FAI", f"{BASE}/reference/ilEupEdit1.0.hap1.fna.fai")
+CHROMS = os.path.join(REPO, "inputs", "chromosomes.txt")
+FAI = REFERENCE + ".fai"
 NPERM = int(os.environ.get("NPERM", "20000"))
 CLASSES = [("10_100kb", 10_000, 100_000), ("100_500kb", 100_000, 500_000),
            ("500kb_1Mb", 500_000, 1_000_000), ("over_1Mb", 1_000_000, float("inf"))]
@@ -64,7 +75,7 @@ def load_runs(sample):
 
 
 def autosome_length():
-    """Total length of the analysed autosomes: every chromosome in CHROMS but chrZ."""
+    """Total length of the analyzed autosomes: every chromosome in CHROMS but chrZ."""
     acc = set()
     for line in open(CHROMS):
         p = line.rstrip("\r\n").split("\t")
@@ -82,11 +93,11 @@ def autosome_length():
 
 def main():
     GENOME = autosome_length()
-    print(f"analysed autosome length: {GENOME:,} bp")
-    with open(f"{BASE}/Euphydryas_metadata_vcf_order.csv", newline="") as f:
+    print(f"analyzed autosome length: {GENOME:,} bp")
+    with open(METADATA, newline="") as f:
         meta = {r["sample"].strip(): r for r in csv.DictReader(f)}
     elev = {}
-    for line in open(f"{INPUTS}/locality_elevations.tsv"):
+    for line in open(f"{REPO}/inputs/locality_elevations.tsv"):
         p = line.rstrip("\n").split("\t")
         if len(p) >= 2:
             try:
@@ -94,17 +105,17 @@ def main():
             except ValueError:
                 pass
     depth, callable_bp, callable_frac = {}, {}, {}
-    for i, line in enumerate(open(f"{BASE}/outputs/depth/depth_bounds.tsv")):
+    for i, line in enumerate(open(f"{OUT_DIR}/depth/depth_bounds.tsv")):
         if i:
             p = line.split("\t"); depth[p[0]] = float(p[2])
-    for i, line in enumerate(open(f"{BASE}/outputs/callable/heterozygosity.tsv")):
+    for i, line in enumerate(open(f"{OUT_DIR}/callable/heterozygosity.tsv")):
         if i:
             p = line.split("\t")
             callable_bp[p[0]] = int(p[1]); callable_frac[p[0]] = float(p[6])
     group = {}
     for name, f in (("elevation", "pop_elevation.txt"), ("county", "pop_county.txt")):
         group[name] = {}
-        for line in open(f"{BASE}/outputs/pops/{f}"):
+        for line in open(f"{REPO}/inputs/{f}"):
             s, g = line.split()
             group[name][s] = g
 

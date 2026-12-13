@@ -1,11 +1,23 @@
 #!/usr/bin/env bash
 # Author: Zachary G. MacDonald (zmacdona@ucr.edu)
 # Claude (Anthropic) was used to standardize formatting and annotation across all scripts.
-
-# ============================================================
-#  psmc_consensus_sequences.sh. Diploid consensus sequences for the PSMC
-# individuals, one array task per autosome, all selected individuals in one
-# pass.
+#
+# psmc_consensus_sequences.sh. Builds diploid consensus sequences (IUPAC
+# codes at heterozygotes, N where uncallable) for the PSMC individuals from
+# the masked call set, one autosome at a time, with all selected individuals
+# in one pass, and checks their callable and heterozygous counts against
+# callable_sites_and_heterozygosity.sh.
+#
+# Inputs:  $OUT_DIR/masked/<chr>.quino_masked.vcf.gz (+.tbi, from
+#          genotype_and_site_filters.sh), $OUT_DIR/callable/counts/<chr>.callable_het.tsv
+#          (from callable_sites_and_heterozygosity.sh),
+#          $OUT_DIR/psmc/psmc_samples.txt (from psmc_select_individuals.sh),
+#          <repo>/inputs/chromosomes.txt, ${REFERENCE}.fai (autosome lengths)
+# Outputs: $OUT_DIR/psmc/consensus/<sample>/<chr>.fa (per individual, per autosome),
+#          $OUT_DIR/psmc/consensus/counts/<chr>.tsv (callable, het, and N per individual)
+# Usage:   bash psmc_consensus_sequences.sh [chromosome]
+#          With no argument, every autosome in inputs/chromosomes.txt is built
+#          in turn (chrZ skipped), stopping at the first failure.
 #
 # The consensus is built from the masked Quino call set
 # (genotype_and_site_filters.sh), where ALT lists hold only SNP alleles carried
@@ -39,43 +51,47 @@
 # Outputs go to a temporary directory and are moved into place only after all
 # checks pass.
 #
-# Settings can be overridden from the environment: CHROMS, FAI, MASKED,
-# COUNTS, SAMPLES, OUTDIR, and CHRNAME.
-# Outputs:
-#   outputs/psmc/consensus/<sample>/<chr>.fa    per individual, per autosome
-#   outputs/psmc/consensus/counts/<chr>.tsv     callable, het, and N per individual
-# ============================================================
+# Settings can be overridden from the environment: DATA_DIR, OUT_DIR, and
+# REFERENCE.
 
 
 set -euo pipefail
-BASE="${BASE:-..}"   # project root; override with BASE=/path
-CHROMS="${CHROMS:-${BASE}/all_sites/chromosomes.txt}"
-FAI="${FAI:-${BASE}/reference/ilEupEdit1.0.hap1.fna.fai}"
-MASKED="${MASKED:-${BASE}/outputs/masked}"
-COUNTS="${COUNTS:-${BASE}/outputs/callable/counts}"
-SAMPLES="${SAMPLES:-${BASE}/outputs/psmc/psmc_samples.txt}"
-OUTDIR="${OUTDIR:-${BASE}/outputs/psmc/consensus}"
+REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+DATA_DIR="${DATA_DIR:-${REPO}/data}"
+OUT_DIR="${OUT_DIR:-${REPO}/results}"
+REFERENCE="${REFERENCE:-${DATA_DIR}/reference/ilEupEdit1.0.hap1.fna}"
+CHROMS="${REPO}/inputs/chromosomes.txt"
+FAI="${REFERENCE}.fai"
+MASKED="${OUT_DIR}/masked"
+COUNTS="${OUT_DIR}/callable/counts"
+SAMPLE_LIST="${OUT_DIR}/psmc/psmc_samples.txt"
+OUTDIR="${OUT_DIR}/psmc/consensus"
+
+### With no argument, every autosome in the list in turn, stopping at the
+### first failure; otherwise the argument names one autosome.
+if [[ $# -eq 0 ]]; then
+    [[ -s "${CHROMS}" ]] || { echo "ERROR: missing ${CHROMS}"; exit 1; }
+    for C in $(awk '{sub(/\r$/, "")} NF && $1 != "chrZ" {print $1}' "${CHROMS}"); do
+        bash "${BASH_SOURCE[0]}" "${C}" || { echo "ERROR: ${C} failed"; exit 1; }
+    done
+    exit 0
+fi
+CHRNAME="$1"
 
 echo "Started: $(date)"
-echo "Host:    $(hostname)"
 
 command -v bcftools > /dev/null 2>&1 || { echo "ERROR: bcftools not on PATH"; exit 1; }
-for F in "${CHROMS}" "${FAI}" "${SAMPLES}"; do
+for F in "${CHROMS}" "${FAI}" "${SAMPLE_LIST}"; do
     [[ -s "$F" ]] || { echo "ERROR: missing $F"; exit 1; }
 done
-NS=$(wc -l < "${SAMPLES}")
-[[ $(sort -u "${SAMPLES}" | wc -l) -eq "${NS}" ]] || { echo "ERROR: duplicate names in ${SAMPLES}"; exit 1; }
+NS=$(wc -l < "${SAMPLE_LIST}")
+[[ $(sort -u "${SAMPLE_LIST}" | wc -l) -eq "${NS}" ]] || { echo "ERROR: duplicate names in ${SAMPLE_LIST}"; exit 1; }
 
 mkdir -p "${OUTDIR}/counts"
 WORK=$(mktemp -d "${OUTDIR}/.work.XXXXXX")
 trap 'rm -rf "${WORK}"' EXIT
 
 awk '{sub(/\r$/, "")} NF && $1 != "chrZ" {print $1 "\t" $2}' "${CHROMS}" > "${WORK}/autosomes.tsv"
-if [[ -z "${CHRNAME:-}" ]]; then
-    TASK="${SLURM_ARRAY_TASK_ID:?ERROR: no SLURM_ARRAY_TASK_ID and no CHRNAME}"
-    CHRNAME=$(awk -v t="${TASK}" 'NR == t {print $1}' "${WORK}/autosomes.tsv")
-    [[ -n "${CHRNAME}" ]] || { echo "ERROR: no autosome number ${TASK} in ${CHROMS}"; exit 1; }
-fi
 [[ "${CHRNAME}" != "chrZ" ]] || { echo "ERROR: chrZ is not genotyped"; exit 1; }
 SCAF=$(awk -v c="${CHRNAME}" '$1 == c {print $2}' "${WORK}/autosomes.tsv")
 [[ -n "${SCAF}" ]] || { echo "ERROR: ${CHRNAME} not in ${CHROMS}"; exit 1; }
@@ -90,14 +106,14 @@ done
 echo "Autosome: ${CHRNAME} (${SCAF}, ${LEN} bp); individuals: ${NS}"
 
 bcftools query -l "${IN}" > "${WORK}/insample.txt" 2> "${WORK}/err.list" || { cat "${WORK}/err.list"; exit 1; }
-NABS=$( { grep -vxFf "${WORK}/insample.txt" "${SAMPLES}" || true; } | wc -l)
+NABS=$( { grep -vxFf "${WORK}/insample.txt" "${SAMPLE_LIST}" || true; } | wc -l)
 [[ "${NABS}" -eq 0 ]] || { echo "ERROR: ${NABS} selected individuals absent from ${IN}"; exit 1; }
 
 mkdir -p "${WORK}/fa"
 echo "building consensus $(date +%T)"
 
 set +e
-bcftools query -H -S "${SAMPLES}" -f '%CHROM\t%POS\t%REF\t%ALT[\t%GT]\n' "${IN}" 2> "${WORK}/e1.query" \
+bcftools query -H -S "${SAMPLE_LIST}" -f '%CHROM\t%POS\t%REF\t%ALT[\t%GT]\n' "${IN}" 2> "${WORK}/e1.query" \
 | awk -F'\t' -v scaf="${SCAF}" -v len="${LEN}" -v fadir="${WORK}/fa" -v countf="${WORK}/counts.tsv" '
     function die(msg) { print "ERROR: " msg > "/dev/stderr"; failed = 1; exit 1 }
     function iupac(a, b,   s) {
@@ -178,7 +194,7 @@ while read -r S; do
     [[ -s "${F}" ]] || { echo "ERROR: no consensus for ${S}"; exit 1; }
     L=$(awk 'NR > 1 {n += length($0)} END {print n + 0}' "${F}")
     [[ "${L}" -eq "${LEN}" ]] || { echo "ERROR: ${S} consensus is ${L} bp, expected ${LEN}"; exit 1; }
-done < "${SAMPLES}"
+done < "${SAMPLE_LIST}"
 NBAD=$(awk -F'\t' 'NR > 1 && $2 + $4 != $5' "${WORK}/counts.tsv" | wc -l)
 [[ "${NBAD}" -eq 0 ]] || { echo "ERROR: callable + N differs from the length for ${NBAD} individuals"; exit 1; }
 
@@ -197,7 +213,7 @@ fi
 while read -r S; do
     mkdir -p "${OUTDIR}/${S}"
     mv "${WORK}/fa/${S}.fa" "${OUTDIR}/${S}/${CHRNAME}.fa"
-done < "${SAMPLES}"
+done < "${SAMPLE_LIST}"
 mv "${WORK}/counts.tsv" "${OUTDIR}/counts/${CHRNAME}.tsv"
 
 set +eu +o pipefail

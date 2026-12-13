@@ -1,22 +1,37 @@
-### Author: Zachary G. MacDonald (zmacdona@ucr.edu)
-### Claude (Anthropic) was used to standardize formatting and annotation across all scripts.
-
-### The folder holding the analysis tree that the paths below are relative to.
-### Set QUINO_DATA to that folder, or run with it as the working directory.
-DATA <- Sys.getenv("QUINO_DATA", ".")
-setwd(DATA)
+# Author: Zachary G. MacDonald (zmacdona@ucr.edu)
+# Claude (Anthropic) was used to standardize formatting and annotation across all scripts.
+#
+# rda_ordination_figure.R. Draws the redundancy analysis ordination of the
+# genotype-environment association: individuals on the first two constrained
+# axes, colored by locality elevation, with the environmental predictors as
+# vectors.
+#
+# Inputs:  $OUT_DIR/paper_data/gea_rda_site_scores.csv, $OUT_DIR/paper_data/gea_rda_biplot_scores.csv,
+#          $OUT_DIR/paper_data/metadata_individuals.csv
+# Outputs: $OUT_DIR/figures/GEA/quino_gea_rda.{pdf,jpg}
+# Usage:   Rscript rda_ordination_figure.R
 
 ### Supplementary figure for the genotype-environment association: the
 ### redundancy analysis ordination, individuals on the first two constrained
-### axes coloured by locality elevation, with the environmental predictors as
+### axes colored by locality elevation, with the environmental predictors as
 ### vectors. One panel, so no panel letter.
 
 ### Paths
-PAPER     <- "Euphydryas/quino/data/paper_data"
+### Every path is built from the repository folder, which holds this script
+### and figure_common.R, and from OUT_DIR, under which the packaged paper_data
+### are read and every figure and table is written.
+script_dir <- function() {
+  a <- grep("^--file=", commandArgs(FALSE), value = TRUE)
+  if (length(a)) dirname(normalizePath(sub("^--file=", "", a[1]))) else getwd()
+}
+REPO     <- script_dir()
+OUT_DIR  <- Sys.getenv("OUT_DIR",  file.path(REPO, "results"))
+
+PAPER     <- file.path(OUT_DIR, "paper_data")
 SITE_CSV  <- file.path(PAPER, "gea_rda_site_scores.csv")
 BIPLOT    <- file.path(PAPER, "gea_rda_biplot_scores.csv")
 IND_CSV   <- file.path(PAPER, "metadata_individuals.csv")
-FIG_DIR   <- "Euphydryas/quino/figures/GEA"
+FIG_DIR   <- file.path(OUT_DIR, "figures", "GEA")
 
 ### the elevation ramp used by every other figure, warm low and cool high
 RAMP <- colorRampPalette(c("#C57B57", "#E0C097", "#A9B7C0", "#5B7C99"))
@@ -28,11 +43,7 @@ dir.create(FIG_DIR,   showWarnings = FALSE, recursive = TRUE)
 
 ### figure_common.R holds save_fig, which writes every figure as a PDF and a
 ### JPEG, and sits beside this script.
-SCRIPT_DIR <- local({
-  a <- grep("^--file=", commandArgs(FALSE), value = TRUE)
-  if (length(a)) dirname(sub("^--file=", "", a[1])) else "."
-})
-source(file.path(Sys.getenv("SCRIPT_DIR", SCRIPT_DIR), "figure_common.R"))
+source(file.path(REPO, "figure_common.R"))
 
 ### readable names for the predictors, matching the other tables
 pretty_var <- function(x) {
@@ -49,9 +60,8 @@ pretty_var <- function(x) {
 st  <- read.csv(SITE_CSV,  stringsAsFactors = FALSE)
 bp  <- read.csv(BIPLOT,    stringsAsFactors = FALSE)
 ind <- read.csv(IND_CSV,   stringsAsFactors = FALSE)
-if ("location_ID.x" %in% names(ind)) names(ind)[names(ind) == "location_ID.x"] <- "location_ID"
 
-### individuals coloured by the elevation of their locality
+### individuals colored by the elevation of their locality
 st$elev   <- ind$elev_m[match(st$sample, ind$sample)]
 elev_rng  <- range(ind$elev_m)
 pal       <- RAMP(NCOL)
@@ -78,7 +88,7 @@ panel_a <- function(cex_lab = 1.35, cex_axis = 1.1) {
        col = "grey10")
   
   ### the points carry elevation, so the panel needs its own scale: a short
-  ### horizontal bar in the bottom right corner, labelled at both ends
+  ### horizontal bar in the bottom right corner, labeled at both ends
   u  <- par("usr")
   x0 <- u[1] + 0.58 * diff(u[1:2]); x1 <- u[1] + 0.94 * diff(u[1:2])
   y0 <- u[3] + 0.07 * diff(u[3:4]); y1 <- y0 + 0.030 * diff(u[3:4])

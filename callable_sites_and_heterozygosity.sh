@@ -1,12 +1,13 @@
 #!/usr/bin/env bash
 # Author: Zachary G. MacDonald (zmacdona@ucr.edu)
 # Claude (Anthropic) was used to standardize formatting and annotation across all scripts.
-
-# ============================================================
-#  callable_sites_and_heterozygosity.sh. Per-individual callable sites,
-# heterozygosity, and callable intervals, from the masked Quino call set
-# (genotype_and_site_filters.sh).
 #
+# callable_sites_and_heterozygosity.sh. Counts each individual's callable sites, heterozygous, homozygous reference, and homozygous alternate genotypes per autosome, writes its exact callable intervals as BED files, and sums the counts into genome-wide heterozygosity (het / callable).
+#
+# Inputs:  $OUT_DIR/masked/<chr>.quino_masked.vcf.gz (+.tbi) and $OUT_DIR/masked/stats/<chr>.genotypes.tsv (from genotype_and_site_filters.sh), $KEEP (default <repo>/inputs/sample_list_quino.txt), ${REFERENCE}.fai, <repo>/inputs/chromosomes.txt
+# Outputs: $OUT_DIR/callable/counts/<chr>.callable_het.tsv (per autosome), $OUT_DIR/callable/bed/<sample>.<chr>.bed (per individual, per autosome), $OUT_DIR/callable/heterozygosity.tsv (genome-wide)
+# Usage:   bash callable_sites_and_heterozygosity.sh [chromosome | combine]   (with no argument, every autosome in inputs/chromosomes.txt in turn, chrZ skipped, then combine)
+
 # All masking (depth bounds, GQ, non-SNP alleles, QUAL, duplicate positions)
 # is applied once in genotype_and_site_filters.sh, so a genotype that survives
 # there is callable, and nothing is re-filtered here.
@@ -18,9 +19,10 @@
 #              in Quino
 #   hom_alt    two copies of the same non-reference allele
 # Heterozygosity is het / callable. It is a ratio, so it is summed over the
-# genome, not averaged over chromosomes. Each array task writes counts for one
-# autosome; MODE=combine (run once, after every task) sums them into the
-# genome-wide table and checks that all autosomes are present.
+# genome, not averaged over chromosomes. A run with a chromosome argument
+# writes counts for that autosome; "combine" (run once, after every autosome)
+# sums them into the genome-wide table and checks that all autosomes are
+# present.
 #
 # Callable intervals. One BED per individual per autosome, 0-based and
 # half-open, contiguous callable positions merged. BCFtools/RoH has no mask
@@ -29,36 +31,49 @@
 #
 # Checks. The masked call set holds one record per position and single-base
 # alleles only; anything else means the input is not output of
-# genotype_and_site_filters.sh, and stops the task. Each individual's callable
+# genotype_and_site_filters.sh, and stops the run. Each individual's callable
 # count must equal the "kept" count genotype_and_site_filters.sh wrote for
 # that chromosome, and the summed length of its BED intervals must equal its
 # callable count. bcftools stderr is captured, since bcftools 1.22 can report
 # a read error and exit 0. Outputs are written to a temporary directory and
 # moved into place only after all checks pass.
 #
-# Settings can be overridden from the environment: CHROMS, FAI, KEEP,
-# MASKED, OUTDIR, CHRNAME, MODE, NAUTO, and EXPECT. The defaults are the
-# production values.
-# OUTPUTS
-#   outputs/callable/counts/<chr>.callable_het.tsv   per autosome
-#   outputs/callable/bed/<sample>.<chr>.bed          per individual, per autosome
-#   outputs/callable/heterozygosity.tsv              genome-wide (MODE=combine)
-# ============================================================
+# Settings can be overridden from the environment: KEEP, NAUTO, and EXPECT.
+# The defaults are the values used for the published results.
 
 
 set -euo pipefail
-BASE="${BASE:-..}"   # project root; override with BASE=/path
-CHROMS="${CHROMS:-${BASE}/all_sites/chromosomes.txt}"
-FAI="${FAI:-${BASE}/reference/ilEupEdit1.0.hap1.fna.fai}"
-KEEP="${KEEP:-${BASE}/outputs/quino_keep.txt}"
-MASKED="${MASKED:-${BASE}/outputs/masked}"
-OUTDIR="${OUTDIR:-${BASE}/outputs/callable}"
-MODE="${MODE:-chrom}"
+REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+DATA_DIR="${DATA_DIR:-${REPO}/data}"
+OUT_DIR="${OUT_DIR:-${REPO}/results}"
+REFERENCE="${REFERENCE:-${DATA_DIR}/reference/ilEupEdit1.0.hap1.fna}"
+CHROMS="${REPO}/inputs/chromosomes.txt"
+FAI="${REFERENCE}.fai"
+KEEP="${KEEP:-${REPO}/inputs/sample_list_quino.txt}"
+MASK_DIR="${OUT_DIR}/masked"
+CALL_DIR="${OUT_DIR}/callable"
 NAUTO="${NAUTO:-30}"
 EXPECT="${EXPECT:-59}"
 
+# With no argument, process every autosome in the list in turn, stopping at
+# the first failure, then combine. "combine" as the argument runs only the
+# combining step; any other argument names one autosome.
+if [[ $# -eq 0 ]]; then
+    [[ -s "${CHROMS}" ]] || { echo "ERROR: missing ${CHROMS}"; exit 1; }
+    for C in $(awk '{sub(/\r$/, "")} NF && $1 != "chrZ" {print $1}' "${CHROMS}"); do
+        bash "${BASH_SOURCE[0]}" "${C}" || { echo "ERROR: ${C} failed"; exit 1; }
+    done
+    bash "${BASH_SOURCE[0]}" combine || { echo "ERROR: combine failed"; exit 1; }
+    exit 0
+fi
+if [[ "$1" == "combine" ]]; then
+    MODE=combine
+else
+    MODE=chrom
+    CHRNAME="$1"
+fi
+
 echo "Started: $(date)"
-echo "Host:    $(hostname)"
 
 command -v bcftools > /dev/null 2>&1 || { echo "ERROR: bcftools not on PATH"; exit 1; }
 for F in "${CHROMS}" "${KEEP}" "${FAI}"; do
@@ -67,24 +82,22 @@ done
 NKEEP=$(wc -l < "${KEEP}")
 [[ "${NKEEP}" -eq "${EXPECT}" ]] || { echo "ERROR: ${KEEP} has ${NKEEP} names, expected ${EXPECT}"; exit 1; }
 
-mkdir -p "${OUTDIR}/counts" "${OUTDIR}/bed"
-WORK=$(mktemp -d "${OUTDIR}/.work.XXXXXX")
+mkdir -p "${CALL_DIR}/counts" "${CALL_DIR}/bed"
+WORK=$(mktemp -d "${CALL_DIR}/.work.XXXXXX")
 trap 'rm -rf "${WORK}"' EXIT
 
 # Autosomes in list order, chrZ skipped
 awk '{sub(/\r$/, "")} NF && $1 != "chrZ" {print $1 "\t" $2}' "${CHROMS}" > "${WORK}/autosomes.tsv"
 
-# ============================================================
-# MODE=combine: genome-wide table from the per-autosome counts
-# ============================================================
+# combine: genome-wide table from the per-autosome counts
 
 if [[ "${MODE}" == "combine" ]]; then
     NA=$(wc -l < "${WORK}/autosomes.tsv")
     [[ "${NA}" -eq "${NAUTO}" ]] || { echo "ERROR: ${NA} autosomes in ${CHROMS}, expected ${NAUTO}"; exit 1; }
     FILES=()
     while read -r C S; do
-        F="${OUTDIR}/counts/${C}.callable_het.tsv"
-        [[ -s "${F}" ]] || { echo "ERROR: missing ${F}; has every array task finished?"; exit 1; }
+        F="${CALL_DIR}/counts/${C}.callable_het.tsv"
+        [[ -s "${F}" ]] || { echo "ERROR: missing ${F}; has every autosome been processed?"; exit 1; }
         FILES+=("${F}")
     done < "${WORK}/autosomes.tsv"
     AUTOLEN=$(awk 'NR==FNR {s[$2]; next} ($1 in s) {t += $2} END {print t + 0}' "${WORK}/autosomes.tsv" "${FAI}")
@@ -111,36 +124,27 @@ if [[ "${MODE}" == "combine" ]]; then
 
     NROW=$(( $(wc -l < "${WORK}/heterozygosity.tsv") - 1 ))
     [[ "${NROW}" -eq "${NKEEP}" ]] || { echo "ERROR: ${NROW} rows, expected ${NKEEP}"; exit 1; }
-    mv "${WORK}/heterozygosity.tsv" "${OUTDIR}/heterozygosity.tsv"
+    mv "${WORK}/heterozygosity.tsv" "${CALL_DIR}/heterozygosity.tsv"
 
     set +eu +o pipefail
     echo
     echo "autosomes combined: ${#FILES[@]}, autosome length ${AUTOLEN} bp"
     awk -F'\t' 'NR>1 {c+=$2; h+=$3; n++; if (n==1 || $6>mx) {mx=$6; mxs=$1}; if (n==1 || $6<mn) {mn=$6; mns=$1}}
          END {printf "individuals %d; mean callable %.0f bp; pooled het/callable %.6f\nhighest %s %.6f\nlowest  %s %.6f\n", n, c/n, h/c, mxs, mx, mns, mn}' \
-        "${OUTDIR}/heterozygosity.tsv"
-    echo "Wrote ${OUTDIR}/heterozygosity.tsv"
+        "${CALL_DIR}/heterozygosity.tsv"
+    echo "Wrote ${CALL_DIR}/heterozygosity.tsv"
     echo "Finished: $(date)"
     exit 0
 fi
 
-[[ "${MODE}" == "chrom" ]] || { echo "ERROR: MODE must be chrom or combine"; exit 1; }
+# One autosome
 
-# ============================================================
-# MODE=chrom: one autosome
-# ============================================================
-
-if [[ -z "${CHRNAME:-}" ]]; then
-    TASK="${SLURM_ARRAY_TASK_ID:?ERROR: no SLURM_ARRAY_TASK_ID and no CHRNAME}"
-    CHRNAME=$(awk -v t="${TASK}" 'NR == t {print $1}' "${WORK}/autosomes.tsv")
-    [[ -n "${CHRNAME}" ]] || { echo "ERROR: no autosome number ${TASK} in ${CHROMS}"; exit 1; }
-fi
 [[ "${CHRNAME}" != "chrZ" ]] || { echo "ERROR: chrZ is not genotyped"; exit 1; }
 SCAF=$(awk -v c="${CHRNAME}" '$1 == c {print $2}' "${WORK}/autosomes.tsv")
 [[ -n "${SCAF}" ]] || { echo "ERROR: ${CHRNAME} not in ${CHROMS}"; exit 1; }
 
-IN="${MASKED}/${CHRNAME}.quino_masked.vcf.gz"
-GSTATS="${MASKED}/stats/${CHRNAME}.genotypes.tsv"
+IN="${MASK_DIR}/${CHRNAME}.quino_masked.vcf.gz"
+GSTATS="${MASK_DIR}/stats/${CHRNAME}.genotypes.tsv"
 for F in "${IN}" "${IN}.tbi" "${GSTATS}"; do
     [[ -s "$F" ]] || { echo "ERROR: missing $F"; exit 1; }
 done
@@ -215,9 +219,7 @@ done
 [[ "${FAIL}" -eq 0 ]] || exit 1
 echo "counted $(date +%T)"
 
-# ------------------------------------------------------------
 # Checks
-# ------------------------------------------------------------
 
 NROW=$(( $(wc -l < "${WORK}/raw_counts.tsv") - 1 ))
 [[ "${NROW}" -eq "${NKEEP}" ]] || { echo "ERROR: counts for ${NROW} of ${NKEEP} individuals"; exit 1; }
@@ -240,8 +242,8 @@ NBED=$(ls "${WORK}/bed" | wc -l)
 cut -f1-6 "${WORK}/raw_counts.tsv" > "${WORK}/counts.tsv"
 
 # All checks passed: move into place
-for B in "${WORK}"/bed/*.bed; do mv "${B}" "${OUTDIR}/bed/"; done
-mv "${WORK}/counts.tsv" "${OUTDIR}/counts/${CHRNAME}.callable_het.tsv"
+for B in "${WORK}"/bed/*.bed; do mv "${B}" "${CALL_DIR}/bed/"; done
+mv "${WORK}/counts.tsv" "${CALL_DIR}/counts/${CHRNAME}.callable_het.tsv"
 
 set +eu +o pipefail
 echo
@@ -250,7 +252,7 @@ SCAFLEN=$(awk -v s="${SCAF}" '$1 == s {print $2}' "${FAI}")
 NREC=$(awk -F'\t' 'NR==2 {print $8}' "${WORK}/raw_counts.tsv")
 awk -F'\t' -v L="${SCAFLEN}" -v r="${NREC}" 'NR>1 {c+=$2; h+=$3; n++} END {
       printf "individuals %d; records %d; mean callable %.0f bp (%.3f of %d); pooled het/callable %.6f\n", n, r, c/n, (c/n)/L, L, (c ? h/c : 0) }' \
-    "${OUTDIR}/counts/${CHRNAME}.callable_het.tsv"
-echo "Wrote ${OUTDIR}/counts/${CHRNAME}.callable_het.tsv"
-echo "Wrote ${NBED} BED files to ${OUTDIR}/bed"
+    "${CALL_DIR}/counts/${CHRNAME}.callable_het.tsv"
+echo "Wrote ${CALL_DIR}/counts/${CHRNAME}.callable_het.tsv"
+echo "Wrote ${NBED} BED files to ${CALL_DIR}/bed"
 echo "Finished: $(date)"

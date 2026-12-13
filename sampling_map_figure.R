@@ -1,30 +1,52 @@
-### Author: Zachary G. MacDonald (zmacdona@ucr.edu)
-### Claude (Anthropic) was used to standardize formatting and annotation across all scripts.
+# Author: Zachary G. MacDonald (zmacdona@ucr.edu)
+# Claude (Anthropic) was used to standardize formatting and annotation across all scripts.
+#
+# sampling_map_figure.R. Maps of the sequenced Quino individuals, colored by
+# elevation as in the PCA figure, over satellite imagery with Euphydryas
+# editha GBIF records and USFWS Quino records, over present-day habitat
+# suitability, and as an extent indicator for California.
+#
+# Inputs:  $OUT_DIR/tables/quino_PCA.csv and $OUT_DIR/tables/quino_PC_clusters.csv
+#          (from pca_and_permutation_test.R);
+#          $OUT_DIR/sdm/predictions/full_host_random_present.tif;
+#          $DATA_DIR/map/USWFS_occurrences_quino.csv;
+#          $DATA_DIR/map/Euphydryas_editha_gbif.csv (downloaded from GBIF into
+#          $DATA_DIR/map/ if absent, together with gbif_download_key.txt and
+#          gbif_citation.txt);
+#          $DATA_DIR/map/ca_state_boundary/CA_State_TIGER2016.shp and
+#          $DATA_DIR/map/Natural_Earth_data/ne_10m_admin_1_states_provinces/ne_10m_admin_1_states_provinces.shp;
+#          Esri World Imagery tiles, downloaded with maptiles if not cached
+# Outputs: $OUT_DIR/figures/map/quino_map_satellite, quino_map_satellite_years_since,
+#          quino_map_suitability, and quino_map_extent_indicator (each .pdf and
+#          .jpg, with and without a scale bar); cached satellite imagery in
+#          $OUT_DIR/figures/map/
+# Usage:   Rscript sampling_map_figure.R
 
-################################################################################
 ### Euphydryas editha quino Figure 1 map
 ### Satellite imagery, Euphydryas editha GBIF records, USFWS Quino records,
-### and the sequenced individuals coloured by elevation as in the PCA figure
-################################################################################
+### and the sequenced individuals colored by elevation as in the PCA figure
 
 library(terra)
 library(data.table)
 
-### The folder holding the analysis tree that the paths below are relative to.
-### Set QUINO_DATA to that folder, or run with it as the working directory.
-DATA <- Sys.getenv("QUINO_DATA", ".")
-setwd(DATA)
+script_dir <- function() {
+  a <- grep("^--file=", commandArgs(FALSE), value = TRUE)
+  if (length(a)) dirname(normalizePath(sub("^--file=", "", a[1]))) else getwd()
+}
+REPO     <- script_dir()
+DATA_DIR <- Sys.getenv("DATA_DIR", file.path(REPO, "data"))
+OUT_DIR  <- Sys.getenv("OUT_DIR",  file.path(REPO, "results"))
 
-PCA_CSV   <- "Euphydryas/quino/results/quino_PCA.csv"     ### written by pca_and_permutation_test.R
-CLUST_CSV <- "Euphydryas/quino/results/quino_PC_clusters.csv"   ### the PCA subgroups, same script
-USFWS_CSV <- "Euphydryas/quino/USWFS_occurrences_quino.csv"
-GBIF_DIR  <- "Euphydryas/GBIF"
-GBIF_CSV  <- file.path(GBIF_DIR, "Euphydryas_editha_gbif.csv")  ### same file as sdm_scripts/species_distribution_models.R
-SDM_TIF   <- "Euphydryas/quino/full_host_random_present.tif"   ### present-day suitability, from the species distribution modeling
-SPATIAL_DIR <- Sys.getenv("QUINO_SPATIAL", file.path(DATA, "spatial"))   ### state and country outlines, and the cached satellite imagery
+PCA_CSV   <- file.path(OUT_DIR, "tables", "quino_PCA.csv")           ### written by pca_and_permutation_test.R
+CLUST_CSV <- file.path(OUT_DIR, "tables", "quino_PC_clusters.csv")   ### the PCA subgroups, same script
+USFWS_CSV <- file.path(DATA_DIR, "map", "USWFS_occurrences_quino.csv")
+GBIF_DIR  <- file.path(DATA_DIR, "map")
+GBIF_CSV  <- file.path(GBIF_DIR, "Euphydryas_editha_gbif.csv")
+SDM_TIF   <- file.path(OUT_DIR, "sdm", "predictions", "full_host_random_present.tif")   ### present-day suitability, from species_distribution_models.R
+SPATIAL_DIR <- file.path(DATA_DIR, "map")   ### state and country outlines
 CA_SHP    <- file.path(SPATIAL_DIR, "ca_state_boundary/CA_State_TIGER2016.shp")
 STATES    <- file.path(SPATIAL_DIR, "Natural_Earth_data/ne_10m_admin_1_states_provinces/ne_10m_admin_1_states_provinces.shp")
-map_dir   <- "Euphydryas/quino/figures/map"
+map_dir   <- file.path(OUT_DIR, "figures", "map")
 dir.create(map_dir, recursive=TRUE, showWarnings=FALSE)
 dir.create(GBIF_DIR, recursive=TRUE, showWarnings=FALSE)
 
@@ -54,17 +76,17 @@ satellite_cache <- file.path(map_dir, sprintf("satellite_background_zoom%d_3310.
 ### the cached imagery itself is left unchanged
 SAT_BRIGHTEN    <- 1.15
 
-### Elevation colours, identical to the PCA figure
+### Elevation colors, identical to the PCA figure
 RAMP <- colorRampPalette(c("#C57B57", "#E0C097", "#A9B7C0", "#5B7C99"))
 NCOL <- 100
 
-### Suitability colours, as in the SDM script
+### Suitability colors
 suit_cols <- hcl.colors(100, "Greens", rev=TRUE)
 
 gbif_col  <- "forestgreen"
 usfws_col <- "maroon"
 
-### Second satellite figure: USFWS records coloured by years since a Quino was
+### Second satellite figure: USFWS records colored by years since a Quino was
 ### last recorded at that location, counted back from REF_YEAR; chartreuse (newest) to red (oldest)
 REF_YEAR    <- 2026
 since_brks  <- c(-Inf, 5, 10, 15, 20, Inf)
@@ -75,7 +97,7 @@ since_labs  <- c(paste("<=", since_brks[2]),
                  paste0(since_brks[2:(nb - 1)] + 1, "-", since_brks[3:nb]),
                  paste(">", since_brks[nb]))
 since_leg   <- c(list(bquote("" <= .(since_brks[2]))), as.list(since_labs[-1]))
-since_alpha <- 0.7   ### opacity of the year colours
+since_alpha <- 0.7   ### opacity of the year colors
 since_cols  <- adjustcolor(colorRampPalette(c("chartreuse", "red"))(length(since_labs)),
                            alpha.f=since_alpha)   ### newest to oldest
 rec_cex   <- 0.45   ### record points, on the map and in the legend
@@ -85,11 +107,7 @@ since_halo_cex <- 0.55   ### white disc drawn under each record point, years-sin
 
 ### figure_common.R holds save_fig, which writes every figure as a PDF and a
 ### JPEG, and sits beside this script.
-SCRIPT_DIR <- local({
-  a <- grep("^--file=", commandArgs(FALSE), value = TRUE)
-  if (length(a)) dirname(sub("^--file=", "", a[1])) else "."
-})
-source(file.path(Sys.getenv("SCRIPT_DIR", SCRIPT_DIR), "figure_common.R"))
+source(file.path(REPO, "figure_common.R"))
 
 ### Every map is written with and without its scale bar; the second copy carries
 ### "_no_scalebar" in its name. The draw functions check show_sbar
@@ -104,9 +122,7 @@ save_both <- function(path_no_ext, width, height, draw) {
 }
 
 
-################################################################################
-### Sequenced individuals, coloured by elevation as in the PCA
-################################################################################
+### Sequenced individuals, colored by elevation as in the PCA
 
 quino_seq <- fread(PCA_CSV)
 cat("Sequenced individuals:", nrow(quino_seq), "\n")
@@ -124,9 +140,7 @@ quino_seq.sp   <- vect(quino_seq, geom=c("lon", "lat"), crs="EPSG:4326", keepgeo
 quino_seq_proj <- project(quino_seq.sp, custom_projection)
 
 
-################################################################################
 ### PCA subgroup outlines
-################################################################################
 
 quino_clust <- fread(CLUST_CSV)
 quino_seq_proj$cluster <- quino_clust$cluster[match(quino_seq_proj$sample, quino_clust$sample)]
@@ -142,9 +156,7 @@ clust_hulls <- do.call(rbind, lapply(sort(unique(quino_seq_proj$cluster)), funct
 }))
 
 
-################################################################################
 ### Final map extent: sequenced individuals plus 50 km
-################################################################################
 
 map_extent_polygon_proj <- buffer(convHull(quino_seq_proj), extent_buffer_m)
 map_extent_proj         <- ext(map_extent_polygon_proj)
@@ -153,11 +165,9 @@ map_extent_proj         <- ext(map_extent_polygon_proj)
 fact <- (map_extent_proj[4] - map_extent_proj[3]) / (map_extent_proj[2] - map_extent_proj[1])
 
 
-################################################################################
 ### GBIF records, coordinate uncertainty 300 m or less
-### The same download as the SDM script. occ_download needs GBIF_USER, GBIF_PWD,
-### and GBIF_EMAIL in ~/.Renviron, and is skipped when the file is on disk.
-################################################################################
+### occ_download needs GBIF_USER, GBIF_PWD, and GBIF_EMAIL set in .Renviron, and
+### is skipped when the file is on disk.
 
 key_file <- file.path(GBIF_DIR, "gbif_download_key.txt")
 
@@ -202,9 +212,7 @@ editha_gbif_proj <- crop(project(editha_gbif.sp, custom_projection), map_extent_
 cat("GBIF records within the map:", nrow(editha_gbif_proj), "\n")
 
 
-################################################################################
 ### USFWS Quino records
-################################################################################
 
 quino_usfws_raw <- fread(USFWS_CSV)
 
@@ -212,24 +220,24 @@ quino_usfws_raw <- fread(USFWS_CSV)
 ### attribute columns do not stay with their vertices: they repeat in blocks,
 ### so rows 1 to N carry the attributes of records 1 to N, while record p's
 ### vertices are rows 64(p - 1) + 1 to 64p. Each record is rebuilt as its own
-### attributes at the centre of its own circle. Both facts are checked.
+### attributes at the center of its own circle. Both facts are checked.
 N_VERT <- 64
 N_REC  <- uniqueN(quino_usfws_raw$GlobalID)
 if (nrow(quino_usfws_raw) != N_VERT * N_REC ||
     !all(quino_usfws_raw$GlobalID == rep(quino_usfws_raw$GlobalID[1:N_REC], N_VERT)))
   stop("USFWS file is not in the expected 64-vertex layout; check it before mapping")
 quino_usfws_raw[, rec := (.I - 1) %/% N_VERT + 1]
-centres <- quino_usfws_raw[, .(lon = mean(lon), lat = mean(lat),
+centers <- quino_usfws_raw[, .(lon = mean(lon), lat = mean(lat),
                                diam_m = max(dist(cbind(
                                  (lon - mean(lon)) * 111320 * cos(mean(lat) * pi / 180),
                                  (lat - mean(lat)) * 110540)))), by = rec]
 cat("USFWS records:", N_REC, "| circle diameters (m):",
-    paste(round(range(centres$diam_m)), collapse = " to "), "\n")
+    paste(round(range(centers$diam_m)), collapse = " to "), "\n")
 quino_usfws <- cbind(quino_usfws_raw[1:N_REC, !c("lon", "lat", "rec")],
-                     centres[, .(lon, lat)])
+                     centers[, .(lon, lat)])
 cat("Records per year:\n"); print(table(quino_usfws$Year))
 
-### One point per location: records at the same circle centre share a location,
+### One point per location: records at the same circle center share a location,
 ### and the location takes the year of its most recent record
 quino_usfws[, loc_key := paste(round(lon, 5), round(lat, 5))]
 usfws_loc <- quino_usfws[, .(lon = lon[1], lat = lat[1], last_year = max(Year)), by = loc_key]
@@ -247,17 +255,13 @@ quino_usfws_proj <- crop(project(quino_usfws.sp, custom_projection), map_extent_
 cat("USFWS locations within the map:", nrow(quino_usfws_proj), "\n")
 
 
-################################################################################
 ### State and country boundaries
-################################################################################
 
 states_provinces <- vect(STATES)
 states_proj      <- crop(project(states_provinces, custom_projection), map_extent_proj)
 
 
-################################################################################
 ### Satellite background (cached)
-################################################################################
 
 if (file.exists(satellite_cache)) {
   
@@ -294,9 +298,7 @@ cat("Imagery credit, for the caption: Tiles (c) Esri - Source: Esri, i-cubed, US
     "AEX, GeoEye, Getmapping, Aerogrid, IGN, IGP, UPR-EGP, and the GIS User Community\n")
 
 
-################################################################################
 ### The suitability surface from the species distribution modeling, projected to the map
-################################################################################
 
 suit      <- rast(SDM_TIF)
 ### The suitability surface is in EPSG:3310, the map's projection, so it is only
@@ -308,9 +310,7 @@ suit_rng  <- as.numeric(global(suit_proj, "range", na.rm=TRUE))
 cat("Suitability range within the map:", round(suit_rng, 3), "\n")
 
 
-################################################################################
-### Points, legend, and scale bar, shared by both figures
-################################################################################
+### Points, legend, and scale bar, shared by the satellite and suitability maps
 
 ### 10 km scale bar on the years-since figure
 sb10_cex       <- 0.96   ### label size (terra default 0.8)
@@ -324,8 +324,8 @@ since_leg_pt    <- 1.56   ### USFWS class points in that legend, 56% larger than
 
 ### Legend for the years-since figure, in one white box at bottom left. Two
 ### blocks, each a left-justified header one row above its points:
-### "Sequenced individuals" over three example points, the colours of the lowest,
-### middle, and highest elevations (the colours are continuous, these are not
+### "Sequenced individuals" over three example points, the colors of the lowest,
+### middle, and highest elevations (the colors are continuous, these are not
 ### classes), then "USFWS records (years ago)" over the classes in rows of three,
 ### read left to right. Returns the box like legend()$rect
 draw_since_legend <- function() {
@@ -337,7 +337,7 @@ draw_since_legend <- function() {
   ord <- as.vector(matrix(c(seq_len(n), rep(NA, ceiling(n / bin_ncol) * bin_ncol - n)),
                           ncol=bin_ncol, byrow=TRUE))
   bin_lab  <- as.expression(lapply(ord, function(i) if (is.na(i)) "" else since_leg[[i]]))
-  ### example elevations: both ends and the middle, coloured as the map points are
+  ### example elevations: both ends and the middle, colored as the map points are
   ex_elev  <- c(elev_rng[1], mean(elev_rng), elev_rng[2])
   ex_col   <- pal[cut(ex_elev, breaks=seq(elev_rng[1], elev_rng[2], length.out=NCOL + 1),
                       include.lowest=TRUE, labels=FALSE)]
@@ -381,13 +381,13 @@ draw_since_legend <- function() {
 
 draw_overlay <- function(by_since = FALSE) {
   
-  ### Occurrence records; by_since colours USFWS records by years since last
+  ### Occurrence records; by_since colors USFWS records by years since last
   ### recorded, with small white halos, and leaves out the GBIF records
   if (!by_since) {
     plot(quino_usfws_proj, add=TRUE, pch=21, bg=usfws_col, col="white", lwd=rec_lwd, cex=rec_cex)
     plot(editha_gbif_proj, add=TRUE, pch=21, bg=gbif_col,  col="white", lwd=rec_lwd, cex=rec_cex)
   } else {
-    ### all points in white first, then the smaller coloured points over them
+    ### all points in white first, then the smaller colored points over them
     usfws_xy <- crds(quino_usfws_proj)
     points(usfws_xy, pch=16, col="white", cex=since_halo_cex)
     points(usfws_xy, pch=16, col=since_cols[quino_usfws_proj$since_bin], cex=rec_cex)
@@ -444,9 +444,7 @@ draw_overlay <- function(by_since = FALSE) {
 }
 
 
-################################################################################
 ### Figure 1: satellite
-################################################################################
 
 draw_map <- function(by_since = FALSE) {
   
@@ -461,16 +459,14 @@ draw_map <- function(by_since = FALSE) {
 save_both(file.path(map_dir, "quino_map_satellite"),
           width=fig_height / fact, height=fig_height, draw_map)
 
-### Second version: USFWS records coloured by years since last recorded
+### Second version: USFWS records colored by years since last recorded
 save_both(file.path(map_dir, "quino_map_satellite_years_since"),
           width=fig_height / fact, height=fig_height, function() draw_map(by_since=TRUE))
 
 
-################################################################################
 ### Figure 2: suitability
 ### Suitability over the satellite image, so cells outside the suitability surface
 ### (ocean, beyond its extent) show the imagery rather than blank page
-################################################################################
 
 draw_suit <- function() {
   
@@ -483,7 +479,7 @@ draw_suit <- function() {
   
   draw_overlay()
   
-  ### Suitability colour bar, top right
+  ### Suitability color bar, top right
   usr <- par("usr")
   box_x <- usr[1] + c(0.66, 0.98) * diff(usr[1:2])
   bx    <- usr[1] + c(0.84, 0.89) * diff(usr[1:2])
@@ -505,12 +501,10 @@ cat(sprintf("Wrote quino_map_satellite, quino_map_satellite_years_since and quin
             map_dir, fig_height / fact, fig_height))
 
 
-################################################################################
 ### Extent indicator
 ### Satellite background and state boundaries over California plus 200 km, extended
 ### 20% farther south, with the Quino map extent outlined. Imagery at zoom 7,
 ### extended 15% north, cached
-################################################################################
 
 ### The southern edge is moved down by SOUTH_EXTRA of the extent's height, so the
 ### figure is taller; the imagery is cached under a name carrying that, since the
@@ -582,7 +576,7 @@ draw_indicator <- function() {
   lines(c(x0, x0 + sbar_m), c(y0, y0), lwd=sbar_lwd, col="black", xpd=TRUE)
   ### label halo: white copies of the label shifted around a full circle, then the
   ### black label on top. terra::halo leaves out the first eighth of the circle
-  ### (up and to the right), so its halo is thin there; this one is even all round,
+  ### (up and to the right), so its halo is thin there; this one is even all around,
   ### at the same radius terra::halo uses
   lab <- paste(sbar_m / 1000, "km")
   xo  <- sbar_text_halo * strwidth("A")

@@ -1,9 +1,30 @@
-### Author: Zachary G. MacDonald (zmacdona@ucr.edu)
-### Claude (Anthropic) was used to standardize formatting and annotation across all scripts.
+# Author: Zachary G. MacDonald (zmacdona@ucr.edu)
+# Claude (Anthropic) was used to standardize formatting and annotation across all scripts.
+#
+# assisted_migration_permutation_null.R. Permutation null for the
+# source-mixing result in Table S12: whether the reduction in genomic offset a
+# combination of two or three source localities gives over the best single
+# source exceeds that under environments permuted among localities, with both
+# RDAs refitted per permutation. Also writes the complete combinations table,
+# a climate-only analogue, the distance from the refuge target to the hull of
+# the sources, and the founder-level offset.
+#
+# Inputs:  $REFUGIA_TIF (projected refuge raster); $OUT_DIR/GEA/quino_gea.rds,
+#          $OUT_DIR/GEA/quino_gea.{bed,bim,fam}, and
+#          $OUT_DIR/GEA/quino_gea_pruned.{bed,bim,fam} (from gea_rda_lfmm.R);
+#          $OUT_DIR/donor_matching/donor_mixtures.csv (from
+#          assisted_migration_source_combinations.R);
+#          inputs/table_S12_published.csv (the published Table S12, checked
+#          against the observed reductions); $METADATA;
+#          $CLIMATE_DIR/climatena_300m_reduced.tif and
+#          $CLIMATE_DIR/ssp245_2071-2100.tif, ssp370_2071-2100.tif, and
+#          ssp585_2071-2100.tif
+# Outputs: $OUT_DIR/donor_matching/assisted_migration_combinations.csv,
+#          donor_mixing_null_test.csv, donor_mixing_climate_only.csv,
+#          donor_target_hull.csv, donor_founder_level_offset.csv,
+#          donor_mixing_null_draws.rds, and donor_mixing_identity_check.csv
+# Usage:   Rscript assisted_migration_permutation_null.R [NPERM]   (NPERM defaults to 999)
 
-### assisted_migration_permutation_null.R. Null test for the source-mixing
-### result in Table S12.
-###
 ### The question. A combination's offset is the offset of its mean climate,
 ### because the predicted position is linear in the environment. Whenever the
 ### sources bracket the target, averaging reduces the distance for geometric
@@ -20,17 +41,17 @@
 ### coefficients and axis weights.
 ###
 ### Units. The observed fit is made on the individual environments
-### standardised with the sample centre and scale (ctr and sdv), and deltas()
+### standardized with the sample center and scale (ctr and sdv), and deltas()
 ### and Zpatch are in those same units. The permuted environments are built
-### from the locality means of those standardised values and are not
-### restandardised, so the permuted coefficients apply to deltas() and Zpatch
+### from the locality means of those standardized values and are not
+### restandardized, so the permuted coefficients apply to deltas() and Zpatch
 ### exactly as the observed ones do. Individuals at one locality share its
 ### coordinates and therefore its environment, so the identity permutation
 ### reproduces the observed fit; the script checks this before running the
 ### null.
 ###
 ### The offset. The construction of assisted_migration_source_combinations.R
-### is reused: the same thinned pruned SNP set, the same standardisation, PC1
+### is reused: the same thinned pruned SNP set, the same standardization, PC1
 ### to PC3 conditioning, the first four constrained axes weighted by each
 ### model's own share of constrained variance, and the climate-only treatment
 ### of EVI_median and heatload. Because the climate-only target replaces the
@@ -42,40 +63,43 @@
 ### Checks before the null is run, each of which stops the script and writes
 ### nothing: the search reproduces the combinations
 ### assisted_migration_source_combinations.R saved; the observed reductions
-### reproduce the published Table S12 (TABLE_S12; the null columns are not
-### compared, since they depend on the null); and the identity permutation
-### reproduces the observed reductions.
+### reproduce the published Table S12 (read from
+### inputs/table_S12_published.csv; the null columns are not compared, since
+### they depend on the null); and the identity permutation reproduces the
+### observed reductions.
 ###
 ### Outputs include the combinations table: the best combination of each
 ### size, its offset, its reduction against the best single source, the null
 ### distribution, and the founder-level offset.
-###
-### Usage: Rscript assisted_migration_permutation_null.R OUT_DIR [NPERM]
 
 suppressPackageStartupMessages({library(terra); library(vegan); library(genio); library(quadprog)})
-BASE <- Sys.getenv("BASE", "..")
-OUTPUTS   <- file.path(BASE, "outputs")
+script_dir <- function() {
+  a <- grep("^--file=", commandArgs(FALSE), value = TRUE)
+  if (length(a)) dirname(normalizePath(sub("^--file=", "", a[1]))) else getwd()
+}
+REPO        <- script_dir()
+DATA_DIR    <- Sys.getenv("DATA_DIR", file.path(REPO, "data"))
+OUT_DIR     <- Sys.getenv("OUT_DIR",  file.path(REPO, "results"))
+METADATA    <- Sys.getenv("METADATA", file.path(DATA_DIR, "sample_metadata.csv"))
+CLIMATE_DIR <- Sys.getenv("CLIMATE_DIR", file.path(DATA_DIR, "climate"))
+### The projected refuge raster, from the distribution modeling.
+REFUGIA_TIF <- Sys.getenv("REFUGIA_TIF", file.path(DATA_DIR, "refugia_TSS_futures_mess0.tif"))
 args <- commandArgs(trailingOnly = TRUE)
-if (!length(args)) stop("usage: assisted_migration_permutation_null.R OUT_DIR [NPERM]")
-OUT   <- args[1]
-NPERM <- if (length(args) >= 2) as.integer(args[2]) else 999L
+OUT   <- file.path(OUT_DIR, "donor_matching")
+NPERM <- if (length(args) >= 1) as.integer(args[1]) else 999L
 SEED  <- 20261204L
-### Where assisted_migration_source_combinations.R put its results. The same
-### directory by default, so the two steps chain without configuration.
-DONOR <- Sys.getenv("DONOR_DIR", OUT)
+### Where assisted_migration_source_combinations.R put its results: the same
+### folder, so the two steps chain without configuration.
+DONOR <- OUT
 ### The published Table S12, for the check on the observed reductions
-TABLE_S12 <- Sys.getenv("TABLE_S12", file.path(OUTPUTS, "donor_matching/donor_mixing_null_test.csv"))
+S12_CSV <- file.path(REPO, "inputs", "table_S12_published.csv")
 dir.create(OUT, recursive = TRUE, showWarnings = FALSE)
 
-SDM <- Sys.getenv("SDM_DIR", "../sdm")
-PRESENT <- file.path(SDM, "ccgp/predictors/final_predictors/climatena_300m_reduced.tif")
-SCEN <- c(ssp245 = file.path(SDM, "climatena_data/ssp245_2071-2100.tif"),
-          ssp370 = file.path(SDM, "climatena_data/ssp370_2071-2100.tif"),
-          ssp585 = file.path(SDM, "climatena_data/ssp585_2071-2100.tif"))
-### The projected refuge raster, from the distribution modeling. It is not in
-### this repository; point REFUGIA_TIF at it.
-REFUGIA <- Sys.getenv("REFUGIA_TIF",
-                      file.path(BASE, "data/future_refugia/refugia_TSS_futures_mess0.tif"))
+PRESENT <- file.path(CLIMATE_DIR, "climatena_300m_reduced.tif")
+SCEN <- c(ssp245 = file.path(CLIMATE_DIR, "ssp245_2071-2100.tif"),
+          ssp370 = file.path(CLIMATE_DIR, "ssp370_2071-2100.tif"),
+          ssp585 = file.path(CLIMATE_DIR, "ssp585_2071-2100.tif"))
+REFUGIA <- REFUGIA_TIF
 USE <- c(continentality="Normal_1991_2020_TD", temp_winter="Normal_1991_2020_Tave_wt",
          temp_summer="Normal_1991_2020_Tave_sm", precip_winter="Normal_1991_2020_PPT_wt",
          precip_summer="Normal_1991_2020_PPT_sm", EVI_median="EVI", heatload="heatload_unmasked")
@@ -88,11 +112,11 @@ TAG <- c(ssp245="SSP245", ssp370="SSP370", ssp585="SSP585")
 
 ### inputs, built as gea_rda_lfmm.R and assisted_migration_source_combinations.R build them
 
-gea <- readRDS(file.path(OUTPUTS, "GEA/quino_gea.rds"))
+gea <- readRDS(file.path(OUT_DIR, "GEA/quino_gea.rds"))
 present <- rast(PRESENT)[[USE]]; names(present) <- names(USE)
 build_future <- function(f) { pr <- rast(f); cl <- pr[[CMAP]]; names(cl) <- names(CMAP)
   c(cl, present[[HELD]])[[names(USE)]] }
-meta <- read.csv(file.path(BASE, "Euphydryas_metadata_vcf_order.csv"), stringsAsFactors = FALSE)
+meta <- read.csv(METADATA, stringsAsFactors = FALSE)
 meta$sample <- trimws(meta$sample); meta <- meta[match(gea$samples, meta$sample), ]
 stopifnot(identical(meta$sample, gea$samples))
 ptsI <- terra::project(vect(meta, geom=c("lon","lat"), crs="EPSG:4326", keepgeom=TRUE), crs(present))
@@ -103,8 +127,8 @@ loc <- meta$location_ID
 Zl <- t(sapply(split(seq_len(nrow(Zi)), loc), function(i) colMeans(Zi[i,,drop=FALSE])))
 colnames(Zl) <- names(USE); LOCS <- rownames(Zl); NL <- length(LOCS)
 
-d  <- read_plink(file.path(OUTPUTS,"GEA/quino_gea")); X <- t(d$X)
-dp <- read_plink(file.path(OUTPUTS,"GEA/quino_gea_pruned")); Xp <- t(dp$X)[rownames(X),,drop=FALSE]
+d  <- read_plink(file.path(OUT_DIR,"GEA/quino_gea")); X <- t(d$X)
+dp <- read_plink(file.path(OUT_DIR,"GEA/quino_gea_pruned")); Xp <- t(dp$X)[rownames(X),,drop=FALSE]
 Xp_cc <- Xp[, colSums(is.na(Xp))==0, drop=FALSE]
 cmn <- colMeans(Xp, na.rm=TRUE); nai <- which(is.na(Xp), arr.ind=TRUE)
 if (nrow(nai)) Xp[nai] <- cmn[nai[,2]]
@@ -118,7 +142,7 @@ for (k in ord) if (!identical(bim$chr[k], lc) || bim$pos[k]-lp >= THIN_BP) {
   kt[k] <- TRUE; lc <- bim$chr[k]; lp <- bim$pos[k] }
 Y <- Y[, kt, drop=FALSE]
 if (ncol(Y) != length(gea$rda_loci)) stop("rebuilt RDA locus set does not match the saved one")
-### Zi is already centred and scaled, so this leaves it unchanged
+### Zi is already centered and scaled, so it is the predictor table as it stands
 ei <- as.data.frame(Zi)
 cat(sprintf("inputs: %d individuals, %d loci, %d localities\n", nrow(Y), ncol(Y), NL))
 
@@ -203,8 +227,8 @@ cat("  every offset and reduction reproduces exactly\n")
 ### The observed reductions against the published Table S12. Only the observed
 ### column is compared; the null columns depend on the null construction.
 cat("\n=== check: the observed reductions reproduce Table S12 ===\n")
-if (!file.exists(TABLE_S12)) stop("missing ", TABLE_S12, "; set TABLE_S12")
-s12 <- read.csv(TABLE_S12, stringsAsFactors = FALSE)
+if (!file.exists(S12_CSV)) stop("missing ", S12_CSV)
+s12 <- read.csv(S12_CSV, stringsAsFactors = FALSE)
 bad <- 0
 for (M in MODS) for (S in names(SCEN)) for (k in 2:3) {
   w <- s12[s12$model == M & s12$scenario == TAG[[S]] & s12$combination_size == k, ]
@@ -217,7 +241,7 @@ for (M in MODS) for (S in names(SCEN)) for (k in 2:3) {
 if (bad) stop(bad, " observed reductions do not reproduce Table S12; nothing written")
 cat("  all 12 observed reductions reproduce Table S12\n")
 
-### 2. climate-only analogue: standardised Euclidean over the five climate variables
+### 2. climate-only analogue: standardized Euclidean over the five climate variables
 
 clim_only <- list()
 for (S in names(SCEN)) {
@@ -268,9 +292,9 @@ HULL <- do.call(rbind, hull); FOUND <- do.call(rbind, founder)
 ### 4. the permuted environments, and the identity check
 fm_cond <- as.formula(paste("Y ~", paste(names(ei), collapse=" + "),
                             "+ Condition(", paste(names(pci), collapse=" + "), ")"))
-### Each individual takes the standardised environment of the locality its own
+### Each individual takes the standardized environment of the locality its own
 ### locality is mapped to, in the units of the observed fit, with no
-### restandardisation.
+### restandardization.
 permuted_env <- function(map) {
   e <- as.data.frame(Zl[map[loc], , drop = FALSE])
   names(e) <- names(ei); rownames(e) <- rownames(ei)
@@ -338,15 +362,14 @@ for (M in MODS) for (S in names(SCEN)) for (k in 2:3) {
 }
 NULLTAB <- do.call(rbind, rows)
 CLIMTAB <- do.call(rbind, lapply(names(SCEN), function(S) data.frame(
-  scenario=TAG[[S]], metric="standardised Euclidean, five climate variables",
+  scenario=TAG[[S]], metric="standardized Euclidean, five climate variables",
   best_single=clim_only[[S]]$who1, offset_single=clim_only[[S]]$best1,
   best_pair=paste(clim_only[[S]]$who2, collapse="+"), offset_pair=clim_only[[S]]$best2,
   reduction_pair_pct=clim_only[[S]]$red2,
   best_triple=paste(clim_only[[S]]$who3, collapse="+"), offset_triple=clim_only[[S]]$best3,
   reduction_triple_pct=clim_only[[S]]$red3, stringsAsFactors=FALSE)))
 
-### The combinations table. One row per scenario, model, and
-### combination size, carrying the offset and the reduction from the search
+### The combinations table. One row per scenario, model, and combination size, carrying the offset and the reduction from the search
 ### together with the null distribution and the founder-level offset. Size 1
 ### is a single source, which has no mixture and therefore no null and no
 ### founder-level value.

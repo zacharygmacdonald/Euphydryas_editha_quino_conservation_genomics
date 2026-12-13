@@ -1,10 +1,17 @@
 #!/usr/bin/env bash
 # Author: Zachary G. MacDonald (zmacdona@ucr.edu)
 # Claude (Anthropic) was used to standardize formatting and annotation across all scripts.
-
-# ============================================================
-#  linkage_disequilibrium_decay.sh. How far linkage disequilibrium extends,
-# from the variant set.
+#
+# linkage_disequilibrium_decay.sh. Measures how far linkage disequilibrium
+# extends on the largest autosome: r2 between SNP pairs within 200 kb, from
+# the filtered SNP set with PLINK, binned by distance, with the half-decay and
+# background distances.
+#
+# Inputs:  $VCF (the filtered SNP set), <repo>/inputs/chromosomes.txt,
+#          ${REFERENCE}.fai (autosome lengths)
+# Outputs: $OUT_DIR/ld_decay/ld_decay_<chr>.tsv (distance, mean r2, pairs),
+#          $OUT_DIR/ld_decay/ld_summary.txt (half-decay and background distances)
+# Usage:   bash linkage_disequilibrium_decay.sh
 #
 # Structure, principal components, and kinship assume markers are close to
 # independent. Pruning removes correlated pairs, but only pairs that fall
@@ -19,39 +26,37 @@
 # other chromosomes decay at the same rate is not tested here.
 #
 # The markers are thinned first. At whole-genome SNP density the number of
-# pairs within 200 kb is too large to compute. Thinning to
-# a fixed number of markers, with a fixed seed so the result is reproducible,
-# leaves r2 against distance unbiased: it reduces how many pairs fall in each
-# distance bin, not the value of r2 within a bin. The pair count per bin is
-# written with the curve.
+# pairs within 200 kb is too large to compute. Thinning to a fixed number of
+# markers, with a fixed seed so the result is reproducible, leaves r2 against
+# distance unbiased: it reduces how many pairs fall in each distance bin, not
+# the value of r2 within a bin. The pair count per bin is written with the
+# curve.
 #
 # MAF 0.05 is applied before thinning. Low-frequency variants have near-zero
 # r2 with everything and would drag the curve toward background.
 #
-# Settings can be overridden from the environment: VCF, CHROMS, FAI, OUTDIR,
-# MAXKB, BIN_BP, NTHIN, MINMAF, and SCAF.
-# OUTPUTS
-#   outputs/ld_decay/ld_decay_<chr>.tsv   distance, mean r2, pairs
-#   outputs/ld_decay/ld_summary.txt       half-decay and background distances
-# ============================================================
+# Settings can be overridden from the environment: DATA_DIR, OUT_DIR, VCF,
+# REFERENCE, MAXKB, BIN_BP, NTHIN, MINMAF, THIN_SEED, SCAF, and THREADS.
 
 
 set -euo pipefail
-BASE="${BASE:-..}"   # project root; override with BASE=/path
-VCF="${VCF:-${BASE}/outputs/variants/quino_variants.vcf.gz}"
-CHROMS="${CHROMS:-${BASE}/all_sites/chromosomes.txt}"
-FAI="${FAI:-${BASE}/reference/ilEupEdit1.0.hap1.fna.fai}"
-OUTDIR="${OUTDIR:-${BASE}/outputs/ld_decay}"
+REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+DATA_DIR="${DATA_DIR:-${REPO}/data}"
+OUT_DIR="${OUT_DIR:-${REPO}/results}"
+VCF="${VCF:-${DATA_DIR}/quino_snps_filtered.vcf.gz}"
+REFERENCE="${REFERENCE:-${DATA_DIR}/reference/ilEupEdit1.0.hap1.fna}"
+CHROMS="${REPO}/inputs/chromosomes.txt"
+FAI="${REFERENCE}.fai"
+OUTDIR="${OUT_DIR}/ld_decay"
 
 MAXKB="${MAXKB:-200}"        # furthest pair distance considered
 BIN_BP="${BIN_BP:-500}"      # bin width for the decay curve
 MINMAF="${MINMAF:-0.05}"
 NTHIN="${NTHIN:-60000}"      # markers kept on the chosen autosome
 THIN_SEED="${THIN_SEED:-1}"
-THREADS="${THREADS:-${SLURM_CPUS_PER_TASK:-4}}"
+THREADS="${THREADS:-4}"
 
 echo "Started: $(date)"
-echo "Host:    $(hostname)"
 
 command -v plink > /dev/null 2>&1 || { echo "ERROR: plink not on PATH"; exit 1; }
 for F in "${VCF}" "${CHROMS}" "${FAI}"; do

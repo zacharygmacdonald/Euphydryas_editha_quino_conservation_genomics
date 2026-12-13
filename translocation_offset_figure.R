@@ -1,10 +1,14 @@
-### Author: Zachary G. MacDonald (zmacdona@ucr.edu)
-### Claude (Anthropic) was used to standardize formatting and annotation across all scripts.
-
-### The folder holding the analysis tree that the paths below are relative to.
-### Set QUINO_DATA to that folder, or run with it as the working directory.
-DATA <- Sys.getenv("QUINO_DATA", ".")
-setwd(DATA)
+# Author: Zachary G. MacDonald (zmacdona@ucr.edu)
+# Claude (Anthropic) was used to standardize formatting and annotation across all scripts.
+#
+# translocation_offset_figure.R. Draws histograms of the genomic offset between
+# all pairs of sampled localities, stacked by pair type, with the eight
+# documented translocations marked, for the unconditioned and conditioned RDA
+# models.
+#
+# Inputs:  $OUT_DIR/paper_data/locality_pair_offsets.csv, $OUT_DIR/paper_data/translocation_offset.csv
+# Outputs: $OUT_DIR/figures/translocation/quino_translocation_offset.{pdf,jpg}
+# Usage:   Rscript translocation_offset_figure.R
 
 ### Where the documented translocations fall among the environmental
 ### differences already present between sampled localities.
@@ -24,10 +28,20 @@ setwd(DATA)
 ### model used for the climate offsets.
 
 ### Paths
-PAPER     <- "Euphydryas/quino/data/paper_data"
+### Every path is built from the repository folder, which holds this script
+### and figure_common.R, and from OUT_DIR, under which the packaged paper_data
+### are read and every figure and table is written.
+script_dir <- function() {
+  a <- grep("^--file=", commandArgs(FALSE), value = TRUE)
+  if (length(a)) dirname(normalizePath(sub("^--file=", "", a[1]))) else getwd()
+}
+REPO     <- script_dir()
+OUT_DIR  <- Sys.getenv("OUT_DIR",  file.path(REPO, "results"))
+
+PAPER     <- file.path(OUT_DIR, "paper_data")
 PAIR_CSV  <- file.path(PAPER, "locality_pair_offsets.csv")
 TRANS_CSV <- file.path(PAPER, "translocation_offset.csv")
-FIG_DIR   <- "Euphydryas/quino/figures/translocation"
+FIG_DIR   <- file.path(OUT_DIR, "figures", "translocation")
 
 MODELS <- c(conditioned = "conditioned_PC1_3", unconditioned = "unconditioned")
 NBREAK <- 30          ### histogram bins
@@ -35,8 +49,8 @@ YMAX   <- 40          ### y axis cap, shared by both panels
 PANEL_TITLE <- c(unconditioned = "Unconditioned",
                  conditioned   = "Conditioned on PC1 to PC3")
 
-### Pair types, darkest for the pairs that cross the county division. San Diego
-### first, as in the other figures, and stacked in this order from the bottom.
+### Pair types, darkest for the pairs that cross the county division, stacked
+### in this order from the bottom.
 TYPES <- c(within_SanDiego  = "Within San Diego Co.",
            within_Riverside = "Within Riverside Co.",
            between          = "Between counties")
@@ -49,8 +63,8 @@ WITHIN_COL    <- "#2C6FA8"          ### pairs within one region
 CROSS_LAB  <- "Translocation between regions"
 WITHIN_LAB <- "Translocations within a region"
 
-### Text sizes. Every panel sets par(cex = 1), since a multi-panel layout can
-### otherwise shrink it and the sizes below would not mean what they say.
+### Text sizes. Every panel sets par(cex = 1), since a multi-panel layout
+### otherwise shrinks all text below these sizes.
 CEX_LAB  <- 1.6
 CEX_AXIS <- 1.35
 CEX_LEG  <- 1.25
@@ -60,11 +74,7 @@ dir.create(FIG_DIR, showWarnings = FALSE, recursive = TRUE)
 
 ### figure_common.R holds save_fig, which writes every figure as a PDF and a
 ### JPEG, and sits beside this script.
-SCRIPT_DIR <- local({
-  a <- grep("^--file=", commandArgs(FALSE), value = TRUE)
-  if (length(a)) dirname(sub("^--file=", "", a[1])) else "."
-})
-source(file.path(Sys.getenv("SCRIPT_DIR", SCRIPT_DIR), "figure_common.R"))
+source(file.path(REPO, "figure_common.R"))
 
 
 ### Load
@@ -109,8 +119,8 @@ draw_hist <- function(model_key, tag = "", show_legend = FALSE) {
   }
   
   ### Translocations, split by whether the pair crosses the dividing line that
-  ### separates the two regions. The split comes from the table's own column,
-  ### so no site is named here.
+  ### separates the two regions, as recorded in the table's
+  ### crosses_county_line column.
   cross  <- tm[isTRUE_col(tm$crosses_county_line), ]
   within <- tm[!isTRUE_col(tm$crosses_county_line), ]
   if (!nrow(cross) || !nrow(within))
@@ -122,7 +132,7 @@ draw_hist <- function(model_key, tag = "", show_legend = FALSE) {
   if (show_legend) draw_legend()
 }
 
-### Legend with boxes and lines centred on one vertical axis. legend() offsets
+### Legend with boxes and lines centered on one vertical axis. legend() offsets
 ### fill boxes from line segments when both are used, so the text and spacing
 ### come from legend() and the symbols are drawn here.
 draw_legend <- function() {
@@ -132,7 +142,7 @@ draw_legend <- function() {
                x.intersp = XSP, inset = c(0, 0.02))
   xchar <- CEX_LEG * xinch(par("cin")[1])
   ychar <- CEX_LEG * yinch(par("cin")[2])
-  xc <- lg$text$x[1] - (XSP + SEG / 2) * xchar     ### centre of every symbol
+  xc <- lg$text$x[1] - (XSP + SEG / 2) * xchar     ### center of every symbol
   y  <- lg$text$y
   hw <- 0.45 * xchar; hh <- 0.30 * ychar          ### half-width, half-height of boxes
   rect(xc - hw, y[1:3] - hh, xc + hw, y[1:3] + hh, col = FILL, border = "grey30")
@@ -145,7 +155,7 @@ draw_legend <- function() {
 isTRUE_col <- function(v) !is.na(v) & tolower(as.character(v)) %in% c("true", "1")
 
 ### Numbers behind each panel, printed once per model
-summarise_model <- function(model_key) {
+summarize_model <- function(model_key) {
   x      <- pr[[paste0("offset_", model_key)]]
   tm     <- tr[tr$model == MODELS[[model_key]], ]
   cross  <- tm[isTRUE_col(tm$crosses_county_line), ]
@@ -172,6 +182,6 @@ save_fig(file.path(FIG_DIR, "quino_translocation_offset"), 17, 6.6, function() {
   par(mfrow = c(1, 1))
 })
 
-for (m in c("unconditioned", "conditioned")) summarise_model(m)
+for (m in c("unconditioned", "conditioned")) summarize_model(m)
 
 cat("\nWrote figures to", FIG_DIR, "\n")

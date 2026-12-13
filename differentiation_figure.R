@@ -1,5 +1,18 @@
-### Author: Zachary G. MacDonald (zmacdona@ucr.edu)
-### Claude (Anthropic) was used to standardize formatting and annotation across all scripts.
+# Author: Zachary G. MacDonald (zmacdona@ucr.edu)
+# Claude (Anthropic) was used to standardize formatting and annotation across all scripts.
+#
+# differentiation_figure.R. Figure of isolation by distance and by
+# environment: pairwise genetic distance against distance, partial residuals
+# against the difference in summer temperature, both from refitted MLPE
+# models, and the variance partition of distance and environment.
+#
+# Inputs:  $OUT_DIR/tables/quino_MLPE_pairs.csv and
+#          $OUT_DIR/tables/quino_MLPE_variance_partition.csv (from
+#          mlpe_landscape_models.R)
+# Outputs: $OUT_DIR/figures/differentiation/quino_differentiation_panels.pdf and .jpg;
+#          $OUT_DIR/figures/differentiation/panels/quino_differentiation_{a,b,c}.pdf
+#          and .jpg
+# Usage:   Rscript differentiation_figure.R
 
 ### Results figure for the differentiation analysis: what explains how
 ### genetically different two butterflies are.
@@ -29,22 +42,24 @@ pkgs.not.installed <- required.pkg[!sapply(required.pkg, function(p) require(p, 
 if (length(pkgs.not.installed) > 0) install.packages(pkgs.not.installed, dependencies=TRUE)
 lapply(required.pkg, library, character.only = TRUE)
 
-### The folder holding the analysis tree that the paths below are relative to.
-### Set QUINO_DATA to that folder, or run with it as the working directory.
-DATA <- Sys.getenv("QUINO_DATA", ".")
-setwd(DATA)
+script_dir <- function() {
+  a <- grep("^--file=", commandArgs(FALSE), value = TRUE)
+  if (length(a)) dirname(normalizePath(sub("^--file=", "", a[1]))) else getwd()
+}
+REPO     <- script_dir()
+OUT_DIR  <- Sys.getenv("OUT_DIR",  file.path(REPO, "results"))
 
-PAIRS_CSV <- "Euphydryas/quino/results/quino_MLPE_pairs.csv"
+PAIRS_CSV <- file.path(OUT_DIR, "tables", "quino_MLPE_pairs.csv")
 ### every figure this script writes goes in its own subfolder, so the outputs
 ### of each script stay together
-FIG_DIR   <- "Euphydryas/quino/figures/differentiation"
+FIG_DIR   <- file.path(OUT_DIR, "figures", "differentiation")
 PANEL_DIR <- file.path(FIG_DIR, "panels")
 dir.create(FIG_DIR, showWarnings = FALSE, recursive = TRUE)
 
 ### The variance partition, read from quino_MLPE_variance_partition.csv,
 ### written by mlpe_landscape_models.R: the two-set partition of distance and
 ### environment.
-VP_CSV <- "Euphydryas/quino/results/quino_MLPE_variance_partition.csv"
+VP_CSV <- file.path(OUT_DIR, "tables", "quino_MLPE_variance_partition.csv")
 stopifnot(file.exists(VP_CSV))
 vp_tab <- read.csv(VP_CSV, stringsAsFactors = FALSE)
 vp_tab <- vp_tab[vp_tab$partition == "distance + environment", ]
@@ -55,12 +70,12 @@ VP <- c("Distance"    = vp_get("distance alone"),
         "Shared"      = vp_get("shared by distance and environment"))
 cat("variance partition:", paste(names(VP), round(VP, 4), collapse = ", "), "\n")
 
-### Points are coloured by the difference in elevation between the two sites,
+### Points are colored by the difference in elevation between the two sites,
 ### in four classes, so any pattern by elevation difference is visible in
 ### either panel. A difference is a magnitude rather than a position, so the
 ### warm to cool ramp used elsewhere for elevation itself would be misleading
 ### here; a single-hue sequential ramp, pale for small differences and dark for
-### large, shows magnitude without implying direction. The bars stay grey,
+### large, shows magnitude without implying direction. The bars stay gray,
 ### since they are shares of one quantity.
 ELEV_BREAKS <- c(0, 200, 500, 1000, Inf)
 ELEV_LABS   <- c("< 200", "200 to 500", "500 to 1000", "> 1000")
@@ -84,12 +99,10 @@ elev_legend <- function(where = "topleft", cex = 1.2) {
 }
 
 
-################################################################################
 ### The MLPE fits the lines come from
 ###
 ### Same model as the analysis: each individual is a random effect and every
 ### pair carries the random effects of both its members.
-################################################################################
 
 n_ind <- max(c(pw$i, pw$j))
 ZZ <- Matrix::sparseMatrix(i = c(pw$i, pw$j), j = rep(seq_len(nrow(pw)), 2),
@@ -106,12 +119,12 @@ mlpe <- function(X) {
   lme4::mkMerMod(environment(dfun), lme4::optimizeLmer(dfun), mf$reTrms, fr = mf$fr)
 }
 
-### the straight-line model, used only for the kilometre equivalence printed in
-### panel b: a fixed number of kilometers per degree needs distance in
+### the straight-line model, used only for the kilometer equivalence printed
+### below: a fixed number of kilometers per degree needs distance in
 ### kilometers, not on the log-like resistance scale
 m_km <- mlpe(data.frame(km = pw$geo_km, temp = pw$env_temp_summer))
 cf_km <- lme4::fixef(m_km)
-### the predictors are not standardised here, so both coefficients are per
+### the predictors are not standardized here, so both coefficients are per
 ### unit and the equivalence is their plain ratio
 KM_PER_DEG <- unname(cf_km["temp"] / cf_km["km"])
 cat(sprintf("1 degree C of summer temperature = %.1f km\n", KM_PER_DEG))
@@ -149,19 +162,13 @@ cat(sprintf("resistance against log distance: R2 = %.3f\n", summary(km_fit)$r.sq
 
 ### figure_common.R holds save_fig, which writes every figure as a PDF and a
 ### JPEG, and sits beside this script.
-SCRIPT_DIR <- local({
-  a <- grep("^--file=", commandArgs(FALSE), value = TRUE)
-  if (length(a)) dirname(sub("^--file=", "", a[1])) else "."
-})
-source(file.path(Sys.getenv("SCRIPT_DIR", SCRIPT_DIR), "figure_common.R"))
+source(file.path(REPO, "figure_common.R"))
 
-################################################################################
 ### Panels
 ###
 ### Every panel fixes par("cex") at 1, because R drops it to 0.66 inside a
 ### layout with three columns and the sizes below would otherwise render
 ### smaller in the combined figure than in the standalone panels.
-################################################################################
 
 CEX_LAB  <- 1.45   ### axis titles
 CEX_AXIS <- 1.25   ### tick labels

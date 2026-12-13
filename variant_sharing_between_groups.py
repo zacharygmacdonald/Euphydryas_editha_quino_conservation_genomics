@@ -2,8 +2,17 @@
 # Author: Zachary G. MacDonald (zmacdona@ucr.edu)
 # Claude (Anthropic) was used to standardize formatting and annotation across all scripts.
 #
-# variant_sharing_between_groups.py. Sharing of polymorphic sites between
-# groups, for a Venn-style figure.
+# variant_sharing_between_groups.py. Counts polymorphic sites shared between,
+# and private to, the groups of two comparisons (Riverside against San Diego,
+# Riverside High against Riverside Low), with and without subsampling, for a
+# Venn-style figure.
+#
+# Inputs:  $SNP_PLINK.{bed,bim,fam} (full SNP set in PLINK format), $METADATA (sample metadata),
+#          $KEEP (default <repo>/inputs/sample_list_quino.txt), <repo>/inputs/pop_county.txt,
+#          <repo>/inputs/pop_elevation.txt
+# Outputs: $OUT_DIR/figure_data/variant_sharing.csv, $OUT_DIR/figure_data/variant_sharing_direction.csv,
+#          $OUT_DIR/figure_data/group_localities.csv
+# Usage:   python3 variant_sharing_between_groups.py
 #
 # What is counted is a site, not an allele. A site is polymorphic in a group
 # when both alleles are present among that group's called genotypes: at least
@@ -33,9 +42,9 @@
 #
 # Locality structure. Individuals from one locality are more alike than
 # individuals from different ones, and the groups differ in how many
-# localities they span.
-# Matching the number of individuals does not match the number of independent
-# places they came from; the localities in each group are written to LOCOUT.
+# localities they span. Matching the number of individuals does not match the
+# number of independent places they came from; the localities in each group
+# are written to group_localities.csv.
 #
 # Five schemes are reported:
 #   all               every individual, for reference
@@ -57,7 +66,6 @@
 # comparison with six counts obtained from the VCF on the full 59-individual
 # dataset. It is off by default, since the six counts apply only to that
 # dataset.
-# Usage: variant_sharing_between_groups.py [OUTFILE]
 
 import csv
 import os
@@ -65,16 +73,18 @@ import random
 import sys
 
 import numpy as np
-BASE = os.environ.get("BASE", "..")
-PLINK = os.environ.get("PLINK", f"{BASE}/outputs/variants/quino")
-POPDIR = os.environ.get("POPDIR", f"{BASE}/outputs/pops")
-KEEP = os.environ.get("KEEP", f"{BASE}/outputs/quino_keep.txt")
-OUT = sys.argv[1] if len(sys.argv) > 1 else f"{BASE}/outputs/figure_data/variant_sharing.csv"
-NDRAW = int(os.environ.get("NDRAW", os.environ.get("NSUB", "100")))
+REPO = os.path.dirname(os.path.abspath(__file__))
+DATA_DIR = os.environ.get("DATA_DIR", os.path.join(REPO, "data"))
+OUT_DIR = os.environ.get("OUT_DIR", os.path.join(REPO, "results"))
+SNP_PLINK = os.environ.get("SNP_PLINK", os.path.join(DATA_DIR, "quino_snps_filtered"))
+METADATA = os.environ.get("METADATA", os.path.join(DATA_DIR, "sample_metadata.csv"))
+POP_DIR = os.path.join(REPO, "inputs")
+KEEP = os.environ.get("KEEP", os.path.join(REPO, "inputs", "sample_list_quino.txt"))
+OUT = os.path.join(OUT_DIR, "figure_data", "variant_sharing.csv")
+NDRAW = int(os.environ.get("NDRAW", "100"))
 N13 = int(os.environ.get("N13", "13"))
-META = os.environ.get("META", f"{BASE}/Euphydryas_metadata_vcf_order.csv")
-DIROUT = os.environ.get("DIROUT", f"{BASE}/outputs/figure_data/variant_sharing_direction.csv")
-LOCOUT = os.environ.get("LOCOUT", f"{BASE}/outputs/figure_data/group_localities.csv")
+DIROUT = os.path.join(OUT_DIR, "figure_data", "variant_sharing_direction.csv")
+LOCOUT = os.path.join(OUT_DIR, "figure_data", "group_localities.csv")
 SEED = int(os.environ.get("SEED", "20260922"))
 REFCHECK = os.environ.get("REFCHECK", "0") == "1"
 
@@ -176,8 +186,8 @@ def pct(vals, p):
 
 def main():
     os.makedirs(os.path.dirname(OUT), exist_ok=True)
-    for f in (PLINK + ".bed", PLINK + ".bim", PLINK + ".fam", KEEP, META,
-              f"{POPDIR}/pop_county.txt", f"{POPDIR}/pop_elevation.txt"):
+    for f in (SNP_PLINK + ".bed", SNP_PLINK + ".bim", SNP_PLINK + ".fam", KEEP, METADATA,
+              f"{POP_DIR}/pop_county.txt", f"{POP_DIR}/pop_elevation.txt"):
         if not os.path.exists(f):
             sys.exit(f"ERROR: missing {f}")
     keep = [l.strip() for l in open(KEEP) if l.strip()]
@@ -185,7 +195,7 @@ def main():
         sys.exit(f"ERROR: {KEEP} is empty")
     cty, elv = {}, {}
     named = set()
-    for fn, d in ((f"{POPDIR}/pop_county.txt", cty), (f"{POPDIR}/pop_elevation.txt", elv)):
+    for fn, d in ((f"{POP_DIR}/pop_county.txt", cty), (f"{POP_DIR}/pop_elevation.txt", elv)):
         for i, line in enumerate(open(fn), start=1):
             line = line.rstrip("\n").replace("\r", "")
             if not line.strip():
@@ -195,7 +205,7 @@ def main():
                 sys.exit(f"ERROR: {fn} line {i} is not a sample and a group: {line!r}")
             d[parts[0]] = parts[1]; named.add(parts[0])
     localities = {}
-    with open(META, newline="") as f:
+    with open(METADATA, newline="") as f:
         for r in csv.DictReader(f):
             localities[r["sample"].strip()] = r["location_ID"].strip()
     absent = [s for s in keep if s not in localities]
@@ -214,8 +224,8 @@ def main():
     COMPARISONS = [("Riverside vs San Diego", "Riverside", "SanDiego"),
                    ("Riverside High vs Riverside Low", "RiversideHigh", "RiversideLow")]
 
-    print(f"reading {PLINK}")
-    fam, alt, ref, miss = load_bitmasks(PLINK)
+    print(f"reading {SNP_PLINK}")
+    fam, alt, ref, miss = load_bitmasks(SNP_PLINK)
     print(f"  {len(fam)} individuals, {len(alt):,} sites")
     for g, m in groups.items():
         bad = [s for s in m if s not in fam]
@@ -224,7 +234,7 @@ def main():
     unknown = sorted(named - set(fam))
     if unknown:
         sys.exit(f"ERROR: {len(unknown)} individuals named in the population files are not "
-                 f"in {PLINK}, e.g. {unknown[0]}")
+                 f"in {SNP_PLINK}, e.g. {unknown[0]}")
 
     if REFCHECK:
         hi = sorted(s for s in keep if elv.get(s) == "high")

@@ -1,11 +1,20 @@
 #!/usr/bin/env python3
 # Author: Zachary G. MacDonald (zmacdona@ucr.edu)
 # Claude (Anthropic) was used to standardize formatting and annotation across all scripts.
+#
+# psmc_trajectories_and_diagnostics.py. Parses the PSMC output files into tables
+# of trajectories, fitted parameters, and the diagnostics used to decide which
+# intervals are plotted.
+#
+# Inputs:  $OUT_DIR/psmc/<sample>.r<r>.psmc (psmc_demographic_history.sh),
+#          $OUT_DIR/figure_data/per_individual.tsv (per_individual_table.py; optional, holds
+#          mean_depth, het, callable_fraction, and elev_m per sample),
+#          <repo>/inputs/scaling_decisions.tsv (mutation rate and psmcfa bin size)
+# Outputs: $OUT_DIR/checks/psmc_intervals.tsv, psmc_per_individual.tsv,
+#          psmc_interval_diagnostics.tsv, psmc_kept_intervals.tsv, psmc_genome_diagnostics.tsv,
+#          psmc_depth_correlation.tsv, and psmc_spread.tsv, all under $OUT_DIR/checks/
+# Usage:   python3 psmc_trajectories_and_diagnostics.py
 """
-psmc_trajectories_and_diagnostics.py. Parses the PSMC output files into tables
-of trajectories, fitted parameters, and the diagnostics used to decide which
-intervals are plotted.
-
 Why parsing is a separate script. PSMC writes an iteration log. Turning it into
 a trajectory means choosing the final EM block, reading the scaling out of it,
 and knowing which RS field is which, so it is done once here and every other
@@ -35,7 +44,7 @@ The fitted theta/rho. The -r given to PSMC is a starting value for theta/rho.
 The fitted ratio comes from the TR line of the final block and is written here
 per individual per -r.
 
-Outputs, in OUTDIR:
+Outputs, in $OUT_DIR/checks:
   psmc_intervals.tsv            one row per individual, -r, and interval
   psmc_per_individual.tsv       fitted parameters per individual and -r
   psmc_interval_diagnostics.tsv events and Ne across genomes, per -r and k
@@ -43,25 +52,21 @@ Outputs, in OUTDIR:
   psmc_genome_diagnostics.tsv   recent and peak Ne per genome, per -r
   psmc_depth_correlation.tsv    recent Ne against sequencing depth, per -r
   psmc_spread.tsv               between-genome spread and its correlates, per -r
-
-Usage: psmc_trajectories_and_diagnostics.py [PSMCDIR] [OUTDIR] [PER_INDIVIDUAL_TSV]
-  PER_INDIVIDUAL_TSV is the table per_individual_table.py writes, holding
-  mean_depth, het, callable_fraction, and elev_m per sample.
 """
 import sys, os, re, glob, csv, math
 from statistics import median, mean, stdev
 
-BASE = os.environ.get("BASE", "..")
-INPUTS = os.environ.get("INPUTS", "inputs")
-PSMCDIR = sys.argv[1] if len(sys.argv) > 1 else f"{BASE}/outputs/psmc"
-OUT = sys.argv[2] if len(sys.argv) > 2 else f"{BASE}/outputs/checks"
-PER_IND = sys.argv[3] if len(sys.argv) > 3 else f"{BASE}/outputs/figure_data/per_individual.tsv"
+REPO = os.path.dirname(os.path.abspath(__file__))
+OUT_DIR = os.environ.get("OUT_DIR", os.path.join(REPO, "results"))
+PSMC_OUT = os.path.join(OUT_DIR, "psmc")
+OUT = os.path.join(OUT_DIR, "checks")
+PER_IND = os.path.join(OUT_DIR, "figure_data", "per_individual.tsv")
 
 MU = 2.9e-9          # per base per generation, from scaling_decisions.tsv
 BIN = 100            # psmcfa bin size
 MIN_EVENTS = float(os.environ.get("MIN_EVENTS", "4000"))   # events every genome needs in a kept interval
 
-dec = f"{INPUTS}/scaling_decisions.tsv"
+dec = os.path.join(REPO, "inputs", "scaling_decisions.tsv")
 if os.path.exists(dec):
     with open(dec) as fh:
         for r in csv.DictReader(fh, delimiter="\t"):
@@ -148,10 +153,10 @@ def parse(path):
     return rows, summary, pattern
 
 
-files = sorted(glob.glob(os.path.join(PSMCDIR, "*.r*.psmc")))
+files = sorted(glob.glob(os.path.join(PSMC_OUT, "*.r*.psmc")))
 files = [f for f in files if "unfitted" not in os.path.basename(f)]
 if not files:
-    sys.exit(f"ERROR: no .psmc files under {PSMCDIR}")
+    sys.exit(f"ERROR: no .psmc files under {PSMC_OUT}")
 
 intervals, per_ind, patterns = [], [], set()
 for f in files:

@@ -1,5 +1,17 @@
-### Author: Zachary G. MacDonald (zmacdona@ucr.edu)
-### Claude (Anthropic) was used to standardize formatting and annotation across all scripts.
+# Author: Zachary G. MacDonald (zmacdona@ucr.edu)
+# Claude (Anthropic) was used to standardize formatting and annotation across all scripts.
+#
+# roh_length_class_figure.R. Splits runs of homozygosity of at least 100 kb into
+# three length classes and draws the mean genome fraction in each class per
+# group and the number of runs per individual, checking that the classes sum to
+# the F_ROH column of the metadata.
+#
+# Inputs:  $OUT_DIR/paper_data/metadata_individuals.csv, $OUT_DIR/paper_data/roh_runs.csv,
+#          $OUT_DIR/paper_data/scaffold_key.csv
+# Outputs: $OUT_DIR/figures/diversity/quino_roh_length.{pdf,jpg},
+#          $OUT_DIR/figures/diversity/panels/quino_roh_{stack,long}.{pdf,jpg},
+#          $OUT_DIR/tables/quino_roh_length_classes.csv
+# Usage:   Rscript roh_length_class_figure.R
 
 ### Where the inbreeding sits, by run length.
 ###
@@ -19,23 +31,28 @@
 ### the methods. Runs shorter than 100 kb are not ROH under the definition used
 ### for F_ROH (MacDonald et al. 2025a) and are dropped before classification,
 ### as are runs of quality below MINQUAL, the cutoff runs_of_homozygosity.sh
-### applies. The F_ROH denominator is the length of the analysed autosomes,
+### applies. The F_ROH denominator is the length of the analyzed autosomes,
 ### read from scaffold_key.csv. The classes sum to the F_ROH column of the
 ### metadata, and the script stops if they do not, so this figure and Figure 2d
 ### use the same runs.
 
-### The folder holding the analysis tree that the paths below are relative to.
-### Set QUINO_DATA to that folder, or run with it as the working directory.
-DATA <- Sys.getenv("QUINO_DATA", ".")
-setwd(DATA)
+### Every path is built from the repository folder, which holds this script
+### and figure_common.R, and from OUT_DIR, under which the packaged paper_data
+### are read and every figure and table is written.
+script_dir <- function() {
+  a <- grep("^--file=", commandArgs(FALSE), value = TRUE)
+  if (length(a)) dirname(normalizePath(sub("^--file=", "", a[1]))) else getwd()
+}
+REPO     <- script_dir()
+OUT_DIR  <- Sys.getenv("OUT_DIR",  file.path(REPO, "results"))
 
-PAPER     <- "Euphydryas/quino/data/paper_data"
+PAPER     <- file.path(OUT_DIR, "paper_data")
 IND_CSV   <- file.path(PAPER, "metadata_individuals.csv")
 RUNS_CSV  <- file.path(PAPER, "roh_runs.csv")
 KEY_CSV   <- file.path(PAPER, "scaffold_key.csv")
-FIG_DIR   <- "Euphydryas/quino/figures/diversity"
+FIG_DIR   <- file.path(OUT_DIR, "figures", "diversity")
 PANEL_DIR <- file.path(FIG_DIR, "panels")
-RES_DIR   <- "Euphydryas/quino/results"
+RES_DIR   <- file.path(OUT_DIR, "tables")
 
 MINQUAL <- as.numeric(Sys.getenv("MINQUAL", "30"))   ### minimum run quality
 
@@ -56,11 +73,7 @@ dir.create(RES_DIR,   showWarnings = FALSE, recursive = TRUE)
 
 ### figure_common.R holds save_fig, which writes every figure as a PDF and a
 ### JPEG, and sits beside this script.
-SCRIPT_DIR <- local({
-  a <- grep("^--file=", commandArgs(FALSE), value = TRUE)
-  if (length(a)) dirname(sub("^--file=", "", a[1])) else "."
-})
-source(file.path(Sys.getenv("SCRIPT_DIR", SCRIPT_DIR), "figure_common.R"))
+source(file.path(REPO, "figure_common.R"))
 
 
 ### Load and classify
@@ -69,8 +82,7 @@ ind <- read.csv(IND_CSV,  stringsAsFactors = FALSE)
 run <- read.csv(RUNS_CSV, stringsAsFactors = FALSE)
 key <- read.csv(KEY_CSV, stringsAsFactors = FALSE)
 AUTOSOME_BP <- sum(key$length_bp[key$analysed %in% c(TRUE, "TRUE")])
-if (!AUTOSOME_BP) stop("no analysed scaffolds in ", KEY_CSV)
-if ("location_ID.x" %in% names(ind)) names(ind)[names(ind) == "location_ID.x"] <- "location_ID"
+if (!AUTOSOME_BP) stop("no analyzed scaffolds in ", KEY_CSV)
 ind$county <- ifelse(ind$county %in% c("SanDiego", "San Diego"), "San Diego", "Riverside")
 
 members <- list(
@@ -111,7 +123,7 @@ print(round(sapply(LONG, mean), 2))
 
 ### Panels
 
-### individuals coloured by elevation, as in the other figures
+### individuals colored by elevation, as in the other figures
 elev_rng <- range(ind$elev_m)
 pal      <- RAMP(NCOL)
 pal_of   <- function(z) pal[pmax(1, pmin(NCOL, ceiling(
@@ -124,7 +136,7 @@ group_axis <- function(x) {
 }
 
 ### Grouped bars on a log axis, not stacked. The classes can differ by orders
-### of magnitude, so a stack would show one colour and hide the others. Zero
+### of magnitude, so a stack would show one color and hide the others. Zero
 ### values cannot go on a log axis and are drawn at the axis floor instead.
 panel_stack <- function(tag = "") {
   par(mar = c(6.0, 6.6, 2.0, 1.0), mgp = c(4.4, 0.9, 0), cex = 1)
@@ -150,6 +162,9 @@ panel_stack <- function(tag = "") {
 ### runs of 100 kb or more counted per individual, one point per individual
 ### and a bar at the group mean
 panel_long <- function(tag = "") {
+  ### a fixed seed, so the jittered points fall in the same place in the
+  ### combined figure, the stand-alone panel, and every run
+  set.seed(1)
   par(mar = c(6.0, 6.6, 2.0, 1.0), mgp = c(4.4, 0.9, 0), cex = 1)
   x  <- seq_along(GROUPS)
   yr <- c(0, max(unlist(LONG)) * 1.18)
@@ -169,10 +184,10 @@ panel_long <- function(tag = "") {
        adj = c(0, 1))
 }
 
-### The bar label is drawn with mtext and the panel titles with cex.lab, and
-### mtext renders larger at the same number, so cex_lab here is set by what
-### matches on the page rather than by the panels' 1.5.
-colour_bar <- function(cex_axis = 1.1, cex_lab = 1.15) {
+### The elevation color bar. Its label is drawn with mtext, which renders
+### larger than cex.lab at the same value, so cex_lab is set below the panels'
+### 1.5 to match their axis titles on the page.
+color_bar <- function(cex_axis = 1.1, cex_lab = 1.15) {
   par(mar = c(6, 0.2, 3, 4.6), cex = 1)
   bar_pad <- diff(elev_rng) / 2
   plot(NA, xlim = c(0, 1), ylim = elev_rng + c(-bar_pad, bar_pad), axes = FALSE,
@@ -192,14 +207,14 @@ save_fig(file.path(FIG_DIR, "quino_roh_length"), 13.5, 6.0, function() {
   layout(matrix(c(1, 2, 3), nrow = 1), widths = c(1, 1, 0.22))
   panel_stack("a")
   panel_long("b")
-  colour_bar()
+  color_bar()
   layout(1)
 })
 
 save_fig(file.path(PANEL_DIR, "quino_roh_stack"), 6.6, 5.4, function() panel_stack())
 save_fig(file.path(PANEL_DIR, "quino_roh_long"), 7.2, 5.4, function() {
   layout(matrix(c(1, 2), nrow = 1), widths = c(1, 0.22))
-  panel_long(); colour_bar(cex_axis = 1.0, cex_lab = 1.05); layout(1)
+  panel_long(); color_bar(cex_axis = 1.0, cex_lab = 1.05); layout(1)
 })
 
 
