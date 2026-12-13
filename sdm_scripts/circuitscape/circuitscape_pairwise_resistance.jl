@@ -1,8 +1,7 @@
 ### Author: Kentaro Matsunaga (kenmat@g.ucla.edu)
-### Claude (Anthropic) was used to standardize and format this script.
 
 ### Runs pairwise Circuitscape.jl on every INI file written by
-### resistance_surfaces.R.
+### circuitscape_resistance.R surfaces.
 ###
 ### One-time setup:
 ###   julia -e 'using Pkg; Pkg.add("Circuitscape")'
@@ -28,7 +27,7 @@ run_dirs = if isempty(args)
 else
     [abspath(a) for a in args]
 end
-isempty(run_dirs) && error("no buffer_*km folders found; run resistance_surfaces.R first")
+isempty(run_dirs) && error("no buffer_*km folders found; run circuitscape_resistance.R surfaces first")
 
 function run_folder(run_dir, overwrite)
     ini_dir = joinpath(run_dir, "ini")
@@ -72,4 +71,4 @@ for d in run_dirs
     run_folder(d, overwrite)
 end
 
-println("\nDone. Next: Rscript circuitscape/resistance_distance_matrices.R (same CS_BUFFER_KM)")
+println("\nDone. Next: Rscript circuitscape/circuitscape_resistance.R matrices (same CS_BUFFER_KM)")
