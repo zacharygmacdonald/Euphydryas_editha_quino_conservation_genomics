@@ -1,4 +1,5 @@
 ### Author: Kentaro Matsunaga (kenmat@g.ucla.edu)
+### Claude (Anthropic) was used to standardize and format this script.
 
 ### Runs pairwise Circuitscape.jl on every INI file written by
 ### circuitscape_resistance.R surfaces.

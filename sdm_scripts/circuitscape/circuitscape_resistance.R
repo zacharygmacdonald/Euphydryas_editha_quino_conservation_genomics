@@ -1,4 +1,5 @@
 ### Author: Kentaro Matsunaga (kenmat@g.ucla.edu)
+### Claude (Anthropic) was used to standardize and format this script.
 
 ### Resistance surfaces for Quino from present-day habitat suitability, and
 ### pairwise resistance distances between sampling localities from
