@@ -19,7 +19,7 @@ R scripts combine his original scripts without changes to the analysis logic.
    runs Circuitscape.jl on every INI file.
 4. `Rscript circuitscape/circuitscape_resistance.R matrices` collects the
    results into pairwise matrices for localities and individuals.
-   `local_r_scripts/mlpe_landscape_models.R` does not read these matrices: it
+   `mlpe_landscape_models.R` does not read these matrices: it
    reads the Circuitscape `*_resistances_3columns.out` files and
    `site_nodes.csv` directly.
 
