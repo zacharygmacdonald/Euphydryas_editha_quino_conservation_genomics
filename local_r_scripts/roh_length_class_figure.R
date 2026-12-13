@@ -1,4 +1,5 @@
 ### Author: Zachary G. MacDonald (zmacdona@ucr.edu)
+### Claude (Anthropic) was used to standardize and format this script.
 
 ### Where the inbreeding sits, by run length.
 ###

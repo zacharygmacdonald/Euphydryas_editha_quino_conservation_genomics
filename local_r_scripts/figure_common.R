@@ -2,6 +2,7 @@
 ### in one place so that every figure is written the same way.
 ###
 ### Author: Zachary G. MacDonald (zmacdona@ucr.edu)
+### Claude (Anthropic) was used to standardize and format this script.
 
 ### Every figure is written twice, as a PDF for the manuscript and a JPEG for
 ### slides and email, drawn by the same code so the two cannot drift apart.

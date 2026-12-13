@@ -1,4 +1,5 @@
 ### Author: Zachary G. MacDonald (zmacdona@ucr.edu)
+### Claude (Anthropic) was used to standardize and format this script.
 
 ### Diversity and inbreeding in Quino, four groups, four panels.
 ###

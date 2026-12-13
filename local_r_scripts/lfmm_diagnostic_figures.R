@@ -1,4 +1,5 @@
 ### Author: Zachary G. MacDonald (zmacdona@ucr.edu)
+### Claude (Anthropic) was used to standardize and format this script.
 
 ### The folder holding the analysis tree that the paths below are relative to.
 ### Set QUINO_DATA to that folder, or run with it as the working directory.

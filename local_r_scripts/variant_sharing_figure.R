@@ -1,4 +1,5 @@
 ### Author: Zachary G. MacDonald (zmacdona@ucr.edu)
+### Claude (Anthropic) was used to standardize and format this script.
 
 ### How much genetic variation each group holds, and how much of it they share,
 ### drawn as proportional circles.

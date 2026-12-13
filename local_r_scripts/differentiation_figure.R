@@ -1,4 +1,5 @@
 ### Author: Zachary G. MacDonald (zmacdona@ucr.edu)
+### Claude (Anthropic) was used to standardize and format this script.
 
 ### Results figure for the differentiation analysis: what explains how
 ### genetically different two butterflies are.

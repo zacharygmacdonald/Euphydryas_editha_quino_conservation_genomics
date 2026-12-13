@@ -1,4 +1,5 @@
 ### Author: Zachary G. MacDonald (zmacdona@ucr.edu)
+### Claude (Anthropic) was used to standardize and format this script.
 
 ### PCA of Quino, as a check on the fastSTRUCTURE clustering. PCA does
 ### not collapse weak structure the way a clustering model does, so

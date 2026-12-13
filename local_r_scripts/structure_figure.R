@@ -2,6 +2,7 @@
 ### as stacked bars at each K, with the model selection criteria beside them.
 ###
 ### Author: Zachary G. MacDonald (zmacdona@ucr.edu)
+### Claude (Anthropic) was used to standardize and format this script.
 ###
 ### Both programs are shown. ADMIXTURE and fastSTRUCTURE fit the same model
 ### by different means and have different model selection criteria, so they

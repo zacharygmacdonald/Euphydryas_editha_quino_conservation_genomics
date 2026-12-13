@@ -1,4 +1,5 @@
 ### Author: Zachary G. MacDonald (zmacdona@ucr.edu)
+### Claude (Anthropic) was used to standardize and format this script.
 
 ### Kinship among the sequenced Quino individuals, to identify related
 ### individuals before any analysis that treats individuals as independent.

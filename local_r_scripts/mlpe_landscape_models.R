@@ -1,4 +1,5 @@
 ### Author: Zachary G. MacDonald (zmacdona@ucr.edu)
+### Claude (Anthropic) was used to standardize and format this script.
 
 ### Isolation by distance (IBD), resistance (IBR), and environment (IBE) for
 ### Quino, compared with maximum likelihood population effects (MLPE) models.
