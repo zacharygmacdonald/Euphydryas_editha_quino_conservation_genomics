@@ -29,8 +29,7 @@
 # two denominators from that one set of runs: the individual's own callable
 # sequence, since a run cannot be found where nothing was called, and the
 # total length of the analyzed autosomes, read from the reference index and
-# the chromosome list, which is the denominator used in much of the
-# literature.
+# the chromosome list.
 #
 # Length classes: 10 to 100 kb, 100 to 500 kb, 500 kb to 1 Mb, and above
 # 1 Mb. Long runs mean recent shared ancestry, since recombination breaks

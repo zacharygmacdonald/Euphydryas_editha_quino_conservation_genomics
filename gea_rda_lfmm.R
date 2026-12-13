@@ -421,8 +421,8 @@ run_gea <- function(idx, tag) {
     rm(fu, pu); gc(full = TRUE)
   }
 
-  ### Sensitivity to the number of latent factors. The inflation factor is the
-  ### usual guide to K: too few factors leave structure behind and inflate it,
+  ### Sensitivity to the number of latent factors. The inflation factor guides
+  ### the choice of K: too few factors leave structure behind and inflate it,
   ### and too many absorb the signal. The sweep reports the inflation factor
   ### and the number of loci at the FDR threshold for each K.
   if (nzchar(LFMM_K_SWEEP)) {

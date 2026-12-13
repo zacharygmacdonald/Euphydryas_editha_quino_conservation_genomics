@@ -53,12 +53,11 @@
 #
 # Which denominator. The paper's F_ROH (individual_summary_table.py, Figure
 # 2d) divides the summed length of runs by the total length of the analyzed
-# autosomes, one yardstick for every individual and the denominator used in
-# much of the literature. The callable span, the autosomal length actually
-# surveyed (McQuillan et al. 2008), is reported beside it, since runs cannot be
-# found in sequence that was never genotyped; it varies between individuals
-# with sequencing depth. runs_of_homozygosity_per_individual.py tests whether
-# F_ROH tracks depth.
+# autosomes, the same yardstick for every individual. The callable span, the
+# autosomal length actually surveyed (McQuillan et al. 2008), is reported
+# beside it, since runs cannot be found in sequence that was never genotyped;
+# it varies between individuals with sequencing depth.
+# runs_of_homozygosity_per_individual.py tests whether F_ROH tracks depth.
 #
 # Run length is the physical length of the segment, gaps included, since
 # autozygosity is a property of the segment. Counting only callable base pairs
@@ -66,8 +65,8 @@
 #
 # F_ROH is also reported for runs of at least 100 kb. Short runs reflect
 # background linkage disequilibrium rather than recent common ancestry, and
-# their detection is the most sensitive to marker density, so most studies
-# apply a minimum length. Both totals are given.
+# their detection is the most sensitive to marker density, so a minimum length
+# is applied. Both totals are given.
 #
 # Run quality. Only runs with phred-scaled quality of at least MINQUAL (30)
 # are counted, here and in every script that reads the runs.

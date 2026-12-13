@@ -153,7 +153,7 @@ pt_col   <- pal[elev_bin]
 
 ### PCA
 ### Genotypes are scaled by locus so that common and rare variants contribute
-### comparably, following the usual convention for genotype PCA.
+### comparably.
 
 p   <- prcomp(t(dose), center = TRUE, scale. = TRUE)
 vex <- 100 * summary(p)$importance[2, ]
