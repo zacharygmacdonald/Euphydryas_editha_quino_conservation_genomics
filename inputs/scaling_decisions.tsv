@@ -4,5 +4,5 @@ generation_time_years	1	main	main scaling; some larvae repeat diapause, so two y
 generation_time_years	2	sensitivity	reported alongside the main value; multiplies every time axis by 2
 generation_time_years	3	sensitivity	reported alongside the main value; multiplies every time axis by 3
 psmc_r	10	main	the main PSMC result
-psmc_r	20	supplementary	reported as a sensitivity; see checks/psmc_r_disagreement.tsv
+psmc_r	20	supplementary	reported as a sensitivity
 psmcfa_bin_bp	100	main	psmcfa bin size, needed to scale theta to a per base rate
