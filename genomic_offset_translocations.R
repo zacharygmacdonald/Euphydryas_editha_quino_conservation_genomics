@@ -1,5 +1,5 @@
 ### Author: Zachary G. MacDonald (zmacdona@ucr.edu)
-### Claude (Anthropic) was used to standardize and format this script.
+### Claude (Anthropic) was used to standardize formatting and annotation across all scripts.
 
 ### genomic_offset_translocations.R. Genomic offset for each actual
 ### translocation pair, every source and recipient read from the coordinates

@@ -1,5 +1,5 @@
 ### Author: Zachary G. MacDonald (zmacdona@ucr.edu)
-### Claude (Anthropic) was used to standardize and format this script.
+### Claude (Anthropic) was used to standardize formatting and annotation across all scripts.
 
 ### ============================================================
 ###  lfmm_thinned_export.R. A thinned sample of every tested locus, so a

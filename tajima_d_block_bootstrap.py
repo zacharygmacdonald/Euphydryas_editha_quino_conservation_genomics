@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # Author: Zachary G. MacDonald (zmacdona@ucr.edu)
-# Claude (Anthropic) was used to standardize and format this script.
+# Claude (Anthropic) was used to standardize formatting and annotation across all scripts.
 #
 # tajima_d_block_bootstrap.py. Group-level diversity with confidence
 # intervals, for plotting.

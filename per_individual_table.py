@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # Author: Zachary G. MacDonald (zmacdona@ucr.edu)
-# Claude (Anthropic) was used to standardize and format this script.
+# Claude (Anthropic) was used to standardize formatting and annotation across all scripts.
 #
 # per_individual_table.py. One row per analysed individual, joining the
 # measurements that several later scripts need: locality, county, elevation

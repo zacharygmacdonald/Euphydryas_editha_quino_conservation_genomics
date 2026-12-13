@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # Author: Zachary G. MacDonald (zmacdona@ucr.edu)
-# Claude (Anthropic) was used to standardize and format this script.
+# Claude (Anthropic) was used to standardize formatting and annotation across all scripts.
 #
 # runs_of_homozygosity_ages.py. How far back do runs of homozygosity of a
 # given length reach?

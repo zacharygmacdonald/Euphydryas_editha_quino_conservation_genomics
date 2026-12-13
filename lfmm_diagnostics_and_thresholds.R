@@ -1,5 +1,5 @@
 ### Author: Zachary G. MacDonald (zmacdona@ucr.edu)
-### Claude (Anthropic) was used to standardize and format this script.
+### Claude (Anthropic) was used to standardize formatting and annotation across all scripts.
 
 ### lfmm_diagnostics_and_thresholds.R. Diagnostics for the latent-factor
 ### association analyses, in a form a figure script can read without being

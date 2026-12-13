@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Author: Zachary G. MacDonald (zmacdona@ucr.edu)
-# Claude (Anthropic) was used to standardize and format this script.
+# Claude (Anthropic) was used to standardize formatting and annotation across all scripts.
 
 # ============================================================
 #  callable_sites_and_heterozygosity.sh. Per-individual callable sites,

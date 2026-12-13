@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Author: Zachary G. MacDonald (zmacdona@ucr.edu)
-# Claude (Anthropic) was used to standardize and format this script.
+# Claude (Anthropic) was used to standardize formatting and annotation across all scripts.
 
 # ============================================================
 #  psmc_consensus_sequences.sh. Diploid consensus sequences for the PSMC

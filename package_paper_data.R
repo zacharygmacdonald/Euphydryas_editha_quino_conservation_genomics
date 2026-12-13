@@ -1,5 +1,5 @@
 ### Author: Zachary G. MacDonald (zmacdona@ucr.edu)
-### Claude (Anthropic) was used to standardize and format this script.
+### Claude (Anthropic) was used to standardize formatting and annotation across all scripts.
 
 ### package_paper_data.R. Packages what the figure scripts read into one
 ### folder, outputs/paper_data/, as plain CSV and TSV.

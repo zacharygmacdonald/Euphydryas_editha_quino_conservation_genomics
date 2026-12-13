@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Author: Zachary G. MacDonald (zmacdona@ucr.edu)
-# Claude (Anthropic) was used to standardize and format this script.
+# Claude (Anthropic) was used to standardize formatting and annotation across all scripts.
 # ============================================================
 #  psmc_select_individuals.sh. Select individuals for PSMC: at each Quino
 # locality, the individual with the most callable autosomal sequence.

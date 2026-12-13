@@ -10,32 +10,28 @@ is repeated here.
 
 ## Authorship
 
-Zachary G. MacDonald (zmacdona@ucr.edu) wrote the analysis scripts: everything
-in the top folder and in `local_r_scripts/`. Kentaro Matsunaga
-(kenmat@g.ucla.edu) wrote `sdm_scripts/`, the species distribution and
-connectivity modeling. Claude (Anthropic) was used to standardize and format
-the scripts.
+Zachary G. MacDonald (zmacdona@ucr.edu) wrote the analysis scripts in the top
+folder. Kentaro Matsunaga (kenmat@g.ucla.edu) wrote `sdm_scripts/`, the species
+distribution and connectivity modeling. Claude (Anthropic) was used to
+standardize formatting and annotation across all scripts.
 
-The work was done in two places, and this repository keeps them apart.
+The numbered steps below go from the per-sample gVCFs to a folder of small
+summary tables, `paper_data`. The figure and table scripts read that folder.
+Several of them are analyses in their own right: the landscape models behind
+Table 1, the principal component analysis and its permutation test, and the
+kinship estimates that set the final sample.
 
-- The scripts in the top folder ran on a Slurm cluster. They go from the gVCFs
-  to a folder of small summary tables, `paper_data`, which is the hand-off.
-- `local_r_scripts/` holds the R scripts that ran on a desktop. Most draw the
-  figures and build the tables, but several are analyses in their own right:
-  the landscape models behind Table 1, the principal component analysis and its
-  permutation test, and the kinship estimates that set the final sample.
-- `sdm_scripts/` holds the species distribution and connectivity modeling,
-  done by another author: the host-plant and Quino distribution models, the
-  resistance surfaces, and the Circuitscape runs. Its own README gives the
-  order and setup, and is the place to look for what that half reads and
-  writes. Two things elsewhere in this repository depend on its outputs: the
-  Circuitscape `*_resistances_3columns.out` files and `site_nodes.csv`, which
-  `local_r_scripts/mlpe_landscape_models.R` reads directly, and the projected
-  refuge raster that the two assisted-migration scripts read through
-  `REFUGIA_TIF`. The MESS and SHAPE novelty surfaces are computed by
-  `quino_shape.R`, which is not yet included.
+`sdm_scripts/` holds the species distribution and connectivity modeling:
+the host-plant and Quino distribution models, the resistance surfaces, and the
+Circuitscape runs. Its own README gives the order and setup, and what those
+scripts read and write. Two things elsewhere in this repository depend on its
+outputs: the Circuitscape `*_resistances_3columns.out` files and
+`site_nodes.csv`, which `mlpe_landscape_models.R` reads directly, and the
+projected refuge raster that the two assisted-migration scripts read through
+`REFUGIA_TIF`. The MESS and SHAPE novelty surfaces are computed by
+`quino_shape.R`, which is not yet included.
 
-The cluster scripts were written for Slurm. The scheduler directives and the
+The shell scripts were run under Slurm. The scheduler directives and the
 `module load` lines are not included, so each one is a plain shell, R, or
 Python program. Two variables locate everything:
 
@@ -49,14 +45,14 @@ scripts. Paths are otherwise relative to `BASE`, and the directory a script
 writes to is the directory the next one reads from. Scripts that need the
 environmental layers also read `SDM_DIR`, and the PSMC step needs `PSMC_DIR`.
 
-The scripts in `local_r_scripts/` use one variable the same way:
+The figure and table scripts use one variable the same way:
 
 ```
 export QUINO_DATA=/path/to/analysis/folder   # the folder the paths below are relative to
 ```
 
 Each sets its working directory to `QUINO_DATA`, which defaults to the current
-directory, then reads `Euphydryas/quino/data/paper_data` for the cluster
+directory, then reads `Euphydryas/quino/data/paper_data` for the summary
 tables, and writes figures to `Euphydryas/quino/figures` and tables to
 `Euphydryas/quino/results`. Two further variables are optional:
 `QUINO_SPATIAL` for the state outlines and satellite imagery the maps draw,
@@ -160,21 +156,21 @@ script reads them, so the packaging script does not need a second pass.
 
 `lfmm_manhattan_plots.R` runs last because it draws from the packaged tables.
 
-### Order of the desktop scripts
+### Order of the figure and table scripts
 
-These run after the cluster chain, in any order, except that
+These run after the numbered steps, in any order, except that
 `mlpe_landscape_models.R` must precede any figure that reads its tables.
 
-`kinship_and_related_pairs.R` is the exception, and sits inside the cluster
-chain rather than after it. It reads the pruned PLINK set that step 5 writes,
+`kinship_and_related_pairs.R` is the exception, and sits inside the numbered
+steps rather than after them. It reads the pruned PLINK set that step 5 writes,
 for the individuals that survived the missingness filter, and estimates kinship
 among them. Dropping one of each pair above the half-sibling threshold is what
 reduces the sample to the set every later step uses, so its result is already
-in the keep list the cluster scripts read.
+in the keep list the later steps read.
 
 `lfmm_manhattan_plots.R` serves both resolutions. Run it with
-`LFMM_RESOLUTION=all` on the cluster, where the table of every tested locus
-needs the memory, and with `LFMM_RESOLUTION=thinned` anywhere, which draws the
+`LFMM_RESOLUTION=all` where the table of every tested locus fits in
+memory, and with `LFMM_RESOLUTION=thinned` anywhere, which draws the
 same panels from the thinned table as a vector figure.
 
 ## What each script does
@@ -222,7 +218,7 @@ same panels from the thinned table as a vector figure.
 | `package_paper_data.R` | Collects the files the figure scripts read into one folder, with a manifest and a README describing each. An analysis output that no figure reads is not copied here | all of the above | `outputs/paper_data/` |
 | `lfmm_manhattan_plots.R` | Per-predictor Manhattan plots over every tested locus, at 600 dpi | packaged p-values and thresholds | `outputs/figures/` |
 
-### The desktop scripts
+### Figure and table scripts
 
 | Script | What it does | Reads | Writes |
 |---|---|---|---|
@@ -246,29 +242,29 @@ same panels from the thinned table as a vector figure.
 
 | Figure or table | Script |
 |---|---|
-| Figure 1a, the sampling map | `local_r_scripts/sampling_map_figure.R` |
-| Figure 1e, the principal components | `local_r_scripts/pca_and_permutation_test.R` |
-| The ancestry proportions, a stand-alone figure | `local_r_scripts/structure_figure.R` |
-| Figure 2a to 2d, diversity and inbreeding | `local_r_scripts/diversity_and_inbreeding_figure.R` |
-| Figure 2e and 2f, variant sharing | `local_r_scripts/variant_sharing_figure.R` |
-| Figure 4a to 4c, differentiation and the landscape models | `local_r_scripts/differentiation_figure.R`, `local_r_scripts/mlpe_landscape_models.R` |
-| Figure 4d and 4e, genomic offset | `local_r_scripts/translocation_offset_figure.R` |
-| Table 1, the landscape models | `local_r_scripts/mlpe_landscape_models.R` |
-| Appendix Figure S1, the eigenvalue null | `local_r_scripts/pca_and_permutation_test.R` |
-| Appendix Figures S2 to S4, further principal components | `local_r_scripts/pca_and_permutation_test.R` |
-| Appendix Figure S5, divergence along the genome | `local_r_scripts/divergence_along_genome_figure.R` |
-| Appendix Figures S6 to S8, demographic history | `local_r_scripts/psmc_trajectory_figures.R` |
+| Figure 1a, the sampling map | `sampling_map_figure.R` |
+| Figure 1e, the principal components | `pca_and_permutation_test.R` |
+| The ancestry proportions, a stand-alone figure | `structure_figure.R` |
+| Figure 2a to 2d, diversity and inbreeding | `diversity_and_inbreeding_figure.R` |
+| Figure 2e and 2f, variant sharing | `variant_sharing_figure.R` |
+| Figure 4a to 4c, differentiation and the landscape models | `differentiation_figure.R`, `mlpe_landscape_models.R` |
+| Figure 4d and 4e, genomic offset | `translocation_offset_figure.R` |
+| Table 1, the landscape models | `mlpe_landscape_models.R` |
+| Appendix Figure S1, the eigenvalue null | `pca_and_permutation_test.R` |
+| Appendix Figures S2 to S4, further principal components | `pca_and_permutation_test.R` |
+| Appendix Figure S5, divergence along the genome | `divergence_along_genome_figure.R` |
+| Appendix Figures S6 to S8, demographic history | `psmc_trajectory_figures.R` |
 | Figure 3, the distribution model map | not in this repository; drawn from the rasters `sdm_scripts/species_distribution_models.R` writes |
 | Appendix Figure S9, variable importance | not in this repository; drawn from `importance.csv`, written by `sdm_scripts/species_distribution_models.R` |
 | Appendix Figure S10, MESS | not in this repository; the novelty measures come from `quino_shape.R`, not yet included |
 | Appendix Figure S11, agreement among the four models | not in this repository; drawn from the projections `sdm_scripts/species_distribution_models.R` writes |
-| Appendix Figure S12, LFMM calibration | `local_r_scripts/lfmm_diagnostic_figures.R` |
+| Appendix Figure S12, LFMM calibration | `lfmm_diagnostic_figures.R` |
 | Appendix Figure S13, joint LFMM Manhattan plots, all 59 and Riverside at K = 1 | `lfmm_manhattan_plots.R` (`lfmm_manhattan`) |
 | Appendix Figure S14, per-predictor LFMM Manhattan plots | `lfmm_manhattan_plots.R` (`lfmm_manhattan_by_predictor`) |
-| Appendix Figure S15, the ordination | `local_r_scripts/rda_ordination_figure.R` |
+| Appendix Figure S15, the ordination | `rda_ordination_figure.R` |
 | Appendix Figure S16, future habitat in the Gabilan Range | not in this repository; drawn from the projected refuge raster |
 | Appendix Tables S2 to S4, model performance, habitat loss, and refugia agreement | `sdm_scripts/` |
-| Appendix Tables S5 to S8, the landscape models | `local_r_scripts/mlpe_landscape_models.R` |
+| Appendix Tables S5 to S8, the landscape models | `mlpe_landscape_models.R` |
 
 ## Scripts that were run more than one way
 

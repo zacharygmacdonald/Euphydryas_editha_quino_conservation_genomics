@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Author: Zachary G. MacDonald (zmacdona@ucr.edu)
-# Claude (Anthropic) was used to standardize and format this script.
+# Claude (Anthropic) was used to standardize formatting and annotation across all scripts.
 
 # ============================================================
 #  biallelic_snp_set_and_ld_pruning.sh. Quino variant set and its LD-pruned

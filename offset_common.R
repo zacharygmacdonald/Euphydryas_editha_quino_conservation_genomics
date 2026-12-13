@@ -3,7 +3,7 @@
 ### and measure in the same way.
 ###
 ### Author: Zachary G. MacDonald (zmacdona@ucr.edu)
-### Claude (Anthropic) was used to standardize and format this script.
+### Claude (Anthropic) was used to standardize formatting and annotation across all scripts.
 ###
 ### An individual, locality, or site is placed in the constrained
 ### ordination by multiplying its standardised predictor vector by the model's

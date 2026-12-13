@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # Author: Zachary G. MacDonald (zmacdona@ucr.edu)
-# Claude (Anthropic) was used to standardize and format this script.
+# Claude (Anthropic) was used to standardize formatting and annotation across all scripts.
 """
 psmc_trajectories_and_diagnostics.py. Parses the PSMC output files into tables
 of trajectories, fitted parameters, and the diagnostics used to decide which

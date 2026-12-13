@@ -1,5 +1,5 @@
 ### Author: Zachary G. MacDonald (zmacdona@ucr.edu)
-### Claude (Anthropic) was used to standardize and format this script.
+### Claude (Anthropic) was used to standardize formatting and annotation across all scripts.
 
 ### genomic_offset_locality_pairs.R. Two figure inputs: the offset between
 ### every pair of sampled localities, and the position of every locality and
