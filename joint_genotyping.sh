@@ -3,7 +3,7 @@
 # Claude (Anthropic) was used to standardize formatting and annotation across all scripts.
 #
 # joint_genotyping.sh. Joint genotyping of all sites, variant and invariant,
-# for all 311 individuals together, one chromosome at a time, with GATK
+# for every sample in $SAMPLE_MAP together, one chromosome at a time, with GATK
 # GenomicsDBImport and GenotypeGVCFs.
 #
 # Inputs:  $REFERENCE (reference assembly, with ${REFERENCE}.fai and the .dict
@@ -17,15 +17,15 @@
 #
 # Every line of inputs/chromosomes.txt is genotyped, chrZ included.
 #
-# Buffer size. With 311 samples, some gVCF records exceed GATK's default
-# GenomicsDB read buffer (16 KiB) and abort the import with
+# Buffer size. With several hundred samples, some gVCF records exceed GATK's
+# default GenomicsDB read buffer (16 KiB) and abort the import with
 # File2TileDBBinaryException, so it is raised to 16 MiB (16777216 bytes). The
 # buffer is allocated per reader thread, so much larger values risk running
 # out of memory.
 #
 # Resumability. The temporary folder is keyed to the chromosome and is not
 # deleted on exit, so a failed or interrupted run can reuse a completed
-# GenomicsDB workspace instead of re-importing 311 gVCFs. Remove
+# GenomicsDB workspace instead of re-importing every gVCF. Remove
 # $OUT_DIR/all_sites/tmp once every chromosome has finished.
 
 set -e

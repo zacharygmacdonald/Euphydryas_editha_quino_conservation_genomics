@@ -24,7 +24,7 @@
 # This is the single input for every all-sites analysis (heterozygosity,
 # pixy, PSMC, and ROH) and for the variant set built by
 # biallelic_snp_set_and_ld_pruning.sh. Site-level fields in the raw
-# 311-sample file (ALT lists, QUAL, INFO, FILTER) describe all of E. editha,
+# joint file (ALT lists, QUAL, INFO, FILTER) describe all of E. editha,
 # so every filter is applied once, here, to the 59 Quino individuals only.
 # One autosome per run, in the order of inputs/chromosomes.txt with chrZ
 # skipped (chrZ is not genotyped).
@@ -33,9 +33,9 @@
 #  1. Subset to the 59 ($KEEP, default inputs/sample_list_quino.txt) and trim
 #     ALT alleles no Quino individual carries (bcftools view -S -a). A record
 #     whose ALT becomes "." is invariant in Quino.
-#  2. Strip INFO and FILTER, which were computed from all 311 samples, and
-#     every FORMAT field except GT, AD, DP, GQ, RGQ, and PL. AC and AN are
-#     recomputed from the Quino genotypes at the end.
+#  2. Strip INFO and FILTER, which were computed from every sample in the
+#     joint file, and every FORMAT field except GT, AD, DP, GQ, RGQ, and PL.
+#     AC and AN are recomputed from the Quino genotypes at the end.
 #  3. Positions with two or more records are dropped entirely, since there is
 #     no principled way to choose between conflicting calls.
 #  4. Genotypes are masked (set to ./.), individual by individual, in this
@@ -57,9 +57,10 @@
 #     least one unmasked Quino genotype carries a SNP allele. A failing
 #     record is dropped for everyone; a variant record with QUAL "." fails.
 #     QUAL is not applied to any other record: GATK's QUAL describes the
-#     alleles of all 311 samples, so at a record whose only Quino ALTs were
-#     * or indel alleles, or whose SNP carriers were all masked, it measures
-#     confidence in alleles that play no part in the Quino genotypes kept.
+#     alleles of every sample in the joint file, so at a record whose only
+#     Quino ALTs were * or indel alleles, or whose SNP carriers were all
+#     masked, it measures confidence in alleles that play no part in the Quino
+#     genotypes kept.
 #  6. Excess heterozygosity: a record is dropped when at least 90% of its
 #     unmasked Quino genotypes are heterozygous, among records with at least
 #     10 unmasked genotypes. Near-fixed heterozygosity is the signature of
