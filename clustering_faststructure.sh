@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # Author: Zachary G. MacDonald (zmacdona@ucr.edu)
+# Claude (Anthropic) was used to standardize and format this script.
 
 # ============================================================
 #  clustering_faststructure.sh. fastSTRUCTURE on the LD-pruned variant set.

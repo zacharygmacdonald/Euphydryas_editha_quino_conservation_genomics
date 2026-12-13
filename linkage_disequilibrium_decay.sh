@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # Author: Zachary G. MacDonald (zmacdona@ucr.edu)
+# Claude (Anthropic) was used to standardize and format this script.
 
 # ============================================================
 #  linkage_disequilibrium_decay.sh. How far linkage disequilibrium extends,

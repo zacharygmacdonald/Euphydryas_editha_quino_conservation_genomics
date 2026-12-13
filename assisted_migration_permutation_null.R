@@ -1,4 +1,5 @@
 ### Author: Zachary G. MacDonald (zmacdona@ucr.edu)
+### Claude (Anthropic) was used to standardize and format this script.
 
 ### assisted_migration_permutation_null.R. Null test for the source-mixing
 ### result in Table S12.

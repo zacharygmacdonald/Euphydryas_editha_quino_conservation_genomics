@@ -1,4 +1,5 @@
 ### Author: Zachary G. MacDonald (zmacdona@ucr.edu)
+### Claude (Anthropic) was used to standardize and format this script.
 
 ### lfmm_all_loci_export.R. Every tested locus for every latent-factor
 ### analysis, in one compressed table, lfmm_pvalues_all.csv.gz, which

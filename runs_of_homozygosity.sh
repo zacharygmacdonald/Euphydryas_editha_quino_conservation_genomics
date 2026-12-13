@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # Author: Zachary G. MacDonald (zmacdona@ucr.edu)
+# Claude (Anthropic) was used to standardize and format this script.
 
 # ============================================================
 #  runs_of_homozygosity.sh. Runs of homozygosity from the variant set

@@ -1,4 +1,5 @@
 ### Author: Zachary G. MacDonald (zmacdona@ucr.edu)
+### Claude (Anthropic) was used to standardize and format this script.
 
 ### assisted_migration_source_combinations.R. Source localities, singly and
 ### in combinations of two and three, for the projected refuge south of the San

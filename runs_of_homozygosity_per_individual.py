@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 # Author: Zachary G. MacDonald (zmacdona@ucr.edu)
+# Claude (Anthropic) was used to standardize and format this script.
 #
 # runs_of_homozygosity_per_individual.py. Per-individual detail for the
 # runs of homozygosity, and tests of whether the pattern is biological or

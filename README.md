@@ -13,7 +13,8 @@ is repeated here.
 Zachary G. MacDonald (zmacdona@ucr.edu) wrote the analysis scripts: everything
 in the top folder and in `local_r_scripts/`. Kentaro Matsunaga
 (kenmat@g.ucla.edu) wrote `sdm_scripts/`, the species distribution and
-connectivity modeling.
+connectivity modeling. Claude (Anthropic) was used to standardize and format
+the scripts.
 
 The work was done in two places, and this repository keeps them apart.
 
@@ -348,7 +349,7 @@ pixy 2.2.3 miscounts the `no_snps` column of its FST output, so the pixy script
 refuses to run on anything older than 2.2.4.
 
 Fixed parameters: mutation rate 2.9e-9 per base per generation, generation time
-1 year with 2 and 3 as a sensitivity check, PSMC bin size 100 bp. These live in
+1 year with 2 as a sensitivity check, PSMC bin size 100 bp. These live in
 `$INPUTS/scaling_decisions.tsv`, which the PSMC and packaging scripts read
 rather than hard-coding.
 

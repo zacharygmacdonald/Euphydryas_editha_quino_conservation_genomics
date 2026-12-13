@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # Author: Zachary G. MacDonald (zmacdona@ucr.edu)
+# Claude (Anthropic) was used to standardize and format this script.
 
 # ============================================================
 #  genetic_distance_ibs.sh. Pairwise genetic distance between individuals,

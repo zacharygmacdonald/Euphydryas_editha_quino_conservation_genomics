@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # Author: Zachary G. MacDonald (zmacdona@ucr.edu)
+# Claude (Anthropic) was used to standardize and format this script.
 # ============================================================
 #  population_group_files.sh. Population files for pixy.
 # Each file is headerless and tab separated, sample then population, which

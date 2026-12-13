@@ -1,4 +1,5 @@
 ### Author: Zachary G. MacDonald (zmacdona@ucr.edu)
+### Claude (Anthropic) was used to standardize and format this script.
 
 ### gea_method_overlap_test.R. Is the overlap between the RDA outliers and
 ### the LFMM2 hits more than chance?

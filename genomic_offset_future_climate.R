@@ -1,4 +1,5 @@
 ### Author: Zachary G. MacDonald (zmacdona@ucr.edu)
+### Claude (Anthropic) was used to standardize and format this script.
 
 ###  genomic_offset_future_climate.R. Genomic offset for Quino, from the
 ### redundancy analysis fitted in gea_rda_lfmm.R.

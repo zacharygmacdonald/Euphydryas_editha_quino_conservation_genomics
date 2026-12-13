@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 # Author: Zachary G. MacDonald (zmacdona@ucr.edu)
+# Claude (Anthropic) was used to standardize and format this script.
 #
 # variant_sharing_between_groups.py. Sharing of polymorphic sites between
 # groups, for a Venn-style figure.

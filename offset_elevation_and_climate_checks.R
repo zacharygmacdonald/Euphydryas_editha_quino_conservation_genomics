@@ -1,4 +1,5 @@
 ### Author: Zachary G. MacDonald (zmacdona@ucr.edu)
+### Claude (Anthropic) was used to standardize and format this script.
 
 ### offset_elevation_and_climate_checks.R. How much of the genomic offset
 ### reflects the amount of climate change at each site?

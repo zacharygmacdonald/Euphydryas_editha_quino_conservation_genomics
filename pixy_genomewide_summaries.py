@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 # Author: Zachary G. MacDonald (zmacdona@ucr.edu)
+# Claude (Anthropic) was used to standardize and format this script.
 #
 # pixy_genomewide_summaries.py. Genome-wide values from the per-chromosome
 # pixy output of pixy_diversity_divergence.sh.

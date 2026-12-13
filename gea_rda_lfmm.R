@@ -1,4 +1,5 @@
 ### Author: Zachary G. MacDonald (zmacdona@ucr.edu)
+### Claude (Anthropic) was used to standardize and format this script.
 
 ### gea_rda_lfmm.R. Genotype-environment association: RDA and LFMM2.
 ### RDA     ordination of genotypes constrained by environment. Multivariate,

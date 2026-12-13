@@ -1,4 +1,5 @@
 ### Author: Zachary G. MacDonald (zmacdona@ucr.edu)
+### Claude (Anthropic) was used to standardize and format this script.
 
 ### genetic_distance_metric_comparison.R. Does the choice of genetic distance
 ### metric change the answer? genetic_distance_ibs.sh computed 1 - IBS as the

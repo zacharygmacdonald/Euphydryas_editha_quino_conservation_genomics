@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 # Author: Zachary G. MacDonald (zmacdona@ucr.edu)
+# Claude (Anthropic) was used to standardize and format this script.
 """
 fst_windows_and_chromosome_divergence.py. The highest-F_ST 10 kb windows in
 each contrast, the overlap between the two contrasts, and whether

@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 # Author: Zachary G. MacDonald (zmacdona@ucr.edu)
+# Claude (Anthropic) was used to standardize and format this script.
 #
 # locality_environmental_values.py. The inputs for the MLPE analysis of
 # isolation by distance, resistance, and environment, which is run separately
