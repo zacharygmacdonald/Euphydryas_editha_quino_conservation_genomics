@@ -1,8 +1,8 @@
 # Author: Zachary G. MacDonald (zmacdona@ucr.edu)
 # Claude (Anthropic) was used to standardize formatting and annotation across all scripts.
 #
-# kinship_and_related_pairs.R. Pairwise kinship among the sequenced Quino
-# individuals with popkin, the pairs above the half-sib threshold, and a list
+# kinship_and_related_pairs.R. Pairwise kinship among the Quino individuals in
+# $PRUNED with popkin, the pairs above the half-sib threshold, and a list
 # of individuals that remain after removing one of each related pair.
 #
 # Inputs:  $PRUNED (LD-pruned PLINK bed/bim/fam), $METADATA (sample,
@@ -15,7 +15,7 @@
 #          $OUT_DIR/tables/quino_kinship.csv
 # Usage:   Rscript kinship_and_related_pairs.R
 
-### Kinship among the sequenced Quino individuals, to identify related
+### Kinship among the Quino individuals, to identify related
 ### individuals before any analysis that treats individuals as independent.
 ###
 ### Several localities hold two or three individuals collected together, so
@@ -26,8 +26,8 @@
 ###
 ### Reads the LD-pruned PLINK bed/bim/fam written by
 ### biallelic_snp_set_and_ld_pruning.sh. Writes the list of individuals to
-### retain; the exclusions it implies are applied when the variant set is built,
-### so every later analysis uses the retained individuals.
+### retain. Individuals excluded from the analyses are marked in the metadata
+### exclude column and are absent from inputs/sample_list_quino.txt.
 
 required.pkg <- c("genio",
                   "popkin")

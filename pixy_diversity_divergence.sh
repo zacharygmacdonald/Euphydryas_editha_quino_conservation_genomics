@@ -39,7 +39,7 @@
 # set PIXY_ENV empty to use the pixy already on PATH without activating an
 # environment.
 #
-# FST is Weir and Cockerham, as in previous work on this subspecies. The
+# FST is the Weir and Cockerham estimator. The
 # --fst_components and --tajima_components options write the per-window
 # numerators and denominators, so pixy_genomewide_summaries.py can sum
 # components across windows instead of averaging window estimates, which is
