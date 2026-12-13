@@ -1,5 +1,5 @@
 ### Author: Kentaro Matsunaga (kenmat@g.ucla.edu)
-### Claude (Anthropic) was used to standardize and format this script.
+### Claude (Anthropic) was used to standardize formatting and annotation across all scripts.
 
 ### Runs pairwise Circuitscape.jl on every INI file written by
 ### circuitscape_resistance.R surfaces.

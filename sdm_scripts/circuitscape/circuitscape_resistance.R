@@ -1,5 +1,5 @@
 ### Author: Kentaro Matsunaga (kenmat@g.ucla.edu)
-### Claude (Anthropic) was used to standardize and format this script.
+### Claude (Anthropic) was used to standardize formatting and annotation across all scripts.
 
 ### Resistance surfaces for Quino from present-day habitat suitability, and
 ### pairwise resistance distances between sampling localities from
@@ -407,7 +407,7 @@ if (stage == "matrices") {
   ### Individual IDs are placeholders (<location_ID>_<k>). Individuals at one
   ### locality share every resistance value, so lining them up with the genomic
   ### data needs only the mapping from sample ID to location_ID, which
-  ### local_r_scripts/mlpe_landscape_models.R does.
+  ### mlpe_landscape_models.R does.
 
   surfaces <- read.csv(file.path(surf_dir, "surfaces.csv"), stringsAsFactors = FALSE)
   sites    <- read.csv(file.path(surf_dir, "site_nodes.csv"), stringsAsFactors = FALSE)
