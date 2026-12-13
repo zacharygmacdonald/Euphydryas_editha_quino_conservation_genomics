@@ -2,12 +2,16 @@
 # Claude (Anthropic) was used to standardize formatting and annotation across all scripts.
 #
 # circuitscape_pairwise_resistance.jl. Runs pairwise Circuitscape.jl on every
-# INI file that circuitscape_resistance.R surfaces wrote for one buffer, and
-# logs the status and run time of each surface.
+# INI file that the surfaces stage of circuitscape_resistance.R wrote for one
+# buffer, and logs the status and run time of each surface.
 #
-# Inputs:  $OUT_DIR/sdm/circuitscape/buffer_<km>km/ini/<surface>.ini (and the surfaces/*.asc grids they name), with <km> from $CS_BUFFER_KM (default 20)
-# Outputs: $OUT_DIR/sdm/circuitscape/buffer_<km>km/out/<surface>_resistances.out, <surface>_resistances_3columns.out, and run_log.tsv
-# Usage:   CS_BUFFER_KM=20 julia circuitscape_pairwise_resistance.jl [buffer folder ...] [--overwrite]
+# Inputs:  $OUT_DIR/sdm/circuitscape/buffer_<km>km/ini/<surface>.ini (and the
+#          surfaces/*.asc grids they name), with <km> from $CS_BUFFER_KM
+#          (default 20)
+# Outputs: $OUT_DIR/sdm/circuitscape/buffer_<km>km/out/<surface>_resistances.out,
+#          <surface>_resistances_3columns.out, and run_log.tsv
+# Usage:   CS_BUFFER_KM=20 julia circuitscape_pairwise_resistance.jl
+#          [buffer folder ...] [--overwrite]
 
 ### One-time setup:
 ###   julia -e 'using Pkg; Pkg.add("Circuitscape")'

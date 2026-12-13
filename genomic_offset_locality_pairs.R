@@ -12,20 +12,22 @@
 #          $OUT_DIR/offset/offset_by_individual.csv (from
 #          genomic_offset_future_climate.R);
 #          $OUT_DIR/translocation_offset/translocation_offset.csv (from
-#          genomic_offset_translocations.R); <repo>/inputs/locality_elevations.tsv;
+#          genomic_offset_translocations.R);
+#          <repo>/inputs/locality_elevations.tsv;
 #          $METADATA; $CLIMATE_DIR/climatena_300m_reduced.tif and
 #          $CLIMATE_DIR/ssp245_2071-2100.tif, ssp370_2071-2100.tif, and
 #          ssp585_2071-2100.tif
-# Outputs: $OUT_DIR/rda_figure_inputs/rda_site_positions.csv,
-#          $OUT_DIR/rda_figure_inputs/locality_pair_offsets.csv,
-#          $OUT_DIR/rda_figure_inputs/rda_figure_inputs_README.md
+# Outputs: $OUT_DIR/locality_pair_offset/rda_site_positions.csv,
+#          $OUT_DIR/locality_pair_offset/locality_pair_offsets.csv,
+#          $OUT_DIR/locality_pair_offset/locality_pair_offset_README.md
 # Usage:   Rscript genomic_offset_locality_pairs.R
 
 ### Positions are built from the canonical coefficients, which is what the
 ### offset calculation itself uses, so no refitting is needed. The script stops
-### unless it reproduces the climate offsets and the translocation offsets
-### written by genomic_offset_future_climate.R and genomic_offset_translocations.R.
-### Scaling.
+### unless it reproduces the conditioned model's climate offsets written by
+### genomic_offset_future_climate.R and the translocation offsets written by
+### genomic_offset_translocations.R.
+###
 ### A site's position on constrained axis j is its standardized predictor
 ### vector times the canonical coefficients: P = Z B[, j]. The offset is not
 ### the plain distance between two such positions. It is weighted by each
@@ -34,6 +36,7 @@
 ### so the weights live in the distance, not in the coordinates. A figure
 ### plotting the raw coordinates and measuring distances off the page would
 ### therefore not reproduce the offsets.
+###
 ### Both forms are written. The raw columns RDA1 to RDA4 are the positions as
 ### the model gives them. The scaled columns RDA1_w to RDA4_w are each
 ### multiplied by sqrt(w_j), which makes plain Euclidean distance on them
@@ -41,10 +44,12 @@
 ###     sum_j w_j (a_j - b_j)^2 = sum_j (sqrt(w_j) a_j - sqrt(w_j) b_j)^2
 ### Use the raw columns to show the ordination and the scaled columns for any
 ### distance read off it.
+###
 ### Each model is weighted by its own eigenvalues, so the positions and the
 ### pair offsets are written once per model and the weights differ between
-### them. offset_common.R sets out the weighting and why the axis count is
-### shared.
+### them. genomic_offset_common.R sets out the weighting and why the axis
+### count is shared.
+###
 ### Translocation sites and sampled localities are separate rows. The rows
 ### named for the source and recipient sites are the sites themselves; the rows
 ### named by location identifier are the localities where individuals were
@@ -52,8 +57,8 @@
 ### identical, and the site rows are what the translocation offsets use.
 
 suppressPackageStartupMessages({library(terra)})
-### offset_common.R holds the shared offset weighting, placement, and distance
-### and sits beside this script.
+### genomic_offset_common.R holds the shared offset weighting, placement, and
+### distance and sits beside this script.
 script_dir <- function() {
   a <- grep("^--file=", commandArgs(FALSE), value = TRUE)
   if (length(a)) dirname(normalizePath(sub("^--file=", "", a[1]))) else getwd()
@@ -64,8 +69,8 @@ OUT_DIR     <- Sys.getenv("OUT_DIR",  file.path(REPO, "results"))
 METADATA    <- Sys.getenv("METADATA", file.path(DATA_DIR, "sample_metadata.csv"))
 CLIMATE_DIR <- Sys.getenv("CLIMATE_DIR", file.path(DATA_DIR, "climate"))
 SITES_FILE  <- Sys.getenv("SITES_FILE", file.path(DATA_DIR, "translocation_sites.csv"))
-source(file.path(REPO, "offset_common.R"))
-OUT <- file.path(OUT_DIR, "rda_figure_inputs")
+source(file.path(REPO, "genomic_offset_common.R"))
+OUT <- file.path(OUT_DIR, "locality_pair_offset")
 dir.create(OUT, recursive = TRUE, showWarnings = FALSE)
 
 PRESENT <- file.path(CLIMATE_DIR, "climatena_300m_reduced.tif")
@@ -79,7 +84,11 @@ USE <- c(continentality = "Normal_1991_2020_TD", temp_winter = "Normal_1991_2020
 CMAP <- c(continentality = "TD", temp_winter = "Tave_wt", temp_summer = "Tave_sm",
           precip_winter = "PPT_wt", precip_summer = "PPT_sm")
 NAX <- 4
-LAT_CUT <- 33.0        # the latitude separating the two counties
+### The latitude separating Riverside County from San Diego County. It is
+### withheld with the coordinates and supplied as the LAT_CUT environment
+### variable.
+LAT_CUT <- as.numeric(Sys.getenv("LAT_CUT", NA))
+if (is.na(LAT_CUT)) stop("set LAT_CUT, the latitude separating the two counties")
 ### The label each model carries in the output files, in the order written.
 MODEL_NAMES <- c(conditioned = "conditioned_PC1_3", unconditioned = "unconditioned")
 
@@ -196,11 +205,11 @@ cat("  pair types:", paste(sprintf("%s %d", names(table(PAIRS$pair_type)),
 
 ### Check. Every translocation offset written by genomic_offset_translocations.R
 ### must be reproduced from the position table, in two ways: as the weighted
-### distance between the two sites' raw coordinates, and as plain Euclidean distance
-### between their scaled coordinates. Both sites of a pair are site rows, since
-### that is how the offset is defined. A pair of sampled localities is checked
-### the same way against locality_pair_offsets.csv, which confirms that the
-### two files share one scale.
+### distance between the two sites' raw coordinates, and as plain Euclidean
+### distance between their scaled coordinates. Both sites of a pair are site
+### rows, since that is how the offset is defined. A pair of sampled localities
+### is checked the same way against locality_pair_offsets.csv, which confirms
+### that the two files share one scale.
 
 pub <- read.csv(file.path(OUT_DIR, "translocation_offset/translocation_offset.csv"),
                 stringsAsFactors = FALSE)
@@ -214,7 +223,7 @@ dist_from_positions <- function(a, b, mn, scaled) {
   d2 <- (unlist(x[cols]) - unlist(y[cols]))^2
   sqrt(sum(if (scaled) d2 else MODELS[[mn]]$W * d2))
 }
-cat("\n=== every translocation pair, against the position table ===\n")
+cat("\nevery translocation pair, against the position table\n")
 bad <- 0
 for (i in seq_len(nrow(pub))) {
   mn <- pub$model[i]
@@ -241,7 +250,7 @@ for (mn in names(MODELS)) {
 if (bad) stop(bad, " checks failed") else cat("\nall checks pass\n")
 
 writeLines(c(
-"# RDA figure inputs: the scaling", "",
+"# Locality pair offsets: the scaling", "",
 "Written by `genomic_offset_locality_pairs.R`, from the canonical coefficients",
 "of the saved fit, which is what the offset calculation itself uses. Nothing is",
 "refitted.", "",
@@ -267,13 +276,12 @@ paste(sprintf("- `%s`: %s", names(MODELS),
 "## Translocation sites and sampled localities are separate rows", "",
 "Rows whose `site_type` is `translocation_site` are the sites themselves. Rows",
 "whose `site_type` is `sampled_locality` are the localities individuals came",
-"from, named by their location identifier. A source site and the locality",
-"nearest it are a few hundred meters apart, so they are close but not the same",
-"row; the translocation offsets use the site rows.", "",
+"from, named by their location identifier. A source site and the nearest",
+"sampled locality are separate rows; the translocation offsets use the site rows.", "",
 "## Caveat", "",
-sprintf("The conditioned model explains %.2f%% of genetic variation (adjusted R2) and the unconditioned %.2f%%.",
+sprintf("The conditioned model explains %.2f%% of genomic variation (adjusted R2) and the unconditioned %.2f%%.",
         100 * gea$part_r2$adj.r.squared, 100 * gea$rda_r2$adj.r.squared),
-"Offset is unvalidated against fitness."),
-  file.path(OUT, "rda_figure_inputs_README.md"))
+"Genomic offset has not been validated against fitness."),
+  file.path(OUT, "locality_pair_offset_README.md"))
 cat("\nWrote", file.path(OUT, "rda_site_positions.csv"),
-    ", locality_pair_offsets.csv and rda_figure_inputs_README.md\n")
+    ", locality_pair_offsets.csv, and locality_pair_offset_README.md\n")

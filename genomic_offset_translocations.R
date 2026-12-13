@@ -1,23 +1,25 @@
 # Author: Zachary G. MacDonald (zmacdona@ucr.edu)
 # Claude (Anthropic) was used to standardize formatting and annotation across all scripts.
 #
-# genomic_offset_translocations.R. Genomic offset for each actual
+# genomic_offset_translocations.R. Genomic offset for each documented
 # translocation pair, every source and recipient read from the coordinates
 # file, under the unconditioned and conditioned RDA models, with its percentile
-# among all pairs of sampled localities, and the environmental and genetic
+# among all pairs of sampled localities, and the environmental and genomic
 # (1 minus IBS) distance from each source to the sampled San Diego localities.
 #
 # Inputs:  $SITES_FILE (translocation sites: site, role, lat, lon, locality,
-#          and optionally source_site; withheld); $OUT_DIR/GEA/quino_gea.rds
+#          and optionally source_site; withheld); LAT_CUT (environment
+#          variable, the latitude separating the two counties; withheld);
+#          $OUT_DIR/GEA/quino_gea.rds
 #          (from gea_rda_lfmm.R); $OUT_DIR/offset/offset_by_individual.csv and
 #          offset_by_locality.csv (from genomic_offset_future_climate.R);
-#          $OUT_DIR/landscape/quino_ibd.mdist and quino_ibd.mdist.id (1 minus
-#          IBS, from genetic_distance_ibs.sh); $METADATA;
+#          $OUT_DIR/landscape/quino_ibs.mdist and quino_ibs.mdist.id (1 minus
+#          IBS, from genomic_distance_ibs.sh); $METADATA;
 #          $CLIMATE_DIR/climatena_300m_reduced.tif and
 #          $CLIMATE_DIR/ssp245_2071-2100.tif, ssp370_2071-2100.tif, and
 #          ssp585_2071-2100.tif
 # Outputs: $OUT_DIR/translocation_offset/translocation_environment.csv,
-#          $OUT_DIR/translocation_offset/translocation_offset.csv,
+#          $OUT_DIR/translocation_offset/translocation_offset.csv, and
 #          $OUT_DIR/translocation_offset/translocation_source_to_sandiego.csv
 # Usage:   Rscript genomic_offset_translocations.R
 
@@ -29,30 +31,29 @@
 ### between a locality's position under present climate and under future
 ### climate. Here the recipient's present environment replaces future climate,
 ### so the quantity is how far a recipient's environment sits from the
-### source's, in the units of the genotype-environment model. That is the forward offset used for assisted gene flow.
-### It is symmetric in the two environments.
+### source's, in the units of the genotype-environment model: the offset
+### between the source and recipient environments. It is symmetric in the two
+### environments.
 ### Every translocation site is placed the same way, at the coordinate given
 ### for it, source and recipient alike, so that a pair is a distance between
-### two sites and not between a site and a sampling point. The sources were
-### also sampled genetically, at localities near the coordinates given for
-### them, and both extractions are written out so the two can be compared.
+### two sites and not between a site and a sampling point. The source
+### populations were also sampled for genomic analysis, at localities near the
+### coordinates given for them, and both extractions are written out so the
+### two can be compared.
 ### Standardization is the RDA's own: the mean and standard deviation across
 ### the 59 individuals. That weights localities by sample size, which an
 ### unweighted locality mean would not, and restandardizing would move every
 ### position.
-### Two models, as a sensitivity comparison. A pair may cross the dividing
-### latitude, which separates the main axis of genetic structure, so the
-### unconditioned model's offset for a crossing pair can carry regional
-### ancestry as well as environment. The model
-### conditioned on the leading genotype principal components removes that
-### axis. Both offsets are reported for every pair, and comparing them shows
+### Two models, as a sensitivity analysis. A pair may cross the latitude
+### separating the two counties, which is the main axis of genomic structure,
+### so the unconditioned model's offset for a crossing pair can reflect
+### ancestry as well as environment. The model conditioned on the leading
+### genotype principal components removes that axis. Both offsets are reported for every pair, and comparing them shows
 ### how sensitive each pair's offset is to that conditioning.
 ### Elevation is not extracted: it is not one of the seven RDA predictors, so
 ### it plays no part in the offset.
 
 suppressPackageStartupMessages({library(terra)})
-### offset_common.R holds the shared offset weighting, placement, and distance
-### and sits beside this script.
 script_dir <- function() {
   a <- grep("^--file=", commandArgs(FALSE), value = TRUE)
   if (length(a)) dirname(normalizePath(sub("^--file=", "", a[1]))) else getwd()
@@ -63,7 +64,9 @@ OUT_DIR     <- Sys.getenv("OUT_DIR",  file.path(REPO, "results"))
 METADATA    <- Sys.getenv("METADATA", file.path(DATA_DIR, "sample_metadata.csv"))
 CLIMATE_DIR <- Sys.getenv("CLIMATE_DIR", file.path(DATA_DIR, "climate"))
 SITES_FILE  <- Sys.getenv("SITES_FILE", file.path(DATA_DIR, "translocation_sites.csv"))
-source(file.path(REPO, "offset_common.R"))
+### genomic_offset_common.R holds the shared offset weighting, placement, and
+### distance, and sits beside this script.
+source(file.path(REPO, "genomic_offset_common.R"))
 OUT <- file.path(OUT_DIR, "translocation_offset")
 dir.create(OUT, recursive = TRUE, showWarnings = FALSE)
 
@@ -86,7 +89,11 @@ CMAP <- c(continentality = "TD", temp_winter = "Tave_wt", temp_summer = "Tave_sm
 ### as a CSV with columns site, role, lat, lon, and locality, and optionally
 ### source_site; columns are read by name.
 SITES <- read.csv(SITES_FILE, stringsAsFactors = FALSE)
-LAT_CUT <- 33.0        # the latitude dividing the two regions compared
+### The latitude separating Riverside County from San Diego County. It is
+### withheld with the coordinates and supplied as the LAT_CUT environment
+### variable.
+LAT_CUT <- as.numeric(Sys.getenv("LAT_CUT", NA))
+if (is.na(LAT_CUT)) stop("set LAT_CUT, the latitude separating the two counties")
 
 ### Every site-specific name comes out of the coordinates file, so no site or
 ### locality is named in this script. The file gives, per row: role, either
@@ -120,8 +127,9 @@ PAIRS <- data.frame(source_site = src_of,
                     source_locality = unname(SOURCE_LOCALITY[src_of]),
                     recipient = RECIPIENTS, stringsAsFactors = FALSE)
 
-### Which side of the dividing latitude each site falls on, so a pair that
-### crosses it is identified from the coordinates rather than named in advance.
+### Which side of the latitude separating the two counties each site falls
+### on (north, Riverside; south, San Diego), so a pair that crosses the county
+### division is identified from the coordinates rather than named in advance.
 site_county <- setNames(ifelse(SITES$lat >= LAT_CUT, "north", "south"), SITES$site)
 
 ### the fit, and genomic_offset_future_climate.R's standardization
@@ -226,16 +234,16 @@ for (mn in names(MODELS)) {
       model = mn, offset = off,
       percentile_in_locality_pairs = 100 * mean(ref <= off),
       reference_pairs = length(ref),
-      env_distance_standardised = eudist(Zs[ss, ], Zs[rc, ]),
+      env_distance_standardized = eudist(Zs[ss, ], Zs[rc, ]),
       stringsAsFactors = FALSE)
   }
-  cat(sprintf("\n=== %s ===\n", mn))
+  cat(sprintf("\n%s:\n", mn))
   cat(sprintf("  reference: %d locality pairs, offset %.4f to %.4f\n",
               length(ref), min(ref), max(ref)))
   for (r in rows[sapply(rows, function(x) x$model == mn)])
     cat(sprintf("  %-32s offset %.4f  %5.1fth pct  env dist %.3f%s\n",
                 r$pair, r$offset, r$percentile_in_locality_pairs,
-                r$env_distance_standardised,
+                r$env_distance_standardized,
                 if (r$crosses_county_line) "   crosses the county line" else ""))
 }
 OFF <- do.call(rbind, rows)
@@ -244,7 +252,7 @@ OFF <- do.call(rbind, rows)
 ### genomic_offset_future_climate.R
 cl <- read.csv(file.path(OUT_DIR, "offset/offset_by_locality.csv"), stringsAsFactors = FALSE)
 cl <- cl[cl$location_ID %in% SOURCE_LOCALITY, ]
-cat("\n=== existing climate-change offsets, for comparison ===\n")
+cat("\nclimate-change offsets of the source localities:\n")
 for (i in seq_len(nrow(cl)))
   cat(sprintf("  %-4s ssp245 %.4f  ssp370 %.4f  ssp585 %.4f\n", cl$location_ID[i],
               cl$offset_ssp245[i], cl$offset_ssp370[i], cl$offset_ssp585[i]))
@@ -257,19 +265,19 @@ for (i in seq_len(nrow(cl))) for (S in names(SCEN))
     crosses_county_line = NA, model = "conditioned_PC1_3, climate change",
     offset = cl[[paste0("offset_", S)]][i],
     percentile_in_locality_pairs = NA, reference_pairs = NA,
-    env_distance_standardised = NA, stringsAsFactors = FALSE))
+    env_distance_standardized = NA, stringsAsFactors = FALSE))
 write.csv(OFF, file.path(OUT, "translocation_offset.csv"), row.names = FALSE)
 
-### environmental and genetic distance from each source to the sampled
+### environmental and genomic distance from each source to the sampled
 ### San Diego localities
 
 sd_loc <- sort(unique(loc[meta$lat < LAT_CUT]))
 ### the 1 - IBS matrix as PLINK wrote it, which is the same matrix
-### package_paper_data.R reformats, read here from its own source so that this
-### script does not depend on package_paper_data.R
-G <- as.matrix(read.table(file.path(OUT_DIR, "landscape/quino_ibd.mdist")))
-dimnames(G) <- list(read.table(file.path(OUT_DIR, "landscape/quino_ibd.mdist.id"))[, 2],
-                    read.table(file.path(OUT_DIR, "landscape/quino_ibd.mdist.id"))[, 2])
+### figure_data_tables.R reformats, read here from its own source so that this
+### script does not depend on figure_data_tables.R
+G <- as.matrix(read.table(file.path(OUT_DIR, "landscape/quino_ibs.mdist")))
+dimnames(G) <- list(read.table(file.path(OUT_DIR, "landscape/quino_ibs.mdist.id"))[, 2],
+                    read.table(file.path(OUT_DIR, "landscape/quino_ibs.mdist.id"))[, 2])
 gl <- function(a, b) {
   ia <- gea$samples[loc == a]; ib <- gea$samples[loc == b]
   mean(G[ia, ib])
@@ -280,18 +288,18 @@ for (s in SOURCE_LOCALITY) for (tl in sd_loc) {
   drows[[length(drows) + 1]] <- data.frame(
     source_locality = s,
     source_site = names(SOURCE_LOCALITY)[match(s, SOURCE_LOCALITY)],
-    target_locality = tl, env_distance_standardised = eudist(Zl[s, ], Zl[tl, ]),
-    genetic_distance_1minus_ibs = gl(s, tl), stringsAsFactors = FALSE)
+    target_locality = tl, env_distance_standardized = eudist(Zl[s, ], Zl[tl, ]),
+    genomic_distance_1minus_ibs = gl(s, tl), stringsAsFactors = FALSE)
 }
 D <- do.call(rbind, drows)
 write.csv(D, file.path(OUT, "translocation_source_to_sandiego.csv"), row.names = FALSE)
-cat(sprintf("\n=== source to the %d sampled San Diego localities ===\n", length(sd_loc)))
+cat(sprintf("\nsource to the %d sampled San Diego localities:\n", length(sd_loc)))
 for (s in SOURCE_LOCALITY) {
   g <- D[D$source_locality == s, ]
   cat(sprintf("  %-4s env distance %.3f to %.3f (mean %.3f), 1-IBS %.4f to %.4f (mean %.4f)\n",
-              s, min(g$env_distance_standardised), max(g$env_distance_standardised),
-              mean(g$env_distance_standardised), min(g$genetic_distance_1minus_ibs),
-              max(g$genetic_distance_1minus_ibs), mean(g$genetic_distance_1minus_ibs)))
+              s, min(g$env_distance_standardized), max(g$env_distance_standardized),
+              mean(g$env_distance_standardized), min(g$genomic_distance_1minus_ibs),
+              max(g$genomic_distance_1minus_ibs), mean(g$genomic_distance_1minus_ibs)))
 }
 cat("\nWrote", file.path(OUT, "translocation_environment.csv"),
-    ", translocation_offset.csv and translocation_source_to_sandiego.csv\n")
+    ", translocation_offset.csv, and translocation_source_to_sandiego.csv\n")

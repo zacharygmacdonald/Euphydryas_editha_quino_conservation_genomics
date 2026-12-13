@@ -33,7 +33,7 @@
 # components used to explain structure. They need not agree, and both are
 # kept.
 #
-# Output layout, which package_paper_data.R reads: one directory per
+# Output layout, which figure_data_tables.R reads: one directory per
 # replicate holding quino.<K>.meanQ, and sample_order.txt beside them, since
 # the meanQ rows carry no identifiers.
 #
@@ -64,7 +64,6 @@ KMAX="${KMAX:-6}"
 NREP="${NREP:-5}"
 EXPECT="${EXPECT:-59}"
 
-echo "Started: $(date)"
 echo "mode:    ${MODE}"
 
 for T in structure.py chooseK.py; do
@@ -94,7 +93,7 @@ mkdir -p "${OUTDIR}"
 WORK=$(mktemp -d "${OUTDIR}/.work.XXXXXX")
 trap 'rm -rf "${WORK}"' EXIT
 
-# combine: do the replicates agree?
+# combine: tabulate the K chosen by each replicate
 
 if [[ "${MODE}" == "combine" ]]; then
     printf "replicate\tcriterion\tK\n" > "${WORK}/chooseK_summary.tsv"
@@ -104,22 +103,21 @@ if [[ "${MODE}" == "combine" ]]; then
         [[ -s "${F}" ]] || { echo "ERROR: missing ${F}; has every replicate finished?"; exit 1; }
         ### chooseK.py writes two lines, each ending in a value of K
         ML=$(grep -i 'marginal likelihood' "${F}" | grep -oE '[0-9]+$' | tail -1)
-        MC=$(grep -i 'model complexity' "${F}" | grep -oE '[0-9]+$' | tail -1)
+        MC=$(grep -i 'model components' "${F}" | grep -oE '[0-9]+$' | tail -1)
         [[ -n "${ML}" && -n "${MC}" ]] || { echo "ERROR: could not read both criteria from ${F}:"; cat "${F}"; exit 1; }
-        printf "%d\tmarginal_likelihood\t%s\n%d\tmodel_complexity\t%s\n" "${R}" "${ML}" "${R}" "${MC}" >> "${WORK}/chooseK_summary.tsv"
+        printf "%d\tmarginal_likelihood\t%s\n%d\tmodel_components\t%s\n" "${R}" "${ML}" "${R}" "${MC}" >> "${WORK}/chooseK_summary.tsv"
         N=$((N + 1))
     done
     [[ "${N}" -eq "${NREP}" ]] || { echo "ERROR: ${N} of ${NREP} replicates found"; exit 1; }
     mv "${WORK}/chooseK_summary.tsv" "${OUTDIR}/chooseK_summary.tsv"
     set +eu +o pipefail
     echo
-    echo "=== K chosen, by replicate ==="
+    echo "K chosen, by replicate"
     column -t "${OUTDIR}/chooseK_summary.tsv"
     echo
     awk -F'\t' 'NR>1 {v[$2"\t"$3]++} END {for (k in v) print k "\t" v[k]}' "${OUTDIR}/chooseK_summary.tsv" \
       | sort | awk -F'\t' '{printf "  %-22s K=%s in %d of '"${NREP}"' replicates\n", $1, $2, $3}'
     echo "Wrote ${OUTDIR}/chooseK_summary.tsv"
-    echo "Finished: $(date)"
     exit 0
 fi
 
@@ -131,7 +129,7 @@ echo "replicate: ${REP} (used as the seed), K = 1 to ${KMAX}"
 
 PREFIX="${WORK}/quino"
 for K in $(seq 1 "${KMAX}"); do
-    echo "  K=${K} $(date +%T)"
+    echo "  K=${K}"
     structure.py -K "${K}" --input="${PRUNED}" --output="${PREFIX}" --seed="${REP}" \
         > "${WORK}/K${K}.log" 2>&1 \
       || { echo "ERROR: structure.py failed at K=${K}:"; tail -20 "${WORK}/K${K}.log"; exit 1; }
@@ -158,20 +156,17 @@ awk '{print $2}' "${PRUNED}.fam" > "${WORK}/sample_order.txt"
 
 # All checks passed: replace this replicate's directory
 RDIR="${OUTDIR}/replicate_${REP}"
-rm -rf "${RDIR}.old"
-[[ -d "${RDIR}" ]] && mv "${RDIR}" "${RDIR}.old"
+rm -rf "${RDIR}"
 mkdir -p "${RDIR}"
 mv "${PREFIX}".*.meanQ "${PREFIX}".*.meanP "${RDIR}/" 2>/dev/null || mv "${PREFIX}".*.meanQ "${RDIR}/"
 mv "${WORK}/chooseK.txt" "${RDIR}/"
 cp "${WORK}/sample_order.txt" "${RDIR}/"
 mv "${WORK}/sample_order.txt" "${OUTDIR}/sample_order.txt"
-rm -rf "${RDIR}.old"
 
 set +eu +o pipefail
 echo
-echo "=== replicate ${REP} ==="
+echo "replicate ${REP}"
 cat "${RDIR}/chooseK.txt"
 echo
 echo "meanQ files: $(ls "${RDIR}"/*.meanQ | wc -l) of ${KMAX}"
 echo "Wrote ${RDIR}"
-echo "Finished: $(date)"

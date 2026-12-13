@@ -2,32 +2,33 @@
 # Claude (Anthropic) was used to standardize formatting and annotation across all scripts.
 #
 # differentiation_figure.R. Figure of isolation by distance and by
-# environment: pairwise genetic distance against distance, partial residuals
+# environment: pairwise genomic distance against distance, partial residuals
 # against the difference in summer temperature, both from refitted MLPE
 # models, and the variance partition of distance and environment.
 #
 # Inputs:  $OUT_DIR/tables/quino_MLPE_pairs.csv and
 #          $OUT_DIR/tables/quino_MLPE_variance_partition.csv (from
 #          mlpe_landscape_models.R)
-# Outputs: $OUT_DIR/figures/differentiation/quino_differentiation_panels.pdf and .jpg;
-#          $OUT_DIR/figures/differentiation/panels/quino_differentiation_{a,b,c}.pdf
-#          and .jpg
+# Outputs: $OUT_DIR/figures/differentiation/
+#          quino_differentiation_panels.pdf and .jpg;
+#          $OUT_DIR/figures/differentiation/panels/
+#          quino_differentiation_{a,b,c}.pdf and .jpg
 # Usage:   Rscript differentiation_figure.R
 
-### Results figure for the differentiation analysis: what explains how
-### genetically different two butterflies are.
+### Figure of genomic differentiation among individuals in relation to
+### distance and environment.
 ###
 ### Three panels:
 ###
-###   a  Does difference grow with distance? Every pair of butterflies, with
-###      the fitted relationship. This is isolation by distance.
-###   b  Does climate add anything? The same pairs after distance has been
-###      taken out, against the difference in summer temperature between
-###      their sites. A slope here is difference that distance cannot
-###      explain, which is isolation by environment.
-###   c  How much does each explain? The variance partition, as three bars.
+###   a  Genomic distance against distance between sites for every pair of
+###      individuals, with the fitted MLPE relationship (isolation by
+###      distance).
+###   b  Partial residuals of genomic distance, with distance removed, against
+###      the difference in summer temperature between sites (isolation by
+###      environment).
+###   c  Variance partition between distance and environment.
 ###
-### Panel b plots partial residuals rather than raw genetic distance, since
+### Panel b plots partial residuals rather than raw genomic distance, since
 ### climatically different sites also tend to be far apart: without removing
 ### distance first, panel b would mostly redraw panel a.
 ###
@@ -80,7 +81,7 @@ cat("variance partition:", paste(names(VP), round(VP, 4), collapse = ", "), "\n"
 ELEV_BREAKS <- c(0, 200, 500, 1000, Inf)
 ELEV_LABS   <- c("< 200", "200 to 500", "500 to 1000", "> 1000")
 ELEV_COLS   <- c("#D9E3EC", "#9CB7CE", "#5B7C99", "#2C4A63")
-BAR         <- "grey75"
+BAR         <- "gray75"
 
 stopifnot(file.exists(PAIRS_CSV))
 dir.create(PANEL_DIR, showWarnings = FALSE, recursive = TRUE)
@@ -99,9 +100,9 @@ elev_legend <- function(where = "topleft", cex = 1.2) {
 }
 
 
-### The MLPE fits the lines come from
+### MLPE models for the fitted lines
 ###
-### Same model as the analysis: each individual is a random effect and every
+### Same structure as in mlpe_landscape_models.R: each individual is a random effect and every
 ### pair carries the random effects of both its members.
 
 n_ind <- max(c(pw$i, pw$j))
@@ -121,7 +122,7 @@ mlpe <- function(X) {
 
 ### the straight-line model, used only for the kilometer equivalence printed
 ### below: a fixed number of kilometers per degree needs distance in
-### kilometers, not on the log-like resistance scale
+### kilometers, not resistance, which scales with the log of distance
 m_km <- mlpe(data.frame(km = pw$geo_km, temp = pw$env_temp_summer))
 cf_km <- lme4::fixef(m_km)
 ### the predictors are not standardized here, so both coefficients are per
@@ -133,19 +134,17 @@ m_d  <- mlpe(data.frame(distance = pw$cs_flat))
 m_dt <- mlpe(data.frame(distance = pw$cs_flat, temp = pw$env_temp_summer))
 cf_d <- lme4::fixef(m_d); cf_dt <- lme4::fixef(m_dt)
 
-### Panel b is a partial residual plot, and what is taken out of the points has
-### to match what the line leaves in, or the two describe different quantities.
-### Two things are removed. The distance effect, at its mean, so the cloud keeps
-### the scale and location of genetic distance. And each pair's two individual
-### random effects: MLPE gives every butterfly its own offset, so part of any
-### pair's distance is "these two are generally distant from everyone", which
-### the fitted temperature slope does not describe. Leaving that in the points
-### while removing it from the slope would make the cloud steeper and wider
-### than the line.
+### Panel b is a partial residual plot, so the terms removed from the points
+### must match those excluded from the line. Two terms are removed: the
+### distance effect, centered on mean resistance so the points keep the scale
+### and location of genomic distance; and the sum of each pair's two
+### individual random effects, which the fitted temperature slope does not
+### include. Leaving the random effects in the points would make the cloud
+### steeper and wider than the line.
 re_dt <- lme4::ranef(m_dt)$grp[, 1]
 pw$re_pair <- re_dt[pw$i] + re_dt[pw$j]
 pw$resid_d <- pw$gen - cf_dt["distance"] * (pw$cs_flat - mean(pw$cs_flat)) - pw$re_pair
-cat(sprintf("individual random effects span %.4f to %.4f, %.0f%% of the spread in genetic distance\n",
+cat(sprintf("individual random effects span %.4f to %.4f, %.0f%% of the standard deviation of genomic distance\n",
             min(re_dt), max(re_dt), 100 * sd(pw$re_pair) / sd(pw$gen)))
 
 ### Panel a draws its line against kilometers while the model is fitted on
@@ -197,7 +196,7 @@ panel_tag <- function(tag) {
 panel_a <- function() {
   par(mar = c(4.6, 5.8, 1.2, 1.6), mgp = c(4.0, 0.9, 0), cex = 1)
   plot(pw$geo_km, pw$gen, pch = 16, cex = 1.3, col = pw$col, ylim = YLIM_AB,
-       xlab = "", ylab = "Genetic distance",
+       xlab = "", ylab = "Genomic distance",
        las = 1, cex.lab = CEX_LAB, cex.axis = CEX_AXIS)
   panel_tag("a")
   title(xlab = "Distance between sites (km)", line = XLAB_LINE, cex.lab = CEX_LAB)
@@ -207,7 +206,7 @@ panel_a <- function() {
   ### through the model, so the curve is smooth and comes from the fitted model
   xs <- 10^seq(log10(min(btw$geo_km)), log10(max(btw$geo_km)), length.out = 200)
   rs <- predict(km_fit, newdata = data.frame(geo_km = xs))
-  lines(xs, cf_d["(Intercept)"] + cf_d["distance"] * rs, lwd = 3.4, col = "grey15")
+  lines(xs, cf_d["(Intercept)"] + cf_d["distance"] * rs, lwd = 3.4, col = "gray15")
 }
 
 ### the residuals in bins of temperature difference, which show the trend:
@@ -231,31 +230,31 @@ SHOW_BINS <- FALSE     ### binned means over the cloud; off by default
 panel_b <- function() {
   par(mar = c(4.6, 5.8, 1.2, 1.6), mgp = c(4.0, 0.9, 0), cex = 1)
   plot(pw$env_temp_summer, pw$resid_d, pch = 16, cex = 1.3, col = pw$col,
-       ylim = YLIM_AB, xlab = "", ylab = "Genetic distance (distance removed)",
+       ylim = YLIM_AB, xlab = "", ylab = "Genomic distance (distance removed)",
        las = 1, cex.lab = CEX_LAB, cex.axis = CEX_AXIS)
   panel_tag("b")
   title(xlab = expression(paste("Difference in summer temperature (", degree, "C)")),
         line = XLAB_LINE, cex.lab = CEX_LAB)
-  
+
   xs <- seq(min(pw$env_temp_summer), max(pw$env_temp_summer), length.out = 100)
   lines(xs, cf_dt["(Intercept)"] + cf_dt["distance"] * mean(pw$cs_flat) +
-          cf_dt["temp"] * xs, lwd = 3.4, col = "grey15")
-  
+          cf_dt["temp"] * xs, lwd = 3.4, col = "gray15")
+
   if (SHOW_BINS) {
     bm <- bin_means()
-    segments(bm$x, bm$lo, bm$x, bm$hi, lwd = 2.4, col = "grey15")
-    points(bm$x, bm$y, pch = 21, cex = 2.2, lwd = 1.4, bg = "white", col = "grey15")
+    segments(bm$x, bm$lo, bm$x, bm$hi, lwd = 2.4, col = "gray15")
+    points(bm$x, bm$y, pch = 21, cex = 2.2, lwd = 1.4, bg = "white", col = "gray15")
   }
 }
 
 panel_c <- function() {
   par(mar = c(4.6, 5.8, 1.2, 1.6), mgp = c(4.0, 0.9, 0), cex = 1)
   bp <- barplot(VP * 100, ylim = YLIM_C, las = 1,
-                col = BAR, border = "grey25",
+                col = BAR, border = "gray25",
                 ylab = "Variation explained (%)",
                 cex.lab = CEX_LAB, cex.axis = CEX_AXIS, cex.names = CEX_AXIS)
   text(bp, VP * 100 + diff(YLIM_C) * 0.03,
-       paste0(round(VP * 100), "%"), cex = CEX_LEG, col = "grey20")
+       paste0(round(VP * 100), "%"), cex = CEX_LEG, col = "gray20")
   panel_tag("c")
 }
 
@@ -273,7 +272,7 @@ save_fig(file.path(FIG_DIR, "quino_differentiation_panels"), 17, 5.6, function()
   par(mfrow = c(1, 1), pty = "m", oma = c(0, 0, 0, 0))
 })
 
-### one file per panel, for presentations
+### one file per panel
 for (nm in names(draw)) {
   local({
     n <- nm

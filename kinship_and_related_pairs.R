@@ -5,13 +5,14 @@
 # individuals with popkin, the pairs above the half-sib threshold, and a list
 # of individuals that remain after removing one of each related pair.
 #
-# Inputs:  $PRUNED (LD-pruned PLINK bed/bim/fam), $METADATA (sample, location_ID,
-#          lat), and, if present, $OUT_DIR/tables/quino_PCA.csv (from
-#          pca_and_permutation_test.R)
+# Inputs:  $PRUNED (LD-pruned PLINK bed/bim/fam), $METADATA (sample,
+#          location_ID, and lat), $LAT_CUT, and, if present,
+#          $OUT_DIR/tables/quino_PCA.csv (from pca_and_permutation_test.R)
 # Outputs: $OUT_DIR/figures/quino_kinship_distribution.pdf,
 #          $OUT_DIR/figures/quino_kinship.pdf,
-#          $OUT_DIR/tables/quino_related_pairs.csv (only if any pair is related),
-#          $OUT_DIR/tables/quino_keep_unrelated.txt, $OUT_DIR/tables/quino_kinship.csv
+#          $OUT_DIR/tables/quino_related_pairs.csv (only if any pair is
+#          related), $OUT_DIR/tables/quino_keep_unrelated.txt, and
+#          $OUT_DIR/tables/quino_kinship.csv
 # Usage:   Rscript kinship_and_related_pairs.R
 
 ### Kinship among the sequenced Quino individuals, to identify related
@@ -47,14 +48,17 @@ META_CSV   <- Sys.getenv("METADATA", file.path(DATA_DIR, "sample_metadata.csv"))
 FIG_DIR    <- file.path(OUT_DIR, "figures")
 RES_DIR    <- file.path(OUT_DIR, "tables")
 
-### The two geographic groups, separated by roughly 75 km with no sampled
-### sites between. Used only to set popkin's reference, not as a hypothesis.
-COUNTY_SPLIT_LAT <- 33.0
+### County is used only to set popkin's reference, not as a hypothesis. It is
+### assigned from the latitude separating Riverside County from San Diego
+### County, which is withheld with the coordinates and supplied as the LAT_CUT
+### environment variable.
+LAT_CUT <- as.numeric(Sys.getenv("LAT_CUT", NA))
+if (is.na(LAT_CUT)) stop("set LAT_CUT, the latitude separating the two counties")
 
 ### Kinship thresholds. popkin returns coefficients on the scale where 0.5 is
-### self, 0.25 is parent-offspring or full sibs, 0.125 half sibs, 0.0625 first
-### cousins. Values are relative to the most distant pair in the sample, so
-### they are comparative rather than absolute, and the distribution is
+### self, 0.25 is parent-offspring or full sibs, 0.125 half sibs, and 0.0625
+### first cousins. Values are relative to the most distant pair in the sample,
+### so they are comparative rather than absolute, and the distribution is
 ### inspected below before these are relied on.
 K_SIB  <- 0.20
 K_HALF <- 0.10
@@ -86,7 +90,7 @@ if (any(is.na(idx))) { cat("UNMATCHED:\n"); print(colnames(X)[is.na(idx)]) }
 loc <- meta$location_ID[idx]
 lat <- meta$lat[idx]
 
-county <- ifelse(lat >= COUNTY_SPLIT_LAT, "Riverside", "San Diego")
+county <- ifelse(lat >= LAT_CUT, "Riverside", "San Diego")
 
 cat("\nindividuals:", ncol(X), "from", length(unique(loc)), "localities\n")
 cat("per county:", sum(county == "Riverside"), "Riverside,",
@@ -118,7 +122,7 @@ ko <- kin; diag(ko) <- NA
 ### threshold is arbitrary and should be reported as such.
 
 pk <- ko[upper.tri(ko)]
-cat("\n=== pairwise kinship, all", length(pk), "pairs ===\n")
+cat("\npairwise kinship, all", length(pk), "pairs\n")
 print(round(quantile(pk, c(0, 0.5, 0.9, 0.95, 0.99, 0.999, 1)), 4))
 
 cat("\nhighest 20 pairwise values:\n")
@@ -126,11 +130,11 @@ print(round(sort(pk, decreasing = TRUE)[1:20], 4))
 
 pdf(file.path(FIG_DIR, "quino_kinship_distribution.pdf"), width = 6, height = 4.5)
 par(mar = c(4.5, 4.5, 1.5, 1))
-hist(pk, breaks = 80, col = "grey80", border = "grey40",
+hist(pk, breaks = 80, col = "gray80", border = "gray40",
      main = "", xlab = "pairwise kinship", las = 1)
 abline(v = c(K_HALF, K_SIB), col = c("#C57B57", "#8C3B1E"), lwd = 2, lty = 2)
 text(K_HALF, par("usr")[4]*0.9, " half sib", col = "#C57B57", adj = 0, cex = 0.8)
-text(K_SIB,  par("usr")[4]*0.8, " full sib", col = "#8C3B1E", adj = 0, cex = 0.8)
+text(K_SIB,  par("usr")[4]*0.8, " sib / parent-offspring", col = "#8C3B1E", adj = 0, cex = 0.8)
 dev.off()
 
 
@@ -141,7 +145,7 @@ dev.off()
 same <- outer(loc, loc, "==")
 diag(same) <- NA
 
-cat("\n=== kinship by site relationship ===\n")
+cat("\nkinship by site relationship\n")
 cat(sprintf("within site,  n = %5d   mean %.4f   max %.4f\n",
             sum(same, na.rm = TRUE) / 2,
             mean(kin[which(same)], na.rm = TRUE),
@@ -169,7 +173,7 @@ if (nrow(hits) > 0) {
   )
   rel$inferred <- ifelse(rel$kinship > K_SIB, "sib / parent-offspring", "half sib")
   rel <- rel[order(-rel$kinship), ]
-  cat("\n=== pairs with kinship above", K_HALF, "===\n")
+  cat("\npairs with kinship above", K_HALF, "\n")
   print(rel, row.names = FALSE)
   write.csv(rel, file.path(RES_DIR, "quino_related_pairs.csv"), row.names = FALSE)
 } else {
@@ -192,7 +196,8 @@ repeat {
   if (nrow(h) == 0) break
   tab <- table(c(rownames(work)[h[, 1]], colnames(work)[h[, 2]]))
   worst <- names(tab)[tab == max(tab)]
-  ### among the individuals in the most pairs, drop the one with most missing data
+  ### among the individuals in the most pairs, drop the one with the most
+  ### missing data
   worst <- worst[which.max(miss_ind[worst])]
   drop <- c(drop, worst)
   work[worst, ] <- NA
@@ -201,13 +206,13 @@ repeat {
 
 keep_ind <- setdiff(colnames(X), drop)
 
-cat("\n=== pruning to an unrelated set ===\n")
+cat("\npruning to an unrelated set\n")
 cat("removed:", length(drop), "\n")
 if (length(drop)) {
   print(data.frame(sample = drop, site = loc[match(drop, colnames(X))],
                    missing = round(miss_ind[drop], 4)), row.names = FALSE)
 }
-cat("retained:", length(keep_ind), "individuals from",
+cat("kept:", length(keep_ind), "individuals from",
     length(unique(loc[match(keep_ind, colnames(X))])), "localities\n")
 
 writeLines(keep_ind, file.path(RES_DIR, "quino_keep_unrelated.txt"))
@@ -229,7 +234,7 @@ dev.off()
 write.csv(round(kin, 5), file.path(RES_DIR, "quino_kinship.csv"))
 
 
-### Does kinship explain anything in the PCA?
+### Kinship and PC scores
 ### If the extreme PC scores belong to the most related individuals, those
 ### axes are tracking relatedness rather than population structure.
 
@@ -239,7 +244,7 @@ if (file.exists(pcs_file)) {
   m <- match(colnames(X), pcs$sample)
   maxkin <- apply(ko, 1, max, na.rm = TRUE)
 
-  cat("\n=== PC extremity against maximum kinship to any other individual ===\n")
+  cat("\nPC extremity against maximum kinship to any other individual\n")
   cmp <- data.frame(sample = colnames(X), site = loc,
                     PC1 = round(pcs$PC1[m], 1),
                     PC2 = round(pcs$PC2[m], 1),
@@ -252,7 +257,7 @@ if (file.exists(pcs_file)) {
                 j, ct$estimate, ct$p.value))
   }
 } else {
-  cat("\nPCA output not found; run the PCA script to enable the comparison\n")
+  cat("\nPCA output not found; run pca_and_permutation_test.R for the comparison\n")
 }
 
 cat("\nWrote the kinship matrix and keep list to", RES_DIR, "and the figures to", FIG_DIR, "\n")

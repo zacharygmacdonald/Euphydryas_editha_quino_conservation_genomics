@@ -6,8 +6,9 @@
 # recomputing each window from its pixy components, and prints the genome-wide
 # values and the most differentiated windows.
 #
-# Inputs:  $OUT_DIR/paper_data/scaffold_key.csv,
-#          $OUT_DIR/paper_data/pixy_{county,riverside_elev}_10kb_{fst,dxy}.csv
+# Inputs:  $OUT_DIR/figure_tables/scaffold_key.csv,
+#          $OUT_DIR/figure_tables/pixy_{county,riverside_elev}_10kb_{fst,dxy}.csv
+#          (all from figure_data_tables.R)
 # Outputs: $OUT_DIR/figures/divergence/quino_divergence_manhattan_10kb.{pdf,jpg},
 #          $OUT_DIR/figures/divergence/panels/quino_<contrast>_<fst|dxy>_10kb.{pdf,jpg}
 # Usage:   Rscript divergence_along_genome_figure.R
@@ -31,14 +32,16 @@
 ### avg_ columns: F_ST as a/(a+b+c) from the Weir and Cockerham components, and
 ### d_XY as differences over comparisons. Genome-wide values are computed the
 ### same way from components summed across windows, rather than by averaging
-### window values, which would weight sparse windows as heavily as dense ones. Windows below a minimum of callable
-### sites, or of SNPs for F_ST, are dropped, since a window with a handful of
-### sites returns an extreme value with no information behind it.
+### window values, which would weight sparse windows as heavily as dense ones.
+### Windows below a minimum of callable sites, or of SNPs for F_ST, are
+### dropped, since a window with a handful of sites returns an extreme value
+### with no information behind it.
 
 ### Paths
 ### Every path is built from the repository folder, which holds this script
-### and figure_common.R, and from OUT_DIR, under which the packaged paper_data
-### are read and every figure and table is written.
+### and figure_common.R, and from OUT_DIR, under which the tables in
+### figure_tables (written by figure_data_tables.R) are read and every figure
+### and table is written.
 script_dir <- function() {
   a <- grep("^--file=", commandArgs(FALSE), value = TRUE)
   if (length(a)) dirname(normalizePath(sub("^--file=", "", a[1]))) else getwd()
@@ -46,8 +49,8 @@ script_dir <- function() {
 REPO     <- script_dir()
 OUT_DIR  <- Sys.getenv("OUT_DIR",  file.path(REPO, "results"))
 
-PAPER     <- file.path(OUT_DIR, "paper_data")
-KEY_CSV   <- file.path(PAPER, "scaffold_key.csv")
+TABLE_DIR <- file.path(OUT_DIR, "figure_tables")
+KEY_CSV   <- file.path(TABLE_DIR, "scaffold_key.csv")
 FIG_DIR   <- file.path(OUT_DIR, "figures", "divergence")
 PANEL_DIR <- file.path(FIG_DIR, "panels")
 
@@ -60,14 +63,15 @@ CONTRASTS <- list(
   list(key = "county",         label = "Riverside vs San Diego Co."),
   list(key = "riverside_elev", label = "High vs low elevation, Riverside Co."))
 
-BAND <- c("grey35", "grey65")    ### alternating chromosomes
+BAND <- c("gray35", "gray65")    ### alternating chromosomes
 HIGH <- "#8C3B1E"                ### the genome-wide line
 
 dir.create(FIG_DIR,   showWarnings = FALSE, recursive = TRUE)
 dir.create(PANEL_DIR, showWarnings = FALSE, recursive = TRUE)
 
-### figure_common.R holds save_fig, which writes every figure as a PDF and a
-### JPEG, and sits beside this script.
+### figure_common.R, beside this script, holds save_fig, which writes every
+### figure as a PDF and a JPEG, and nice_axis, which chooses axis ticks and
+### limits.
 source(file.path(REPO, "figure_common.R"))
 
 ### Text size. Everything is a ratio to the tick labels, so changing CEX_BASE
@@ -92,7 +96,7 @@ panel <- function(mar = c(4.6, 5.4, 2.4, 1.2), mgp = c(3.4, 0.7, 0)) {
 ### Scaffold order and cumulative positions
 
 key <- read.csv(KEY_CSV, stringsAsFactors = FALSE)
-key <- key[key$analysed %in% c(TRUE, "TRUE"), ]
+key <- key[key$analyzed %in% c(TRUE, "TRUE"), ]
 key <- key[order(key$rank_by_length), ]
 key$offset <- c(0, cumsum(as.numeric(key$length_bp))[-nrow(key)])
 key$mid    <- key$offset + key$length_bp / 2
@@ -104,7 +108,7 @@ cat("chromosomes:", nrow(key), "| genome:", format(GENOME, big.mark = ","), "bp\
 ### Load and recompute the windows
 
 read_stat <- function(contrast, stat) {
-  f <- file.path(PAPER, sprintf("pixy_%s_%s_%s.csv", contrast, WINDOW, stat))
+  f <- file.path(TABLE_DIR, sprintf("pixy_%s_%s_%s.csv", contrast, WINDOW, stat))
   if (!file.exists(f)) stop("missing input: ", f)
   d <- read.csv(f, stringsAsFactors = FALSE)
   d <- d[d$chromosome %in% key$accession, ]
@@ -212,14 +216,14 @@ for (cn in CONTRASTS) for (st in c("fst", "dxy")) {
 
 ### Numbers behind the figure
 
-cat("\n=== genome-wide values, summed components ===\n")
+cat("\ngenome-wide values, summed components\n")
 for (cn in CONTRASTS) for (st in c("fst", "dxy"))
   cat(sprintf("%-34s %-4s %.5f\n", cn$label, stat_lab(st),
               genome_value(DAT[[paste(cn$key, st)]], st)))
 
 ### the most differentiated windows in each contrast, so a peak in the figure
 ### can be matched to its window
-cat("\n=== top ten windows by F_ST ===\n")
+cat("\ntop ten windows by F_ST\n")
 for (cn in CONTRASTS) {
   d <- DAT[[paste(cn$key, "fst")]]
   t10 <- d[order(-d$value), ][1:10, ]

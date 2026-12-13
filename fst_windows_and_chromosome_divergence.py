@@ -6,30 +6,34 @@
 # each contrast, the overlap between the two contrasts, and whether
 # per-chromosome dXY scales with chromosome length.
 #
-# Inputs:  $OUT_DIR/paper_data/pixy_{county,riverside_elev}_${WINDOW}_{fst,dxy,pi}.csv (WINDOW, default 10kb) and
-#          $OUT_DIR/paper_data/scaffold_key.csv (package_paper_data.R)
-# Outputs: $OUT_DIR/checks/fst_top_windows.tsv, $OUT_DIR/checks/dxy_by_chromosome.tsv,
-#          $OUT_DIR/checks/dxy_length_correlation.tsv, $OUT_DIR/checks/fst_top_window_overlap.tsv
+# Inputs:  $OUT_DIR/figure_tables/
+#          pixy_{county,riverside_elev}_${WINDOW}_{fst,dxy,pi}.csv (WINDOW,
+#          default 10kb) and $OUT_DIR/figure_tables/scaffold_key.csv (both
+#          written by figure_data_tables.R)
+# Outputs: $OUT_DIR/supplementary/fst_top_windows.tsv,
+#          $OUT_DIR/supplementary/dxy_by_chromosome.tsv,
+#          $OUT_DIR/supplementary/dxy_length_correlation.tsv, and
+#          $OUT_DIR/supplementary/fst_top_window_overlap.tsv
 # Usage:   python3 fst_windows_and_chromosome_divergence.py
 """
-The no_snps column. pixy versions before 2.2.4 miscount the no_snps column of
-the F_ST output; pixy_diversity_divergence.sh stops on older versions, so the
-column is reported here.
+The no_snps column. pixy_diversity_divergence.sh requires pixy 2.2.4 or newer,
+the first version that counts the no_snps column of the F_ST output
+correctly, so no_snps is used here.
 
 SNP counts are reported next to every window. Weir and Cockerham F_ST in a
 single 10 kb window is estimated from however many variable sites fall in it.
 With few sites the estimator has high variance and its extreme values are
 noise, so a ranking by F_ST with no regard to the SNP count tends to return
-the windows with the least data rather than the most differentiated regions. The top twenty are therefore reported with their
-SNP counts beside them, the genome-wide distribution of SNP counts is reported
-for comparison, and the same ranking is repeated over windows carrying at least
-a median number of SNPs.
+the windows with the least data rather than the most differentiated regions.
+The top twenty are therefore reported with their SNP counts beside them, the
+genome-wide distribution of SNP counts is reported alongside, and the same
+ranking is repeated over windows carrying at least the median number of SNPs.
 
 Per-chromosome dXY is computed from sums, as in
 pixy_genomewide_summaries.py: sum count_diffs and
 sum count_comparisons across a chromosome's windows and divide. Averaging
 per-window dXY values weights a window with ten comparable sites the same as
-one with ten thousand. The averaged version is computed too, for comparison.
+one with ten thousand. The mean of per-window dXY values is also reported.
 
 Reads the windowed pixy tables and writes its own files. Nothing is
 recomputed from the variant calls.
@@ -39,8 +43,8 @@ from statistics import median, mean
 
 REPO = os.path.dirname(os.path.abspath(__file__))
 OUT_DIR = os.environ.get("OUT_DIR", os.path.join(REPO, "results"))
-PD  = os.path.join(OUT_DIR, "paper_data")
-OUT = os.path.join(OUT_DIR, "checks")
+PD  = os.path.join(OUT_DIR, "figure_tables")
+OUT = os.path.join(OUT_DIR, "supplementary")
 
 ### Settings. The contrasts to rank, how many windows to report, and the window
 ### width whose tables are read; these are the names pixy wrote.
@@ -69,7 +73,7 @@ def num(v):
 ### chromosome labels and lengths
 key = {}
 for r in csv.DictReader(open(f"{PD}/scaffold_key.csv")):
-    key[r["accession"]] = (r["chr_label"], int(r["length_bp"]), r["analysed"] == "TRUE")
+    key[r["accession"]] = (r["chr_label"], int(r["length_bp"]), r["analyzed"] == "TRUE")
 
 def load(contrast, stat):
     p = f"{PD}/pixy_{contrast}_{WINDOW}_{stat}.csv"
@@ -95,7 +99,7 @@ for c, label in CONTRASTS.items():
     usable = [r for r in fst if num(r["avg_wc_fst"]) is not None]
     snps = [int(r["no_snps"]) for r in usable]
     med = median(snps)
-    print(f"\n=== {label} ===")
+    print(f"\n{label}:")
     print(f"  windows with an F_ST value: {len(usable):,} of {len(fst):,}")
     print(f"  SNPs per window: median {med:.0f}, mean {mean(snps):.1f}, "
           f"range {min(snps)} to {max(snps)}")
@@ -165,7 +169,7 @@ for c, label in CONTRASTS.items():
 ks = list(CONTRASTS)
 shared = tops[ks[0]] & tops[ks[1]]
 shared_f = tops_f[ks[0]] & tops_f[ks[1]]
-print(f"\n=== overlap of the top {TOPN} between contrasts ===")
+print(f"\noverlap of the top {TOPN} between contrasts:")
 print(f"  unfiltered: {len(shared)} of {TOPN} windows appear in both")
 for ch, p1 in sorted(shared):
     print(f"    {key.get(ch, ('',0,False))[0] or ch}:{p1}")
@@ -174,7 +178,7 @@ for ch, p1 in sorted(shared_f):
     print(f"    {key.get(ch, ('',0,False))[0] or ch}:{p1}")
 
 ### correlation of per-chromosome dXY with length
-print(f"\n=== per-chromosome dXY against chromosome length ===")
+print(f"\nper-chromosome dXY against chromosome length:")
 def pearson(x, y):
     n = len(x); mx, my = mean(x), mean(y)
     sxy = sum((a-mx)*(b-my) for a, b in zip(x, y))
@@ -232,4 +236,4 @@ for f in ("fst_top_windows.tsv", "dxy_by_chromosome.tsv",
         sys.exit(f"{f} was written empty")
 
 print(f"\nWrote {OUT}/fst_top_windows.tsv, dxy_by_chromosome.tsv, "
-      f"dxy_length_correlation.tsv, fst_top_window_overlap.tsv")
+      f"dxy_length_correlation.tsv, and fst_top_window_overlap.tsv")

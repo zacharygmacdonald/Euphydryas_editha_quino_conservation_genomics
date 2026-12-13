@@ -2,10 +2,10 @@
 # Claude (Anthropic) was used to standardize formatting and annotation across all scripts.
 #
 # assisted_migration_source_combinations.R. Source localities, singly and in
-# combinations of two and three, for the projected refuge south of the San
-# Francisco Bay Area, ranked by genomic offset between each source's present
-# environment and the refuge patch's future climate under three scenarios and
-# both RDA models, with the stability of those rankings.
+# combinations of two and three, for the projected climate refuge, ranked by
+# genomic offset between each source's present environment and the refuge
+# patch's future climate under three scenarios and both RDA models, with the
+# stability of those rankings.
 #
 # Inputs:  $REFUGIA_TIF (projected refuge raster); $OUT_DIR/GEA/quino_gea.rds
 #          (from gea_rda_lfmm.R); $OUT_DIR/offset/offset_by_individual.csv
@@ -13,9 +13,9 @@
 #          $CLIMATE_DIR/climatena_300m_reduced.tif and
 #          $CLIMATE_DIR/ssp245_2071-2100.tif, ssp370_2071-2100.tif, and
 #          ssp585_2071-2100.tif
-# Outputs: $OUT_DIR/donor_matching/donor_patch_summary.tsv,
-#          donor_patch_environment.csv, donor_locality_rankings.csv,
-#          donor_ranking_robustness.csv, and donor_mixtures.csv
+# Outputs: $OUT_DIR/source_matching/source_patch_summary.tsv,
+#          source_patch_environment.csv, source_locality_rankings.csv,
+#          source_ranking_robustness.csv, and source_combinations.csv
 # Usage:   Rscript assisted_migration_source_combinations.R
 
 ### Nothing is refitted. The canonical coefficients and each model's own axis
@@ -36,7 +36,7 @@
 ### it was fitted on. The patch's EVI_median and heatload are therefore set
 ### equal to each source locality's own present values, so those two
 ### contribute nothing and the comparison is on climate alone. The patch values
-### and the sampled range are written to donor_patch_environment.csv. A
+### and the sampled range are written to source_patch_environment.csv. A
 ### comparison between two present-day sites is different: there the two held
 ### predictors differ between source and recipient, so such a comparison keeps
 ### all seven.
@@ -48,8 +48,8 @@
 ### each size are saved, so the permutation null always finds both sizes.
 
 suppressPackageStartupMessages({library(terra)})
-### offset_common.R holds the shared offset weighting, placement, and distance
-### and sits beside this script.
+### genomic_offset_common.R holds the shared offset weighting, placement, and
+### distance and sits beside this script.
 script_dir <- function() {
   a <- grep("^--file=", commandArgs(FALSE), value = TRUE)
   if (length(a)) dirname(normalizePath(sub("^--file=", "", a[1]))) else getwd()
@@ -59,10 +59,10 @@ DATA_DIR    <- Sys.getenv("DATA_DIR", file.path(REPO, "data"))
 OUT_DIR     <- Sys.getenv("OUT_DIR",  file.path(REPO, "results"))
 METADATA    <- Sys.getenv("METADATA", file.path(DATA_DIR, "sample_metadata.csv"))
 CLIMATE_DIR <- Sys.getenv("CLIMATE_DIR", file.path(DATA_DIR, "climate"))
-### The projected refuge raster, from the distribution modeling.
+### The projected refuge raster, supplied in $DATA_DIR.
 REFUGIA_TIF <- Sys.getenv("REFUGIA_TIF", file.path(DATA_DIR, "refugia_TSS_futures_mess0.tif"))
-source(file.path(REPO, "offset_common.R"))
-OUT <- file.path(OUT_DIR, "donor_matching")
+source(file.path(REPO, "genomic_offset_common.R"))
+OUT <- file.path(OUT_DIR, "source_matching")
 dir.create(OUT, recursive = TRUE, showWarnings = FALSE)
 
 PRESENT <- file.path(CLIMATE_DIR, "climatena_300m_reduced.tif")
@@ -148,7 +148,7 @@ writeLines(c(sprintf("cells\t%d", nrow(xy)),
              sprintf("patches_ge_%d_cells\t%d", MINCELL, nrow(fr)),
              sprintf("connectivity\t8-neighbor"),
              sprintf("min_patch_cells\t%d", MINCELL)),
-           file.path(OUT, "donor_patch_summary.tsv"))
+           file.path(OUT, "source_patch_summary.tsv"))
 
 ### 2. the patch environment, one point per scenario
 
@@ -172,7 +172,7 @@ for (S in names(SCEN)) {
   }
 }
 ENV <- do.call(rbind, envrows)
-write.csv(ENV, file.path(OUT, "donor_patch_environment.csv"), row.names = FALSE)
+write.csv(ENV, file.path(OUT, "source_patch_environment.csv"), row.names = FALSE)
 cat("\npatch mean predictors, standardized, against the locality range:\n")
 e1 <- ENV[ENV$scenario == "ssp245", ]
 for (i in seq_len(nrow(e1))) {
@@ -209,10 +209,10 @@ for (S in names(SCEN)) for (mn in names(MODELS)) for (ver in VERSIONS) {
     stringsAsFactors = FALSE)
 }
 RANK <- do.call(rbind, rank_rows)
-write.csv(RANK, file.path(OUT, "donor_locality_rankings.csv"), row.names = FALSE)
+write.csv(RANK, file.path(OUT, "source_locality_rankings.csv"), row.names = FALSE)
 
 top <- function(S, mn, ver, n = TOPN) names(sort(rankmat[[paste(S, mn, ver, sep = "|")]]))[seq_len(n)]
-cat("\n=== top 3 donor localities ===\n")
+cat(sprintf("\ntop %d source localities\n", TOPN))
 for (ver in VERSIONS) { cat(sprintf("-- %s\n", ver))
   for (mn in names(MODELS)) for (S in names(SCEN))
     cat(sprintf("   %-18s %-7s %s\n", mn, S, paste(top(S, mn, ver), collapse = ", "))) }
@@ -243,8 +243,8 @@ for (ver in VERSIONS) for (mn in names(MODELS)) for (S in names(SCEN)) {
   add("4c offset vs env distance", S, ver, mn, sp(g$offset, g$env_distance))
 }
 RB <- do.call(rbind, rb)
-write.csv(RB, file.path(OUT, "donor_ranking_robustness.csv"), row.names = FALSE)
-cat("\n=== robustness ===\n")
+write.csv(RB, file.path(OUT, "source_ranking_robustness.csv"), row.names = FALSE)
+cat("\nranking robustness\n")
 for (i in seq_len(nrow(RB)))
   cat(sprintf("  %-26s %-38s %-13s %-18s %+0.3f\n", RB$test[i], RB$comparison[i],
               RB$version[i], RB$model[i], RB$spearman_rho[i]))
@@ -281,8 +281,8 @@ MIX <- MIX[order(MIX$scenario, MIX$model, MIX$version, MIX$offset), ]
 for (S in names(SCEN)) for (mn in names(MODELS)) for (k in 2:3)
   if (!any(MIX$scenario == S & MIX$model == mn & MIX$n_localities == k))
     stop("no size-", k, " combination saved for ", mn, " ", S)
-write.csv(MIX, file.path(OUT, "donor_mixtures.csv"), row.names = FALSE)
-cat("\n=== best mixtures, conditioned model ===\n")
+write.csv(MIX, file.path(OUT, "source_combinations.csv"), row.names = FALSE)
+cat("\nbest combinations, conditioned model\n")
 for (ver in VERSIONS) for (S in names(SCEN)) {
   g <- MIX[MIX$model == "conditioned_PC1_3" & MIX$version == ver & MIX$scenario == S, ][1:3, ]
   cat(sprintf("  %-13s %-7s %s\n", ver, S,

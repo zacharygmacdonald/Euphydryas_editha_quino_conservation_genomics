@@ -5,8 +5,8 @@
 # locality under three future climate scenarios (SSP2-4.5, SSP3-7.0, and
 # SSP5-8.5, 2071 to 2100), from the redundancy analysis fitted in
 # gea_rda_lfmm.R, eigenvalue-weighted over the constrained axes, for the
-# conditioned and unconditioned models, with an unweighted version for
-# comparison.
+# conditioned and unconditioned models, and an unweighted offset for the
+# conditioned model.
 #
 # Inputs:  $OUT_DIR/GEA/quino_gea.rds (the saved RDA fit, from gea_rda_lfmm.R);
 #          $METADATA (sample coordinates and location_ID);
@@ -26,23 +26,23 @@
 ### Squared displacements are summed across constrained axes, each weighted
 ### by its share of the constrained variance, after Capblancq and Forester
 ### (2021), so an axis that captures most of the genotype-environment
-### relationship counts for more than a trailing axis that captures little. With unequal eigenvalues the
-### weighted and unweighted sums rank individuals differently, which is what
-### the offset is read for, so both are computed and their correlation is
-### printed. The weighted version is the default.
+### relationship counts for more than a trailing axis that captures little.
+### With unequal eigenvalues the weighted and unweighted sums rank individuals
+### differently, and the offset is read for its ranking, so both are computed
+### and their correlation is printed. The weighted version is the default.
 ### Each model uses its own eigenvalues. Two ordinations are fitted, one
-### unconditioned and one conditioned on genetic principal components, and
+### unconditioned and one conditioned on genomic principal components, and
 ### their eigenvalue proportions differ. The offset of each is weighted by that
 ### model's own proportions, taken from the fit by name. The axis count is
-### shared between the two models; offset_common.R explains the choice.
+### shared between the two models; genomic_offset_common.R explains the choice.
 ### Scaling: the RDA was fitted on predictors standardized within the
 ### sample, so future values must be standardized on the same center and
 ### scale. Restandardizing the future layers would erase the shift the offset
 ### is meant to measure.
 
 suppressPackageStartupMessages({library(terra)})
-### offset_common.R holds the shared offset weighting, placement, and distance
-### and sits beside this script.
+### genomic_offset_common.R holds the shared offset weighting, placement, and
+### distance functions and sits beside this script.
 script_dir <- function() {
   a <- grep("^--file=", commandArgs(FALSE), value = TRUE)
   if (length(a)) dirname(normalizePath(sub("^--file=", "", a[1]))) else getwd()
@@ -52,7 +52,7 @@ DATA_DIR    <- Sys.getenv("DATA_DIR", file.path(REPO, "data"))
 OUT_DIR     <- Sys.getenv("OUT_DIR",  file.path(REPO, "results"))
 METADATA    <- Sys.getenv("METADATA", file.path(DATA_DIR, "sample_metadata.csv"))
 CLIMATE_DIR <- Sys.getenv("CLIMATE_DIR", file.path(DATA_DIR, "climate"))
-source(file.path(REPO, "offset_common.R"))
+source(file.path(REPO, "genomic_offset_common.R"))
 
 RDS <- file.path(OUT_DIR, "GEA", "quino_gea.rds")
 META_CSV <- METADATA
@@ -151,7 +151,7 @@ for (S in names(SCENARIOS)) {
 write.csv(res, file.path(OUT, "offset_by_individual.csv"), row.names = FALSE)
 
 ### Weighted against unweighted offset, per scenario
-cat("\n=== weighted against unweighted offset ===\n")
+cat("\nWeighted against unweighted offset\n")
 for (S in names(SCENARIOS)) {
   a <- res[[paste0("offset_", S)]]; b <- res[[paste0("offset_", S, "_equal")]]
   cat(sprintf("  %s: correlation %.4f, rank correlation %.4f, mean %.4f against %.4f\n",
@@ -162,7 +162,7 @@ num <- grep("^offset_", names(res), value = TRUE)
 loc <- aggregate(res[num], by = list(location_ID = res$location_ID), FUN = mean)
 write.csv(loc, file.path(OUT, "offset_by_locality.csv"), row.names = FALSE)
 
-cat("\n=== offset by locality, eigenvalue weighted ===\n")
+cat("\nOffset by locality, eigenvalue weighted\n")
 main <- paste0("offset_", names(SCENARIOS)[1])
 print(loc[order(-loc[[main]]), c("location_ID", num[num %in% paste0("offset_", names(SCENARIOS))])],
       row.names = FALSE)

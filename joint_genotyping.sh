@@ -2,12 +2,19 @@
 # Author: Zachary G. MacDonald (zmacdona@ucr.edu)
 # Claude (Anthropic) was used to standardize formatting and annotation across all scripts.
 #
-# joint_genotyping.sh. Joint genotyping of all sites, variant and invariant, for all 311 individuals together, one chromosome at a time, with GATK GenomicsDBImport and GenotypeGVCFs.
+# joint_genotyping.sh. Joint genotyping of all sites, variant and invariant,
+# for all 311 individuals together, one chromosome at a time, with GATK
+# GenomicsDBImport and GenotypeGVCFs.
 #
-# Inputs:  $REFERENCE (reference assembly, with ${REFERENCE}.fai and the .dict beside it), $SAMPLE_MAP (sample name, tab, gVCF path), <repo>/inputs/chromosomes.txt (chromosome name, tab, accession)
-# Outputs: $OUT_DIR/all_sites/<chr>.all_sites.vcf.gz (+.tbi), one per chromosome; GenomicsDB workspaces under $OUT_DIR/all_sites/tmp/<chr>/
-# Usage:   bash joint_genotyping.sh [chromosome]   (with no argument, every chromosome in inputs/chromosomes.txt in turn)
-
+# Inputs:  $REFERENCE (reference assembly, with ${REFERENCE}.fai and the .dict
+#          beside it), $SAMPLE_MAP (sample name, tab, gVCF path), and
+#          <repo>/inputs/chromosomes.txt (chromosome name, tab, accession)
+# Outputs: $OUT_DIR/all_sites/<chr>.all_sites.vcf.gz (+.tbi), one per
+#          chromosome; GenomicsDB workspaces under $OUT_DIR/all_sites/tmp/<chr>/
+# Usage:   bash joint_genotyping.sh [chromosome]
+#          With no argument, every chromosome in inputs/chromosomes.txt is run
+#          in turn.
+#
 # Every line of inputs/chromosomes.txt is genotyped, chrZ included.
 #
 # Buffer size. With 311 samples, some gVCF records exceed GATK's default
@@ -21,7 +28,6 @@
 # GenomicsDB workspace instead of re-importing 311 gVCFs. Remove
 # $OUT_DIR/all_sites/tmp once every chromosome has finished.
 
-
 set -e
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 DATA_DIR="${DATA_DIR:-${REPO}/data}"
@@ -32,7 +38,8 @@ CHROMS="${REPO}/inputs/chromosomes.txt"
 ALLSITES_DIR="${OUT_DIR}/all_sites"
 TMPROOT="${ALLSITES_DIR}/tmp"
 
-### heterozygosity estimated from the reference assembly, passed to GenotypeGVCFs as the prior
+### heterozygosity estimated from the reference assembly, passed to
+### GenotypeGVCFs as the prior
 HET=0.0221
 
 # With no argument, genotype every chromosome in the list in turn, stopping
@@ -45,8 +52,6 @@ if [[ $# -eq 0 ]]; then
     exit 0
 fi
 CHRNAME="$1"
-
-echo "Started: $(date)"
 
 command -v gatk > /dev/null 2>&1 || {
     echo "ERROR: gatk not on PATH"
@@ -79,7 +84,6 @@ mkdir -p "$CHR_TMP"
 [[ -d "$CHR_TMP" && -w "$CHR_TMP" ]] || { echo "ERROR: temporary folder not usable: $CHR_TMP"; exit 1; }
 
 echo "Temporary folder: ${CHR_TMP}"
-df -h "$TMPROOT" | tail -1
 
 DB=${CHR_TMP}/gendb_${CHRNAME}
 
@@ -115,9 +119,6 @@ fi
 
 [[ -d "$DB" ]] || { echo "ERROR: GenomicsDB workspace not created"; exit 1; }
 
-echo "Workspace size:"
-du -sh "$DB"
-
 echo "GenotypeGVCFs: ${CHRNAME}"
 
 gatk --java-options "-Xmx64G -Xms16G -Djava.io.tmpdir=${CHR_TMP}" GenotypeGVCFs \
@@ -134,8 +135,4 @@ gatk --java-options "-Xmx64G -Xms16G -Djava.io.tmpdir=${CHR_TMP}" GenotypeGVCFs 
 [[ -s "$OUTPUT" ]] || { echo "ERROR: no output VCF"; exit 1; }
 [[ -s "${OUTPUT}.tbi" ]] || { echo "ERROR: no output index"; exit 1; }
 
-echo "Output size:"
-ls -lh "$OUTPUT"
-
-echo "DONE: ${CHRNAME}"
-echo "Finished: $(date)"
+echo "Wrote ${OUTPUT}"

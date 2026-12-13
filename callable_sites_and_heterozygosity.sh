@@ -2,15 +2,26 @@
 # Author: Zachary G. MacDonald (zmacdona@ucr.edu)
 # Claude (Anthropic) was used to standardize formatting and annotation across all scripts.
 #
-# callable_sites_and_heterozygosity.sh. Counts each individual's callable sites, heterozygous, homozygous reference, and homozygous alternate genotypes per autosome, writes its exact callable intervals as BED files, and sums the counts into genome-wide heterozygosity (het / callable).
+# callable_sites_and_heterozygosity.sh. Counts each individual's callable
+# sites, heterozygous, homozygous reference, and homozygous alternate genotypes
+# per autosome, writes its exact callable intervals as BED files, and sums the
+# counts into genome-wide heterozygosity (het / callable).
 #
-# Inputs:  $OUT_DIR/masked/<chr>.quino_masked.vcf.gz (+.tbi) and $OUT_DIR/masked/stats/<chr>.genotypes.tsv (from genotype_and_site_filters.sh), $KEEP (default <repo>/inputs/sample_list_quino.txt), ${REFERENCE}.fai, <repo>/inputs/chromosomes.txt
-# Outputs: $OUT_DIR/callable/counts/<chr>.callable_het.tsv (per autosome), $OUT_DIR/callable/bed/<sample>.<chr>.bed (per individual, per autosome), $OUT_DIR/callable/heterozygosity.tsv (genome-wide)
-# Usage:   bash callable_sites_and_heterozygosity.sh [chromosome | combine]   (with no argument, every autosome in inputs/chromosomes.txt in turn, chrZ skipped, then combine)
+# Inputs:  $OUT_DIR/masked/<chr>.quino_masked.vcf.gz (+.tbi) and
+#          $OUT_DIR/masked/stats/<chr>.genotypes.tsv (from
+#          genotype_and_site_filters.sh), $KEEP (default
+#          <repo>/inputs/sample_list_quino.txt), ${REFERENCE}.fai,
+#          <repo>/inputs/chromosomes.txt
+# Outputs: $OUT_DIR/callable/counts/<chr>.callable_het.tsv (per autosome),
+#          $OUT_DIR/callable/bed/<sample>.<chr>.bed (per individual, per
+#          autosome), $OUT_DIR/callable/heterozygosity.tsv (genome-wide)
+# Usage:   bash callable_sites_and_heterozygosity.sh [chromosome | combine]
+#          With no argument, every autosome in inputs/chromosomes.txt in turn,
+#          chrZ skipped, then combine.
 
-# All masking (depth bounds, GQ, non-SNP alleles, QUAL, duplicate positions)
-# is applied once in genotype_and_site_filters.sh, so a genotype that survives
-# there is callable, and nothing is re-filtered here.
+# All masking (depth bounds, GQ, non-SNP alleles, QUAL, and duplicate
+# positions) is applied once in genotype_and_site_filters.sh, so a genotype
+# that survives there is callable, and nothing is re-filtered here.
 #
 # Definitions:
 #   callable   a non-missing genotype in genotype_and_site_filters.sh output
@@ -73,8 +84,6 @@ else
     CHRNAME="$1"
 fi
 
-echo "Started: $(date)"
-
 command -v bcftools > /dev/null 2>&1 || { echo "ERROR: bcftools not on PATH"; exit 1; }
 for F in "${CHROMS}" "${KEEP}" "${FAI}"; do
     [[ -s "$F" ]] || { echo "ERROR: missing $F"; exit 1; }
@@ -133,13 +142,12 @@ if [[ "${MODE}" == "combine" ]]; then
          END {printf "individuals %d; mean callable %.0f bp; pooled het/callable %.6f\nhighest %s %.6f\nlowest  %s %.6f\n", n, c/n, h/c, mxs, mx, mns, mn}' \
         "${CALL_DIR}/heterozygosity.tsv"
     echo "Wrote ${CALL_DIR}/heterozygosity.tsv"
-    echo "Finished: $(date)"
     exit 0
 fi
 
 # One autosome
 
-[[ "${CHRNAME}" != "chrZ" ]] || { echo "ERROR: chrZ is not genotyped"; exit 1; }
+[[ "${CHRNAME}" != "chrZ" ]] || { echo "ERROR: chrZ is excluded; autosomes only"; exit 1; }
 SCAF=$(awk -v c="${CHRNAME}" '$1 == c {print $2}' "${WORK}/autosomes.tsv")
 [[ -n "${SCAF}" ]] || { echo "ERROR: ${CHRNAME} not in ${CHROMS}"; exit 1; }
 
@@ -156,7 +164,6 @@ if ! diff <(sort "${WORK}/samples.txt") <(sort "${KEEP}") > /dev/null; then
 fi
 
 mkdir -p "${WORK}/bed"
-echo "counting $(date +%T)"
 
 set +e
 bcftools query -H -f '%CHROM\t%POS\t%REF\t%ALT[\t%GT]\n' "${IN}" 2> "${WORK}/e1.query" \
@@ -217,7 +224,6 @@ for i in "${!PS[@]}"; do
     [[ "${PS[$i]}" -eq 0 ]] || { echo "ERROR: pipeline stage $((i + 1)) exited ${PS[$i]}"; FAIL=1; }
 done
 [[ "${FAIL}" -eq 0 ]] || exit 1
-echo "counted $(date +%T)"
 
 # Checks
 
@@ -247,7 +253,7 @@ mv "${WORK}/counts.tsv" "${CALL_DIR}/counts/${CHRNAME}.callable_het.tsv"
 
 set +eu +o pipefail
 echo
-echo "=== ${CHRNAME} ==="
+echo "${CHRNAME}"
 SCAFLEN=$(awk -v s="${SCAF}" '$1 == s {print $2}' "${FAI}")
 NREC=$(awk -F'\t' 'NR==2 {print $8}' "${WORK}/raw_counts.tsv")
 awk -F'\t' -v L="${SCAFLEN}" -v r="${NREC}" 'NR>1 {c+=$2; h+=$3; n++} END {
@@ -255,4 +261,3 @@ awk -F'\t' -v L="${SCAFLEN}" -v r="${NREC}" 'NR>1 {c+=$2; h+=$3; n++} END {
     "${CALL_DIR}/counts/${CHRNAME}.callable_het.tsv"
 echo "Wrote ${CALL_DIR}/counts/${CHRNAME}.callable_het.tsv"
 echo "Wrote ${NBED} BED files to ${CALL_DIR}/bed"
-echo "Finished: $(date)"

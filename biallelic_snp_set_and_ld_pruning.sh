@@ -34,7 +34,7 @@
 #   Concatenates the autosomes in assembly order, converts to PLINK binary,
 #   and prunes with --indep-pairwise 50 5 0.2 (50 SNP window, 5 SNP step,
 #   r2 0.2). Structure, PCA, and kinship assume roughly independent markers
-#   and use the pruned set; FST, windowed statistics, and genetic distance
+#   and use the pruned set; FST, windowed statistics, and genomic distance
 #   use every marker. The pruned set is written both as PLINK binary and as
 #   VCF, selected by position from the full VCF, so the two cannot drift
 #   apart.
@@ -49,7 +49,8 @@
 # temporary directory and are moved into place only after the counts from
 # each stage agree.
 #
-# Settings can be overridden from the environment: KEEP, NAUTO, and EXPECT.
+# Settings can be overridden from the environment: OUT_DIR, KEEP, NAUTO, and
+# EXPECT.
 # The defaults are the values used for the published results.
 
 
@@ -87,7 +88,6 @@ else
     CHRNAME="$1"
 fi
 
-echo "Started: $(date)"
 
 for T in bcftools plink; do
     command -v "${T}" > /dev/null 2>&1 || { echo "ERROR: ${T} not on PATH"; exit 1; }
@@ -154,7 +154,7 @@ if [[ "${MODE}" == "chrom" ]]; then
     [[ "${PS[0]}" -eq 0 && "${PS[1]}" -eq 0 ]] || { echo "ERROR: selection exited ${PS[*]}"; exit 1; }
     run index1 bcftools index -c "${WORK}/biallelic.bcf"
 
-    # Frequency filters, kept as a separate command from the selection above
+    # Frequency filters, in a separate command from the selection above
     run filter bcftools view \
         -i "INFO/F_MISSING<${MAXMISS} && INFO/AC>=${MINMAC} && INFO/AN-INFO/AC>=${MINMAC}" \
         -Oz -o "${WORK}/snps.vcf.gz" "${WORK}/biallelic.bcf"
@@ -172,7 +172,7 @@ if [[ "${MODE}" == "chrom" ]]; then
         "${CHRNAME}" "${NIN}" "${NVAR}" "${NBI}" "${NPASS}" > "${WORK}/counts.tsv"
     [[ "${NPASS}" -le "${NBI}" && "${NBI}" -le "${NVAR}" ]] || { echo "ERROR: counts do not nest"; cat "${WORK}/counts.tsv"; exit 1; }
 
-    # All checks passed: move into place, old index first
+    # All checks passed: remove any existing index, then move into place
     O="${VAR_DIR}/chroms/${CHRNAME}.snps.vcf.gz"
     rm -f "${O}.tbi"
     mv "${WORK}/snps.vcf.gz" "${O}"
@@ -182,7 +182,6 @@ if [[ "${MODE}" == "chrom" ]]; then
     echo
     column -t "${VAR_DIR}/chroms/${CHRNAME}.counts.tsv"
     echo "Wrote ${O}"
-    echo "Finished: $(date)"
     exit 0
 fi
 
@@ -264,4 +263,3 @@ echo "after pruning:                            ${NIN}"
 echo "individuals:                              ${NKEEP}"
 echo "Wrote ${VAR_DIR}/quino_snps_filtered.vcf.gz, quino_snps_filtered.{bed,bim,fam}, quino_snps_filtered.prune.{in,out},"
 echo "      quino_snps_ldpruned.{bed,bim,fam}, quino_snps_ldpruned.vcf.gz"
-echo "Finished: $(date)"

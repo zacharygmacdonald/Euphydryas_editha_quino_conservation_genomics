@@ -8,12 +8,20 @@
 # matrices). Circuitscape.jl runs between the two stages, through
 # circuitscape_pairwise_resistance.jl.
 #
-# Inputs:  $OUT_DIR/sdm/predictions/full_host_random_present.tif (present-day Quino suitability from species_distribution_models.R)
-#          $DATA_DIR/sdm/circuitscape/data/quino_localities_for_SDM.csv (localities: location_ID, county, lat, lon, n_sequenced)
-#          matrices stage: $OUT_DIR/sdm/circuitscape/buffer_<km>km/out/<surface>_resistances.out (from circuitscape_pairwise_resistance.jl)
-# Outputs: $OUT_DIR/sdm/circuitscape/buffer_<km>km/surfaces/ (<surface>.asc, nodes.asc, site_nodes.csv, surfaces.csv, surfaces_stack.tif, filled_cells.tif)
-#          $OUT_DIR/sdm/circuitscape/buffer_<km>km/ini/<surface>.ini
-#          $OUT_DIR/sdm/circuitscape/buffer_<km>km/matrices/ (site_pairs.csv, individual_pairs.csv, individuals.csv, surface_summary.csv, resistance_matrices.rds)
+# Inputs:  $OUT_DIR/sdm/predictions/full_host_random_present.tif (present-day
+#          Quino suitability from species_distribution_models.R);
+#          $DATA_DIR/sdm/circuitscape/data/quino_localities_for_SDM.csv
+#          (localities: location_ID, county, lat, lon, and n_sequenced);
+#          matrices stage only:
+#          $OUT_DIR/sdm/circuitscape/buffer_<km>km/out/<surface>_resistances.out
+#          (from circuitscape_pairwise_resistance.jl)
+# Outputs: $OUT_DIR/sdm/circuitscape/buffer_<km>km/surfaces/ (<surface>.asc,
+#          nodes.asc, site_nodes.csv, surfaces.csv, surfaces_stack.tif, and
+#          filled_cells.tif);
+#          $OUT_DIR/sdm/circuitscape/buffer_<km>km/ini/<surface>.ini;
+#          $OUT_DIR/sdm/circuitscape/buffer_<km>km/matrices/ (site_pairs.csv,
+#          individual_pairs.csv, individuals.csv, surface_summary.csv, and
+#          resistance_matrices.rds)
 # Usage:   CS_BUFFER_KM=20 Rscript circuitscape_resistance.R surfaces|matrices
 
 ### It runs in two stages, with Circuitscape.jl between them:
@@ -54,8 +62,8 @@ cs_dir   <- file.path(OUT_DIR, "sdm", "circuitscape")
 
 sites_csv <- file.path(DATA_DIR, "sdm", "circuitscape", "data", "quino_localities_for_SDM.csv")
 
-### Present-day suitability from the butterfly pipeline: full predictor set,
-### with the hostplant layer, random-background bias arm.
+### Present-day Quino suitability from species_distribution_models.R: full
+### predictor set, with the host-plant layer and random background points.
 ### File: $OUT_DIR/sdm/predictions/<set>_<host>_<bias>_present.tif
 suit_run   <- "full_host_random"
 suit_file  <- file.path(OUT_DIR, "sdm", "predictions",
@@ -63,7 +71,8 @@ suit_file  <- file.path(OUT_DIR, "sdm", "predictions",
 suit_layer <- 1          # continuous suitability layer
 
 ### Buffer around the site bounding box, in km. Each buffer gets its own
-### folder ($OUT_DIR/sdm/circuitscape/buffer_<km>km/), so runs never overwrite each other.
+### folder ($OUT_DIR/sdm/circuitscape/buffer_<km>km/), so runs with different
+### buffers do not overwrite each other.
 ### Set it per run from the shell, the same for both stages:
 ###   CS_BUFFER_KM=50 Rscript circuitscape_resistance.R surfaces
 buffer_km <- as.numeric(Sys.getenv("CS_BUFFER_KM", "20"))
@@ -87,7 +96,8 @@ stopifnot(!grepl(".out", normalizePath(out_dir), fixed = TRUE))
 
 ### Settings
 
-radii    <- c(300, 600, 1200, 2400, 4800) # circular window radii (m); radius 0 (unsmoothed) is added below
+### circular window radii (m); radius 0 (unsmoothed) is added below
+radii    <- c(300, 600, 1200, 2400, 4800)
 
 ### Fill NA holes inside the extent (NA patches that do not touch the extent
 ### edge) before smoothing. Unfilled, they are impassable in Circuitscape.
@@ -398,13 +408,14 @@ if (stage == "matrices") {
   ###   matrices/site_pairs.csv               one row per pair of localities,
   ###                                         one column per surface
   ###   matrices/individual_pairs.csv         one row per pair of individuals
-  ###   matrices/individuals.csv              placeholder individual IDs, in
-  ###                                         locality order
+  ###   matrices/individuals.csv              locality-based individual IDs,
+  ###                                         in locality order
   ###   matrices/resistance_matrices.rds      locality and individual matrices
   ###                                         as R objects
-  ###   matrices/surface_summary.csv          checks for each surface
+  ###   matrices/surface_summary.csv          summary statistics for each
+  ###                                         surface
   ###
-  ### Individual IDs are placeholders (<location_ID>_<k>). Individuals at one
+  ### Individual IDs are locality-based (<location_ID>_<k>). Individuals at one
   ### locality share every resistance value, so lining them up with the genomic
   ### data needs only the mapping from sample ID to location_ID, which
   ### mlpe_landscape_models.R does.
@@ -497,7 +508,7 @@ if (stage == "matrices") {
               nrow(sites), nrow(site_pairs), nrow(ind), nrow(ind_pairs)))
   print(table(ind_pairs$pair_type))
 
-  ### Summary checks
+  ### Summary statistics
   ### Spearman correlation with straight-line distance. A surface that only
   ### reproduces distance will sit near the flat surface here.
 
@@ -528,6 +539,6 @@ if (stage == "matrices") {
                euclid_site_km = euclid, site = site_mats, individual = ind_mats),
           file.path(mat_dir, "resistance_matrices.rds"))
   cat("Wrote site_pairs.csv, individual_pairs.csv, individuals.csv,",
-      "surface_summary.csv, resistance_matrices.rds to", mat_dir, "\n")
+      "surface_summary.csv, and resistance_matrices.rds to", mat_dir, "\n")
 
 }

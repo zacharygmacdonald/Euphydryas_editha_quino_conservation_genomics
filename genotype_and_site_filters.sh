@@ -2,11 +2,24 @@
 # Author: Zachary G. MacDonald (zmacdona@ucr.edu)
 # Claude (Anthropic) was used to standardize formatting and annotation across all scripts.
 #
-# genotype_and_site_filters.sh. Builds the masked Quino all-sites call set, one file per autosome: subsets the raw call set to the 59 Quino individuals, masks genotypes on each individual's own depth bounds, GQ (or RGQ), and non-SNP alleles, and applies the site filters (duplicate positions, QUAL on variant records, and excess heterozygosity).
+# genotype_and_site_filters.sh. Builds the masked Quino all-sites call set,
+# one file per autosome: subsets the raw call set to the 59 Quino individuals,
+# masks genotypes on each individual's own depth bounds, GQ (or RGQ), and
+# non-SNP alleles, and applies the site filters (duplicate positions, QUAL on
+# variant records, and excess heterozygosity).
 #
-# Inputs:  $OUT_DIR/all_sites/<chr>.all_sites.vcf.gz (+.tbi, from joint_genotyping.sh), $KEEP (default <repo>/inputs/sample_list_quino.txt), $OUT_DIR/depth/depth_bounds.tsv (from depth_bounds_per_individual.sh), <repo>/inputs/chromosomes.txt
-# Outputs: $OUT_DIR/masked/<chr>.quino_masked.vcf.gz (+.tbi), $OUT_DIR/masked/stats/<chr>.sites.tsv (site counts at each step), $OUT_DIR/masked/stats/<chr>.genotypes.tsv (per-individual genotype counts)
-# Usage:   bash genotype_and_site_filters.sh [chromosome]   (with no argument, every autosome in inputs/chromosomes.txt in turn, chrZ skipped)
+# Inputs:  $OUT_DIR/all_sites/<chr>.all_sites.vcf.gz (+.tbi, from
+#          joint_genotyping.sh), $KEEP (default
+#          <repo>/inputs/sample_list_quino.txt), $OUT_DIR/depth/depth_bounds.tsv
+#          (from depth_bounds_per_individual.sh), and
+#          <repo>/inputs/chromosomes.txt
+# Outputs: $OUT_DIR/masked/<chr>.quino_masked.vcf.gz (+.tbi),
+#          $OUT_DIR/masked/stats/<chr>.sites.tsv (site counts at each step),
+#          and $OUT_DIR/masked/stats/<chr>.genotypes.tsv (per-individual
+#          genotype counts)
+# Usage:   bash genotype_and_site_filters.sh [chromosome]
+#          With no argument, every autosome in inputs/chromosomes.txt is
+#          processed in turn (chrZ skipped).
 
 # This is the single input for every all-sites analysis (heterozygosity,
 # pixy, PSMC, and ROH) and for the variant set built by
@@ -17,10 +30,9 @@
 # skipped (chrZ is not genotyped).
 #
 # Steps, in order:
-#  1. Subset to the 59 ($KEEP, the list depth_bounds_per_individual.sh
-#     writes) and trim ALT alleles no Quino
-#     individual carries (bcftools view -S -a). A record whose ALT becomes "."
-#     is invariant in Quino.
+#  1. Subset to the 59 ($KEEP, default inputs/sample_list_quino.txt) and trim
+#     ALT alleles no Quino individual carries (bcftools view -S -a). A record
+#     whose ALT becomes "." is invariant in Quino.
 #  2. Strip INFO and FILTER, which were computed from all 311 samples, and
 #     every FORMAT field except GT, AD, DP, GQ, RGQ, and PL. AC and AN are
 #     recomputed from the Quino genotypes at the end.
@@ -60,8 +72,8 @@
 #  8. REF and ALT are cut to their first base. After step 7 every remaining
 #     allele is a SNP or padded SNP, so this reduces a padded SNP (CG>TG) to
 #     the single differing base (C>T); any other allele stops the script.
-#     One record per position, and no record now spans a following
-#     position.
+#     After this step there is one record per position, and no record spans
+#     a following position.
 # Records whose REF base is not A, C, G, or T are dropped before genotype
 # masking (step 4), since a SNP cannot be classified against an ambiguous base.
 # Per-individual genotype counts are tallied only for records that are
@@ -108,7 +120,6 @@ if [[ $# -eq 0 ]]; then
 fi
 CHRNAME="$1"
 
-echo "Started: $(date)"
 
 command -v bcftools > /dev/null 2>&1 || { echo "ERROR: bcftools not on PATH"; exit 1; }
 for F in "${CHROMS}" "${KEEP}" "${BOUNDS}"; do
@@ -122,8 +133,6 @@ IN="${ALLSITES_DIR}/${CHRNAME}.all_sites.vcf.gz"
 [[ -s "${IN}" && -s "${IN}.tbi" ]] || { echo "ERROR: missing ${IN} or its index"; exit 1; }
 echo "Autosome: ${CHRNAME}${REGION:+ region ${REGION}}"
 
-# Inputs from depth_bounds_per_individual.sh
-
 mkdir -p "${MASK_DIR}/stats"
 WORK=$(mktemp -d "${MASK_DIR}/.work.${CHRNAME}.XXXXXX")
 trap 'rm -rf "${WORK}"' EXIT
@@ -134,7 +143,8 @@ bcftools query -l "${IN}" > "${WORK}/insample.txt"
 NABS=$( { grep -vxFf "${WORK}/insample.txt" "${KEEP}" || true; } | wc -l)
 [[ "${NABS}" -eq 0 ]] || { echo "ERROR: ${NABS} kept individuals absent from ${IN}"; exit 1; }
 
-# Every kept individual needs exactly one row of numeric bounds, floor below ceiling
+# Inputs from depth_bounds_per_individual.sh: every kept individual needs
+# exactly one row of numeric bounds, floor below ceiling
 awk -F'\t' 'NR==FNR {k[$1]; next}
     FNR==1 {for (i = 1; i <= NF; i++) c[$i] = i
             if (!("sample" in c) || !("min_dp" in c) || !("max_dp" in c)) {print "ERROR: bounds header lacks sample, min_dp, or max_dp"; bad = 1; exit}
@@ -158,7 +168,7 @@ REGARGS=()
 # suspended around the pipeline so every stage's messages can be reported
 # before the run stops.
 
-echo "processing $(date +%T)"
+echo "processing"
 
 set +e
 bcftools view --threads 2 "${REGARGS[@]}" -S "${KEEP}" -a -Ou "${IN}" 2> "${WORK}/e1.view" \
@@ -318,7 +328,7 @@ for i in "${!PS[@]}"; do
     [[ "${PS[$i]}" -eq 0 ]] || { echo "ERROR: pipeline stage $((i + 1)) exited ${PS[$i]}"; FAIL=1; }
 done
 [[ "${FAIL}" -eq 0 ]] || exit 1
-echo "processed $(date +%T)"
+echo "processed"
 
 bcftools index -t "${WORK}/out.vcf.gz"
 
@@ -345,8 +355,8 @@ NS_OUT=$(bcftools query -l "${WORK}/out.vcf.gz" | wc -l)
 
 cat "${WORK}/sites1.tsv" "${WORK}/sites2.tsv" > "${WORK}/sites.tsv"
 
-# All checks passed: move into place. The old index is removed first, so a
-# reader never pairs the new VCF with a stale index.
+# All checks passed: move into place. Any existing index is removed first, so
+# a reader never pairs the written VCF with a stale index.
 rm -f "${OUT}.tbi"
 mv "${WORK}/out.vcf.gz" "${OUT}"
 mv "${WORK}/out.vcf.gz.tbi" "${OUT}.tbi"
@@ -359,4 +369,3 @@ echo
 echo "Wrote ${OUT}"
 echo "Wrote ${SITES}"
 echo "Wrote ${GENOS}"
-echo "Finished: $(date)"

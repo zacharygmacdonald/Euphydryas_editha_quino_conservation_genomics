@@ -1,23 +1,23 @@
 # Author: Zachary G. MacDonald (zmacdona@ucr.edu)
 # Claude (Anthropic) was used to standardize formatting and annotation across all scripts.
 #
-# diversity_and_inbreeding_figure.R. Draws the four-panel diversity and inbreeding
-# figure (depth-adjusted heterozygosity, nucleotide diversity, Tajima's D, and
-# F_ROH) for San Diego, Riverside, and the two Riverside elevation bands, with
-# locality bootstrap intervals for the per-individual statistics, and writes the
-# plotted values as a table.
+# diversity_and_inbreeding_figure.R. Draws the four-panel diversity and
+# inbreeding figure (depth-adjusted heterozygosity, nucleotide diversity,
+# Tajima's D, and F_ROH) for San Diego, Riverside, and the two Riverside
+# elevation bands, with locality bootstrap intervals for the per-individual
+# statistics, and writes the plotted values as a table.
 #
-# Inputs:  $OUT_DIR/paper_data/metadata_individuals.csv, $OUT_DIR/paper_data/diversity_by_group.csv,
-#          $OUT_DIR/paper_data/roh_runs.csv, $OUT_DIR/paper_data/scaffold_key.csv
+# Inputs:  $OUT_DIR/figure_tables/metadata_individuals.csv,
+#          $OUT_DIR/figure_tables/diversity_by_group.csv,
+#          $OUT_DIR/figure_tables/roh_runs.csv, and
+#          $OUT_DIR/figure_tables/scaffold_key.csv (from figure_data_tables.R)
 # Outputs: $OUT_DIR/figures/diversity/quino_diversity_panels.{pdf,jpg},
 #          $OUT_DIR/figures/diversity/panels/quino_diversity_{a,b,c,d}.{pdf,jpg},
 #          $OUT_DIR/tables/quino_diversity_panels.csv
 # Usage:   Rscript diversity_and_inbreeding_figure.R
 
-### Diversity and inbreeding in Quino, four groups, four panels.
-###
 ### The groups are the two counties and, within Riverside, the two elevation
-### bands. Elevation is nested inside Riverside on purpose: all 13
+### bands. Elevation is nested within Riverside because all 13
 ### high-elevation individuals are in Riverside, so a high against low
 ### comparison across the whole dataset would confound elevation with the
 ### county split. Comparing 13 high-elevation individuals with the 17
@@ -49,8 +49,8 @@
 ### Confidence intervals differ between rows. For the per-individual panels
 ### they come from a bootstrap over localities rather than over individuals,
 ### since individuals from one locality are not independent. For the per-group
-### panels they are the block bootstrap intervals computed by tajima_d_block_bootstrap.py and
-### read from the table.
+### panels they are the block bootstrap intervals computed by
+### tajima_d_block_bootstrap.py and read from the table.
 ###
 ### Tajima's D depends on sample size, so the Riverside Low bar in that panel
 ### is the value from 13 individuals subsampled from its 17, which makes it
@@ -59,8 +59,8 @@
 ### estimates are printed below.
 
 ### Every path is built from the repository folder, which holds this script
-### and figure_common.R, and from OUT_DIR, under which the packaged paper_data
-### are read and every figure and table is written.
+### and figure_common.R, and from OUT_DIR, under which the tables written by
+### figure_data_tables.R are read and every figure and table is written.
 script_dir <- function() {
   a <- grep("^--file=", commandArgs(FALSE), value = TRUE)
   if (length(a)) dirname(normalizePath(sub("^--file=", "", a[1]))) else getwd()
@@ -68,11 +68,11 @@ script_dir <- function() {
 REPO     <- script_dir()
 OUT_DIR  <- Sys.getenv("OUT_DIR",  file.path(REPO, "results"))
 
-PAPER   <- file.path(OUT_DIR, "paper_data")
-IND_CSV <- file.path(PAPER, "metadata_individuals.csv")
-GRP_CSV <- file.path(PAPER, "diversity_by_group.csv")
-RUNS_CSV <- file.path(PAPER, "roh_runs.csv")
-KEY_CSV  <- file.path(PAPER, "scaffold_key.csv")
+TABLE_DIR   <- file.path(OUT_DIR, "figure_tables")
+IND_CSV <- file.path(TABLE_DIR, "metadata_individuals.csv")
+GRP_CSV <- file.path(TABLE_DIR, "diversity_by_group.csv")
+RUNS_CSV <- file.path(TABLE_DIR, "roh_runs.csv")
+KEY_CSV  <- file.path(TABLE_DIR, "scaffold_key.csv")
 ### every figure this script writes goes in its own subfolder, so the outputs
 ### of each script stay together
 FIG_DIR <- file.path(OUT_DIR, "figures", "diversity")
@@ -81,9 +81,10 @@ RES_DIR <- file.path(OUT_DIR, "tables")
 ADJUST_DEPTH <- TRUE     ### depth-adjust heterozygosity, see above
 NBOOT        <- 2000     ### bootstrap replicates for the per-individual panels
 MIN_ROH      <- 1e5      ### minimum run length counted in F_ROH, bp
-MINQUAL      <- as.numeric(Sys.getenv("MINQUAL", "30"))   ### minimum run quality, as in runs_of_homozygosity.sh
+### minimum run quality, as in runs_of_homozygosity.sh
+MINQUAL      <- as.numeric(Sys.getenv("MINQUAL", "30"))
 
-### Everything is colored by elevation on the same warm to cool ramp as the
+### Everything is colored by elevation on the same warm-to-cool ramp as the
 ### PCA figure, low warm and high cool, with one color bar shared by the whole
 ### figure: individuals by their own elevation, and each group's estimate by
 ### the mean elevation of its members, so the group panels, which have no
@@ -113,7 +114,7 @@ stopifnot(nrow(ind) == 59, all(ind$county %in% c("Riverside", "San Diego")))
 
 ### the F_ROH denominator: the analyzed autosomes
 key <- read.csv(KEY_CSV, stringsAsFactors = FALSE)
-AUTOSOME_BP <- sum(key$length_bp[key$analysed %in% c(TRUE, "TRUE")])
+AUTOSOME_BP <- sum(key$length_bp[key$analyzed %in% c(TRUE, "TRUE")])
 if (!AUTOSOME_BP) stop("no analyzed scaffolds in ", KEY_CSV)
 cat(sprintf("analyzed autosome length: %s bp\n", formatC(AUTOSOME_BP, format = "d", big.mark = ",")))
 
@@ -156,7 +157,7 @@ stopifnot(names(members) == GROUPS, sapply(members, length) == c(29, 30, 17, 13)
 fit_dep <- lm(het ~ mean_depth, data = ind)
 ind$het_raw <- ind$het
 ind$het_adj <- residuals(fit_dep) + mean(ind$het)
-cat(sprintf("\nheterozygosity against mean depth: r = %+.3f, slope %.2e per x, p = %.4f\n",
+cat(sprintf("\nheterozygosity against mean depth: r = %+.3f, slope %.2e per 1x of mean depth, p = %.4f\n",
             cor(ind$het, ind$mean_depth), coef(fit_dep)[2],
             summary(fit_dep)$coefficients[2, 4]))
 cat(sprintf("mean depth against elevation: r = %+.3f\n", cor(ind$mean_depth, ind$elev_m)))
@@ -223,9 +224,8 @@ td_tab <- get_stat("tajima_d")
 
 ### Figure
 ###
-### Every panel puts the same four groups in the same order on the x axis, so
-### the eye moves down a column to compare statistics within a group and
-### across a row to compare groups within a statistic. Group statistics are
+### Every panel puts the same four groups in the same order on the x axis.
+### Group statistics are
 ### bars colored by the mean elevation of the group. Nucleotide diversity
 ### uses a zoomed axis, since the differences between groups are small relative
 ### to the values, so its bars rise from the bottom of the panel; Tajima's D
@@ -262,7 +262,7 @@ panel <- function(tab, ylab, indiv = NULL, zero_line = FALSE, tag = "",
     yr <- range(c(tab$lower, tab$upper, tab$estimate, indiv), na.rm = TRUE)
     yr <- yr + c(-1, 1) * 0.10 * diff(yr)
   }
-  
+
   par(mar = c(6.0, 6.8, 1.2, 1.0), mgp = c(4.4, 0.9, 0))
   plot(NA, xlim = c(0.5, length(GROUPS) + 0.5), ylim = yr, xaxt = "n", yaxt = "n",
        xlab = "", ylab = ylab, las = 1, cex.lab = 1.5,
@@ -273,47 +273,48 @@ panel <- function(tab, ylab, indiv = NULL, zero_line = FALSE, tag = "",
   axis(1, at = x, labels = FALSE)
   text(x, par("usr")[3] - 0.060 * diff(par("usr")[3:4]),
        labels = GROUPS, srt = 30, adj = 1, xpd = TRUE, cex = 1.5)
-  if (zero_line) abline(h = 0, lty = 2, col = "grey55")
+  if (zero_line) abline(h = 0, lty = 2, col = "gray55")
   u <- par("usr")
   text(u[1] + 0.03 * diff(u[1:2]), u[4] - 0.05 * diff(u[3:4]),
        tag, cex = 2.4, adj = c(0, 1))
-  
+
   ### individuals behind the estimate, jittered so overlapping points show
   if (!is.null(indiv)) {
     for (i in x) {
       k <- members[[GROUPS[i]]]
       points(jitter(rep(i, length(k)), amount = 0.13), indiv[k],
-             pch = 21, cex = 1.65, lwd = 0.6, bg = ind$col[k], col = "grey35")
+             pch = 21, cex = 1.65, lwd = 0.6, bg = ind$col[k], col = "gray35")
     }
   }
-  
-  ### the per-individual panels show the individuals themselves, with no
-  ### summary point on top of them
+
+  ### group statistics are drawn as bars, or, where show_est is set, as a
+  ### point with its interval; the per-individual panels set show_est to FALSE,
+  ### so no summary point is drawn on top of the individuals
   if (bars) {
     ### bars rise from zero, or from the bottom of the panel when the axis
     ### is zoomed
     y0 <- if (from_zero) 0 else par("usr")[3]
     rect(x - 0.30, y0, x + 0.30, tab$estimate, col = GCOL[tab$group],
-         border = "grey20", lwd = 1.1)
-    if (from_zero) abline(h = 0, col = "grey20", lwd = 1.1)
+         border = "gray20", lwd = 1.1)
+    if (from_zero) abline(h = 0, col = "gray20", lwd = 1.1)
     if (show_ci)
       arrows(x, tab$lower, x, tab$upper, angle = 90, code = 3, length = 0.07,
-             lwd = 2.0, col = "grey20")
+             lwd = 2.0, col = "gray20")
   } else if (show_est) {
     im <- match(tab$group, GROUPS)
-    segments(im, tab$lower, im, tab$upper, lwd = 2.2, col = "grey25")
+    segments(im, tab$lower, im, tab$upper, lwd = 2.2, col = "gray25")
     points(im, tab$estimate, pch = 21, cex = 3.3, lwd = 1.1,
-           bg = GCOL[tab$group], col = "grey20")
+           bg = GCOL[tab$group], col = "gray20")
   }
-  
+
 }
 
 ### figure_common.R holds save_fig, which writes every figure as a PDF and a
 ### JPEG, and sits beside this script.
 source(file.path(REPO, "figure_common.R"))
 
-### Each panel is defined once and drawn twice: into the combined figure, and
-### into its own file in figures/diversity/panels, for showing one at a time.
+### Each panel is defined once and drawn twice: into the combined figure and
+### into its own file in figures/diversity/panels.
 ### tag is the panel letter in the combined figure and is empty in the
 ### standalone files. The panels follow the order in which the results report
 ### them: heterozygosity, nucleotide diversity, Tajima's D, and inbreeding.
@@ -358,7 +359,7 @@ save_fig(file.path(FIG_DIR, "quino_diversity_panels"), 10.6, 8.5, function() {
   layout(1)
 })
 
-### one file per panel, for presentations
+### one file per panel
 PANEL_DIR <- file.path(FIG_DIR, "panels")
 dir.create(PANEL_DIR, showWarnings = FALSE, recursive = TRUE)
 for (nm in names(draw)) {
@@ -384,7 +385,7 @@ out <- rbind(
   data.frame(statistic = "tajima_d",    td_tab,   stringsAsFactors = FALSE))
 write.csv(out, file.path(RES_DIR, "quino_diversity_panels.csv"), row.names = FALSE)
 
-cat("\n=== values plotted ===\n")
+cat("\nvalues plotted\n")
 print(transform(out, estimate = signif(estimate, 4), lower = signif(lower, 4),
                 upper = signif(upper, 4)), row.names = FALSE)
 

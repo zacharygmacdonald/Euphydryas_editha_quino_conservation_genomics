@@ -1,11 +1,25 @@
 # Author: Zachary G. MacDonald (zmacdona@ucr.edu)
 # Claude (Anthropic) was used to standardize formatting and annotation across all scripts.
 #
-# gea_rda_lfmm.R. Genotype-environment association in R: an RDA of the LD-pruned genotypes on seven environmental predictors, unconditioned and conditioned on genotype PCs, and LFMM2 on every filtered locus, with the loci detected by both methods.
+# gea_rda_lfmm.R. Genotype-environment association in R: an RDA of the
+# LD-pruned genotypes on seven environmental predictors, unconditioned and
+# conditioned on genotype PCs, and LFMM2 on every filtered locus, with the
+# loci detected by both methods.
 #
-# Inputs:  the full and pruned plink filesets, $METADATA, and the keep list, all handed over by gea_rda_lfmm.sh; $CLIMATE_DIR/climatena_300m_reduced.tif (present-day predictors); inputs/pop_county.txt (only with RDA_COUNTY=1)
-# Outputs: $OUT_DIR/$GEA_RUN/ (moved there by gea_rda_lfmm.sh): quino_gea.rds, quino_rda_unconditioned.rds, quino_rda_conditioned.rds, quino_rda_outliers.csv, quino_shared_loci.txt, genotype_pcs.rds, environment_extracted.csv, and the optional quino_lfmm_by_predictor.csv, quino_lfmm_byvar_hits.txt, quino_lfmm_byvar.rds, quino_lfmm_unconditioned.csv, quino_lfmm_k_sweep.csv, quino_rda_county.rds
-# Usage:   run through gea_rda_lfmm.sh, which calls Rscript gea_rda_lfmm.R BED_PREFIX PRUNED_PREFIX META_CSV KEEP_FILE WORK_OUT_DIR [PRED_TIF]
+# Inputs:  the full and pruned plink filesets, $METADATA, and the keep list,
+#          all handed over by gea_rda_lfmm.sh;
+#          $CLIMATE_DIR/climatena_300m_reduced.tif (present-day predictors);
+#          inputs/pop_county.txt (only with RDA_COUNTY=1)
+# Outputs: $OUT_DIR/$GEA_RUN/ (moved there by gea_rda_lfmm.sh): quino_gea.rds,
+#          quino_rda_unconditioned.rds, quino_rda_conditioned.rds,
+#          quino_rda_outliers.csv, quino_shared_loci.txt, genotype_pcs.rds,
+#          environment_extracted.csv, and the optional
+#          quino_lfmm_by_predictor.csv, quino_lfmm_by_predictor_hits.txt,
+#          quino_lfmm_by_predictor.rds, quino_lfmm_unconditioned.csv,
+#          quino_lfmm_k_sweep.csv, and quino_rda_county.rds
+# Usage:   run through gea_rda_lfmm.sh, which calls
+#          Rscript gea_rda_lfmm.R BED_PREFIX PRUNED_PREFIX META_CSV KEEP_FILE
+#          GEA_DIR [PRED_TIF]
 #
 ### RDA     ordination of genotypes constrained by environment. Multivariate,
 ###         so it finds loci responding to combinations of predictors, and it
@@ -16,10 +30,10 @@
 ###         covariates, so the two methods fail in different ways and their
 ###         intersection is the conservative answer.
 ###
-### Implementation notes:
-### 1. `outl` indexes the columns of the thinned, pruned RDA matrix Xp_i, so
-###    outlier correlations are cor(Xp_i[, outl], ei). The imputed LFMM matrix
-###    Xi_i holds different loci in a different order.
+### Implementation details:
+### 1. `outl` indexes the columns of Xp_i, the thinned, pruned matrix the RDA
+###    is fitted on, so outlier correlations are cor(Xp_i[, outl], ei). Xi_i,
+###    the imputed LFMM matrix, holds a different set of loci.
 ### 2. The overlap between methods matches loci by name:
 ###    intersect(colnames(Xp_i)[outl], loci[hits]).
 ###    gea_method_overlap_test.R tests whether that overlap exceeds chance.
@@ -39,7 +53,7 @@ suppressPackageStartupMessages({
 })
 
 args <- commandArgs(trailingOnly = TRUE)
-if (length(args) < 5) stop("usage: gea_rda_lfmm.R BED_PREFIX PRUNED_PREFIX META_CSV KEEP_FILE OUT_DIR [PRED_TIF]")
+if (length(args) < 5) stop("usage: gea_rda_lfmm.R BED_PREFIX PRUNED_PREFIX META_CSV KEEP_FILE GEA_DIR [PRED_TIF]")
 BED_PREFIX <- args[1]; PRUNED_PREFIX <- args[2]; META_CSV <- args[3]
 KEEP_FILE  <- args[4]; GEA_DIR <- args[5]
 script_dir <- function() {
@@ -68,12 +82,11 @@ RDA_SD   <- as.numeric(Sys.getenv("RDA_SD", "3"))      # loading threshold, SDs 
 LFMM_FDR <- as.numeric(Sys.getenv("LFMM_FDR", "0.05"))
 N_PERM   <- as.integer(Sys.getenv("N_PERM", "999"))
 LFMM_BLOCK <- as.integer(Sys.getenv("LFMM_BLOCK", "500000"))  # loci per LFMM2 test block
-### The ordination always runs. The latent factor model is the expensive half,
-### so it can be switched off when only the ordination needs repeating, for
-### instance to recover the fitted models that the offset scripts read.
+### The ordination always runs. The latent factor model is the slower half and
+### can be switched off with RUN_LFMM=0.
 RUN_LFMM <- Sys.getenv("RUN_LFMM", "1") == "1"
 ### Optional extras, all off by default.
-LFMM_BYVAR  <- Sys.getenv("LFMM_BYVAR", "0") == "1"   # which predictor drives each locus
+LFMM_BY_PREDICTOR  <- Sys.getenv("LFMM_BY_PREDICTOR", "0") == "1"   # which predictor drives each locus
 LFMM_UNCOND <- Sys.getenv("LFMM_UNCOND", "0") == "1"  # the same test with no latent factors
 RDA_COUNTY  <- Sys.getenv("RDA_COUNTY", "0") == "1"   # condition the RDA on county, not PCs
 LFMM_K_SWEEP <- Sys.getenv("LFMM_K_SWEEP", "")        # e.g. "1 2 3 4 5"
@@ -157,23 +170,19 @@ print(round(100 * summary(pc)$importance[2, seq_len(min(6, ncol(pc$x)))], 2))
 PCs <- as.data.frame(pc$x[, seq_len(N_PC), drop = FALSE])
 names(PCs) <- paste0("PC", seq_len(N_PC))
 cat("\ncorrelation of PCs with predictors:\n"); print(round(cor(PCs, env_z), 2))
-cat("Strong correlations mean structure and environment are hard to separate,\n")
-cat("and the partial RDA will remove much of the signal.\n")
 saveRDS(list(pc_var = summary(pc)$importance[2, seq_len(min(10, ncol(pc$x)))],
              PCs = PCs, samples = rownames(X)), file.path(GEA_DIR, "genotype_pcs.rds"))
 
 ### Analysis
 
 run_gea <- function(idx, tag) {
-  cat("\n########################################\n")
-  cat("### ", tag, ": ", length(idx), " individuals\n", sep = "")
-  cat("########################################\n")
+  cat("\n", tag, ": ", length(idx), " individuals\n", sep = "")
 
   Xi_i <- X_imp[idx, , drop = FALSE]
   ei   <- env_z[idx, , drop = FALSE]
   pci  <- PCs[idx, , drop = FALSE]
 
-  ### Loci monomorphic within this subset carry no information
+  ### Monomorphic loci carry no information
   keep <- apply(Xi_i, 2, function(v) var(v) > 0)
   Xi_i <- Xi_i[, keep, drop = FALSE]
   loci <- colnames(Xi_i)
@@ -208,7 +217,7 @@ run_gea <- function(idx, tag) {
   cat(sprintf("adjusted R2 on %d loci: %.5f\n", ncol(Xp_thin), r_thin))
   Xp_i <- Xp_thin
 
-  ### Re-standardized within the subset
+  ### Predictors re-standardized over the individuals analyzed
   ei <- as.data.frame(scale(ei))
 
   ### The optional K sweep values are validated here, before any model is fitted
@@ -340,7 +349,7 @@ run_gea <- function(idx, tag) {
   ### squared z scores over the null. So the blocks return raw z scores and
   ### the factors are computed once over every locus, exactly as a single
   ### call would.
-  if (LFMM_BYVAR) {
+  if (LFMM_BY_PREDICTOR) {
     cat("\n--- LFMM2 per predictor, full = FALSE ---\n")
     d_env <- ncol(ei); nl <- ncol(Xi_i)
     zs <- matrix(0, nrow = d_env, ncol = nl)
@@ -369,7 +378,7 @@ run_gea <- function(idx, tag) {
     write.csv(data.frame(predictor = colnames(ei), gif = as.numeric(gif_var),
                          hits = as.integer(hits_var)),
               file.path(GEA_DIR, paste0(tag, "_lfmm_by_predictor.csv")), row.names = FALSE)
-    writeLines(loci[any_hit], file.path(GEA_DIR, paste0(tag, "_lfmm_byvar_hits.txt")))
+    writeLines(loci[any_hit], file.path(GEA_DIR, paste0(tag, "_lfmm_by_predictor_hits.txt")))
     ### The z-scores and the per-predictor p-values are saved, not just the
     ### summaries. Without them a per-predictor Manhattan or QQ plot cannot be
     ### drawn afterwards, because those need the whole distribution and the
@@ -382,7 +391,7 @@ run_gea <- function(idx, tag) {
                  best_predictor = colnames(ei)[best], any_hit = any_hit,
                  predictors = colnames(ei), zscores = zs, pvalues = pv,
                  n = nrow(ei), K = N_PC, fdr = LFMM_FDR),
-            file.path(GEA_DIR, paste0(tag, "_lfmm_byvar.rds")))
+            file.path(GEA_DIR, paste0(tag, "_lfmm_by_predictor.rds")))
     rm(zs, pv, padj_var); gc(full = TRUE)
   }
 
@@ -417,7 +426,7 @@ run_gea <- function(idx, tag) {
   ### and too many absorb the signal. The sweep reports the inflation factor
   ### and the number of loci at the FDR threshold for each K.
   if (nzchar(LFMM_K_SWEEP)) {
-    cat("\n--- how the result depends on the number of latent factors ---\n")
+    cat("\n--- sensitivity to the number of latent factors ---\n")
     ks <- K_SWEEP_VALUES
     sw <- NULL
     d_env <- ncol(ei); n_ind <- nrow(ei)
@@ -477,6 +486,6 @@ run_gea <- function(idx, tag) {
   invisible(res)
 }
 
-### Every individual in the keep list is Quino, so there is one analysis.
+### One analysis, of every individual in the keep list.
 run_gea(seq_len(nrow(X)), "quino")
 cat("\nWrote outputs to", GEA_DIR, "\n")

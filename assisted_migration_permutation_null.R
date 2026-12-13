@@ -5,24 +5,25 @@
 # source-mixing result in Table S12: whether the reduction in genomic offset a
 # combination of two or three source localities gives over the best single
 # source exceeds that under environments permuted among localities, with both
-# RDAs refitted per permutation. Also writes the complete combinations table,
+# RDAs refitted per permutation. Also writes the best combination of each size,
 # a climate-only analogue, the distance from the refuge target to the hull of
 # the sources, and the founder-level offset.
 #
 # Inputs:  $REFUGIA_TIF (projected refuge raster); $OUT_DIR/GEA/quino_gea.rds,
 #          $OUT_DIR/GEA/quino_gea.{bed,bim,fam}, and
-#          $OUT_DIR/GEA/quino_gea_pruned.{bed,bim,fam} (from gea_rda_lfmm.R);
-#          $OUT_DIR/donor_matching/donor_mixtures.csv (from
+#          $OUT_DIR/GEA/quino_gea_pruned.{bed,bim,fam} (from gea_rda_lfmm.sh);
+#          $OUT_DIR/source_matching/source_combinations.csv (from
 #          assisted_migration_source_combinations.R);
 #          inputs/table_S12_published.csv (the published Table S12, checked
 #          against the observed reductions); $METADATA;
 #          $CLIMATE_DIR/climatena_300m_reduced.tif and
 #          $CLIMATE_DIR/ssp245_2071-2100.tif, ssp370_2071-2100.tif, and
 #          ssp585_2071-2100.tif
-# Outputs: $OUT_DIR/donor_matching/assisted_migration_combinations.csv,
-#          donor_mixing_null_test.csv, donor_mixing_climate_only.csv,
-#          donor_target_hull.csv, donor_founder_level_offset.csv,
-#          donor_mixing_null_draws.rds, and donor_mixing_identity_check.csv
+# Outputs: $OUT_DIR/source_matching/source_mixing_combinations.csv,
+#          source_mixing_null_test.csv, source_mixing_climate_only.csv,
+#          source_target_hull.csv, source_founder_level_offset.csv,
+#          source_mixing_null_draws.rds, and
+#          source_mixing_identity_permutation.csv
 # Usage:   Rscript assisted_migration_permutation_null.R [NPERM]   (NPERM defaults to 999)
 
 ### The question. A combination's offset is the offset of its mean climate,
@@ -85,12 +86,12 @@ CLIMATE_DIR <- Sys.getenv("CLIMATE_DIR", file.path(DATA_DIR, "climate"))
 ### The projected refuge raster, from the distribution modeling.
 REFUGIA_TIF <- Sys.getenv("REFUGIA_TIF", file.path(DATA_DIR, "refugia_TSS_futures_mess0.tif"))
 args <- commandArgs(trailingOnly = TRUE)
-OUT   <- file.path(OUT_DIR, "donor_matching")
+OUT   <- file.path(OUT_DIR, "source_matching")
 NPERM <- if (length(args) >= 1) as.integer(args[1]) else 999L
 SEED  <- 20261204L
 ### Where assisted_migration_source_combinations.R put its results: the same
 ### folder, so the two steps chain without configuration.
-DONOR <- OUT
+SOURCE_DIR <- OUT
 ### The published Table S12, for the check on the observed reductions
 S12_CSV <- file.path(REPO, "inputs", "table_S12_published.csv")
 dir.create(OUT, recursive = TRUE, showWarnings = FALSE)
@@ -199,8 +200,8 @@ for (M in MODS) for (S in names(SCEN))
 ### The search is repeated from assisted_migration_source_combinations.R so
 ### that the null is evaluated with the observed machinery. It must return the
 ### same best combination of each size as that script saved.
-mixt <- read.csv(file.path(DONOR, "donor_mixtures.csv"), stringsAsFactors = FALSE)
-cat("\n=== check: the search reproduces the saved combinations ===\n")
+mixt <- read.csv(file.path(SOURCE_DIR, "source_combinations.csv"), stringsAsFactors = FALSE)
+cat("\nCheck: the search reproduces the saved combinations\n")
 bad <- 0
 for (M in MODS) for (S in names(SCEN)) {
   o <- obs[[paste(M,S)]]
@@ -226,7 +227,7 @@ cat("  every offset and reduction reproduces exactly\n")
 
 ### The observed reductions against the published Table S12. Only the observed
 ### column is compared; the null columns depend on the null construction.
-cat("\n=== check: the observed reductions reproduce Table S12 ===\n")
+cat("\nCheck: the observed reductions reproduce Table S12\n")
 if (!file.exists(S12_CSV)) stop("missing ", S12_CSV)
 s12 <- read.csv(S12_CSV, stringsAsFactors = FALSE)
 bad <- 0
@@ -311,24 +312,24 @@ refit_reductions <- function(eip) {
   out
 }
 
-cat("\n=== check: the identity permutation reproduces the observed reductions ===\n")
+cat("\nCheck: the identity permutation reproduces the observed reductions\n")
 id_env <- permuted_env(setNames(LOCS, LOCS))
 cat(sprintf("  largest difference between the identity environments and the observed ones: %.3g\n",
             max(abs(as.matrix(id_env) - as.matrix(ei)))))
 idr <- refit_reductions(id_env)
-IDCHK <- do.call(rbind, lapply(MODS, function(M) do.call(rbind, lapply(names(SCEN), function(S)
+IDPERM <- do.call(rbind, lapply(MODS, function(M) do.call(rbind, lapply(names(SCEN), function(S)
   data.frame(model = M, scenario = TAG[[S]], combination_size = 2:3,
              observed = c(obs[[paste(M, S)]]$red2, obs[[paste(M, S)]]$red3),
              identity = c(idr[[paste(M, S)]]$red2, idr[[paste(M, S)]]$red3))))))
-IDCHK$difference <- IDCHK$identity - IDCHK$observed
-cat(sprintf("  largest absolute difference in reduction: %.3g percentage points\n", max(abs(IDCHK$difference))))
-if (max(abs(IDCHK$difference)) > 1e-8) {
-  print(IDCHK, row.names = FALSE)
+IDPERM$difference <- IDPERM$identity - IDPERM$observed
+cat(sprintf("  largest absolute difference in reduction: %.3g percentage points\n", max(abs(IDPERM$difference))))
+if (max(abs(IDPERM$difference)) > 1e-8) {
+  print(IDPERM, row.names = FALSE)
   stop("the identity permutation does not reproduce the observed reductions; nothing written")
 }
 
 ### 5. the permutation null
-cat(sprintf("\n=== %d permutations, seed %d ===\n", NPERM, SEED))
+cat(sprintf("\n%d permutations, seed %d\n", NPERM, SEED))
 null <- array(NA_real_, dim=c(NPERM, length(MODS), length(SCEN), 2),
               dimnames=list(NULL, MODS, names(SCEN), c("red2","red3")))
 t0 <- Sys.time()
@@ -369,10 +370,11 @@ CLIMTAB <- do.call(rbind, lapply(names(SCEN), function(S) data.frame(
   best_triple=paste(clim_only[[S]]$who3, collapse="+"), offset_triple=clim_only[[S]]$best3,
   reduction_triple_pct=clim_only[[S]]$red3, stringsAsFactors=FALSE)))
 
-### The combinations table. One row per scenario, model, and combination size, carrying the offset and the reduction from the search
-### together with the null distribution and the founder-level offset. Size 1
-### is a single source, which has no mixture and therefore no null and no
-### founder-level value.
+### The combinations table. One row per scenario, model, and combination
+### size, carrying the offset and the reduction from the search together with
+### the null distribution and the founder-level offset. Size 1 is a single
+### source, which has no mixture and therefore no null and no founder-level
+### value.
 crows <- list()
 for (M in MODS) for (S in names(SCEN)) for (k in 1:3) {
   o <- obs[[paste(M,S)]]
@@ -395,27 +397,27 @@ for (M in MODS) for (S in names(SCEN)) for (k in 1:3) {
     stringsAsFactors = FALSE)
 }
 COMB <- do.call(rbind, crows)
-write.csv(COMB, file.path(OUT, "assisted_migration_combinations.csv"), row.names=FALSE)
-write.csv(NULLTAB, file.path(OUT, "donor_mixing_null_test.csv"), row.names=FALSE)
-write.csv(CLIMTAB, file.path(OUT, "donor_mixing_climate_only.csv"), row.names=FALSE)
-write.csv(HULL,    file.path(OUT, "donor_target_hull.csv"), row.names=FALSE)
-write.csv(FOUND,   file.path(OUT, "donor_founder_level_offset.csv"), row.names=FALSE)
-saveRDS(null, file.path(OUT, "donor_mixing_null_draws.rds"))
-write.csv(IDCHK,   file.path(OUT, "donor_mixing_identity_check.csv"), row.names=FALSE)
+write.csv(COMB, file.path(OUT, "source_mixing_combinations.csv"), row.names=FALSE)
+write.csv(NULLTAB, file.path(OUT, "source_mixing_null_test.csv"), row.names=FALSE)
+write.csv(CLIMTAB, file.path(OUT, "source_mixing_climate_only.csv"), row.names=FALSE)
+write.csv(HULL,    file.path(OUT, "source_target_hull.csv"), row.names=FALSE)
+write.csv(FOUND,   file.path(OUT, "source_founder_level_offset.csv"), row.names=FALSE)
+saveRDS(null, file.path(OUT, "source_mixing_null_draws.rds"))
+write.csv(IDPERM,  file.path(OUT, "source_mixing_identity_permutation.csv"), row.names=FALSE)
 
-cat("\n=== null test ===\n")
+cat("\nNull test\n")
 cat(sprintf("%-18s %-7s %4s %9s %9s %18s %8s %9s\n",
             "model","scen","size","observed","null mean","null 95%","p","clim-only"))
 for (i in seq_len(nrow(NULLTAB))) with(NULLTAB[i,],
   cat(sprintf("%-18s %-7s %4d %8.2f%% %8.2f%% %8.2f to %-7.2f %8.4f %8.2f%%\n",
       model, scenario, combination_size, observed_reduction_pct, null_mean_pct,
       null_lower95, null_upper95, p_one_tailed, climate_only_reduction_pct)))
-cat("\n=== target against the hull of the 25 sources ===\n")
+cat("\nTarget against the hull of the 25 sources\n")
 for (i in seq_len(nrow(HULL))) with(HULL[i,],
   cat(sprintf("  %-18s %-7s distance %.4f, best single %.4f, ratio %.3f, inside %s, %d localities weighted\n",
       model, scenario, distance_target_to_hull, best_single_offset, ratio, inside_hull,
       n_localities_with_weight)))
-cat("\n=== founder-level against centroid offset ===\n")
+cat("\nFounder-level against centroid offset\n")
 for (i in seq_len(nrow(FOUND))) with(FOUND[i,],
   cat(sprintf("  %-18s %-7s %d %-14s centroid %.4f  founder %.4f\n",
       model, scenario, combination_size, localities, centroid_offset, founder_level_offset)))

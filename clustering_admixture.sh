@@ -19,9 +19,9 @@
 #          that K only; combine runs only the combine step.
 #
 # Two methods. fastSTRUCTURE and ADMIXTURE fit the same model, individual
-# ancestry as a mixture of K sources, but differ in how: variational inference
-# with a prior on ancestry proportions against maximum likelihood with none. A
-# prior can pull weak structure toward a single component, so agreement
+# ancestry as a mixture of K sources, but differ in method: variational
+# inference with a prior on ancestry proportions versus maximum likelihood with
+# no prior. A prior can pull weak structure toward a single component, so agreement
 # between them is evidence the result is not an artifact of either method.
 #
 # Each K runs its own seeds, and the combine step assembles the tables
@@ -41,13 +41,11 @@
 # .bim and rejects scaffold accessions. A copy is made with each accession
 # replaced by its index, which affects nothing else, since ADMIXTURE ignores
 # position. The mapping is written out so the copy can be traced back.
-# Each K works in its own directory, because ADMIXTURE names its output
-# after the input and K alone, so concurrent runs sharing a directory would
-# overwrite each other.
 #
-# Output names (package_paper_data.R reads the Q matrices, cv_error.tsv, and
-# sample_order.txt): quino.K<K>.Q, quino.K<K>.P, perK/K<K>.seed<S>.Q,
-# cv_error.tsv, loglikelihood.tsv, and sample_order.txt.
+# Each K works in its own temporary directory, because ADMIXTURE names its
+# output after the input file and K alone.
+#
+# figure_data_tables.R reads quino.K<K>.Q, cv_error.tsv, and sample_order.txt.
 #
 # Settings can be overridden from the environment: DATA_DIR, OUT_DIR, PRUNED,
 # KMAX, NREP, CV, EXPECT, and THREADS.
@@ -73,7 +71,6 @@ CV="${CV:-10}"             # cross-validation folds
 EXPECT="${EXPECT:-59}"
 THREADS="${THREADS:-8}"
 
-echo "Started: $(date)"
 echo "mode:    ${MODE}"
 
 command -v admixture > /dev/null 2>&1 || { echo "ERROR: admixture not on PATH"; exit 1; }
@@ -125,7 +122,7 @@ if [[ "${MODE}" == "combine" ]]; then
 
     set +eu +o pipefail
     echo
-    echo "=== cross-validation error by K ==="
+    echo "cross-validation error by K:"
     awk -F'\t' 'NR>1 && $3 != "NA" {s[$1]+=$3; n[$1]++
           if (!($1 in mn) || $3 < mn[$1]) mn[$1]=$3
           if (!($1 in mx) || $3 > mx[$1]) mx[$1]=$3}
@@ -137,7 +134,7 @@ if [[ "${MODE}" == "combine" ]]; then
     echo
     echo "lowest mean cross-validation error at K = ${BESTK}"
     echo
-    echo "=== ancestry assignment at K = 2 and K = 3 ==="
+    echo "ancestry assignment at K = 2 and K = 3:"
     for K in 2 3; do
         Q="${OUTDIR}/quino.K${K}.Q"
         [[ -s "${Q}" ]] || continue
@@ -149,7 +146,7 @@ if [[ "${MODE}" == "combine" ]]; then
                  printf "    individuals with any mixed ancestry: %d of %d\n", mixed+0, NR}' "${Q}"
     done
     echo
-    echo "=== how stable is the grouping across seeds? ==="
+    echo "agreement of the grouping across seeds:"
     ### The Rand index: the fraction of individual pairs that two seeds agree
     ### about, counting a pair as together or apart. It needs no matching of
     ### cluster labels between runs, which suits ADMIXTURE, since it numbers
@@ -177,7 +174,6 @@ if [[ "${MODE}" == "combine" ]]; then
     done
     echo
     echo "Wrote ${OUTDIR}/{cv_error.tsv,loglikelihood.tsv,sample_order.txt}"
-    echo "Finished: $(date)"
     exit 0
 fi
 
@@ -253,4 +249,3 @@ cd - > /dev/null
 
 echo
 echo "Wrote ${OUTDIR}/quino.K${K}.{Q,P} and ${OUTDIR}/perK/K${K}.{cv,ll}.tsv"
-echo "Finished: $(date)"

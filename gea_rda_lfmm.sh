@@ -5,7 +5,7 @@
 # gea_rda_lfmm.sh. Builds the two genotype sets the genotype-environment association needs from the filtered SNP set, using plink, and then runs gea_rda_lfmm.R (RDA and LFMM2) on them.
 #
 # Inputs:  $VCF (the filtered SNP set), $KEEP (individuals to analyze, default inputs/sample_list_quino.txt), $METADATA (sample coordinates), $CLIMATE_DIR/climatena_300m_reduced.tif (present-day predictors), gea_rda_lfmm.R in the repository folder
-# Outputs: $OUT_DIR/$GEA_RUN/ (GEA_RUN defaults to GEA): quino_gea.{bed,bim,fam}, quino_gea_pruned.{bed,bim,fam}, and everything gea_rda_lfmm.R writes (quino_gea.rds, quino_rda_outliers.csv, quino_shared_loci.txt, genotype_pcs.rds, environment_extracted.csv, both fitted ordinations, and the optional LFMM tables)
+# Outputs: $OUT_DIR/$GEA_RUN/ (GEA_RUN defaults to GEA): quino_gea.{bed,bim,fam}, quino_gea_pruned.{bed,bim,fam}, and everything gea_rda_lfmm.R writes (quino_gea.rds, quino_rda_unconditioned.rds, quino_rda_conditioned.rds, quino_rda_outliers.csv, quino_shared_loci.txt, genotype_pcs.rds, environment_extracted.csv, and the optional quino_lfmm_by_predictor.csv, quino_lfmm_by_predictor_hits.txt, quino_lfmm_by_predictor.rds, quino_lfmm_unconditioned.csv, quino_lfmm_k_sweep.csv, and quino_rda_county.rds)
 # Usage:   GEA_RUN=GEA bash gea_rda_lfmm.sh
 #
 # The reasoning is documented at the top of gea_rda_lfmm.R.
@@ -23,7 +23,7 @@
 # The run name GEA_RUN chooses the output folder, so the same script can be run
 # several ways side by side. Settings can be overridden from the environment:
 # KEEP, MAF, GENO, WINDOW, STEP, R2, THREADS, and the R script's own N_PC,
-# THIN_BP, RDA_SD, LFMM_FDR, N_PERM, LFMM_BLOCK, RUN_LFMM, LFMM_BYVAR,
+# THIN_BP, RDA_SD, LFMM_FDR, N_PERM, LFMM_BLOCK, RUN_LFMM, LFMM_BY_PREDICTOR,
 # LFMM_UNCOND, RDA_COUNTY, LFMM_K_SWEEP, and SEED.
 
 set -euo pipefail
@@ -46,7 +46,6 @@ STEP="${STEP:-5}"
 R2="${R2:-0.2}"
 THREADS="${THREADS:-8}"
 
-echo "Started: $(date)"
 
 for T in plink Rscript; do
     command -v "${T}" > /dev/null 2>&1 || { echo "ERROR: ${T} not on PATH"; exit 1; }
@@ -110,15 +109,13 @@ Rscript "${GEA_R}" "${FULL}" "${PRUNED}" "${METADATA}" "${KEEP}" "${WORK}/out" "
 for F in quino_gea.rds quino_rda_outliers.csv genotype_pcs.rds environment_extracted.csv; do
     [[ -s "${WORK}/out/${F}" ]] || { echo "ERROR: ${F} was not written"; exit 1; }
 done
-### An empty overlap between the two methods is a real result, not a failure,
-### so this file must exist but may hold nothing.
+# An empty overlap between the two methods is a real result, not a failure,
+# so this file must exist but may hold nothing.
 [[ -e "${WORK}/out/quino_shared_loci.txt" ]] || { echo "ERROR: quino_shared_loci.txt was not written"; exit 1; }
 echo "loci detected by both methods: $(wc -l < "${WORK}/out/quino_shared_loci.txt")"
 
-mkdir -p "${RUN_DIR}"
 for F in "${WORK}"/out/*; do mv "${F}" "${RUN_DIR}/"; done
 for E in bed bim fam; do cp "${FULL}.${E}" "${RUN_DIR}/quino_gea.${E}"; cp "${PRUNED}.${E}" "${RUN_DIR}/quino_gea_pruned.${E}"; done
 
 echo
 echo "Wrote ${RUN_DIR}"
-echo "Finished: $(date)"

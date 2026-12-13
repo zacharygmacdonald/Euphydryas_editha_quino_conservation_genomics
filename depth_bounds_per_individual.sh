@@ -2,10 +2,18 @@
 # Author: Zachary G. MacDonald (zmacdona@ucr.edu)
 # Claude (Anthropic) was used to standardize formatting and annotation across all scripts.
 #
-# depth_bounds_per_individual.sh. Builds the list of the 59 Quino individuals from the metadata, and computes each individual's genome-wide depth distribution and its depth bounds (1st and 99th percentiles, floor 5x) used for genotype masking.
+# depth_bounds_per_individual.sh. Builds the list of the 59 Quino individuals
+# from the metadata, and computes each individual's genome-wide depth
+# distribution and its depth bounds (1st and 99th percentiles, floor 5x) used
+# for genotype masking.
 #
-# Inputs:  $METADATA (sample metadata CSV), $OUT_DIR/all_sites/<chr>.all_sites.vcf.gz (+.tbi, from joint_genotyping.sh), ${REFERENCE}.fai, <repo>/inputs/chromosomes.txt
-# Outputs: $OUT_DIR/quino_keep.txt (the 59 individuals, one per line), $OUT_DIR/depth/sample_regions/<chr>.tsv (sampled windows, one file per autosome), $OUT_DIR/depth/depth_bounds.tsv (one row per individual)
+# Inputs:  $METADATA (sample metadata CSV),
+#          $OUT_DIR/all_sites/<chr>.all_sites.vcf.gz (+.tbi, from
+#          joint_genotyping.sh), ${REFERENCE}.fai, <repo>/inputs/chromosomes.txt
+# Outputs: $OUT_DIR/quino_keep.txt (the 59 individuals, one per line),
+#          $OUT_DIR/depth/sample_regions/<chr>.tsv (sampled windows, one file
+#          per autosome), $OUT_DIR/depth/depth_bounds.tsv (one row per
+#          individual)
 # Usage:   bash depth_bounds_per_individual.sh   (all autosomes in one run)
 
 # First filtering step of the pipeline. It reads the raw all-sites call set
@@ -40,8 +48,8 @@
 # twice. bcftools also returns records that start before a window but overlap
 # it, such as deletions; those are skipped, so every sampled position lies
 # inside a window. Zero and missing depth are excluded, so unmappable
-# sequence does not drag the distribution down. chrZ is not genotyped and is
-# skipped. Depths are accumulated as per-individual histograms rather than
+# sequence does not drag the distribution down. chrZ is excluded from all
+# analyses and is skipped. Depths are accumulated as per-individual histograms rather than
 # stored and sorted, so memory stays small however many positions are
 # sampled. Sample names are read from the header bcftools writes with -H, so
 # each column is matched to the individual bcftools actually placed there
@@ -84,8 +92,6 @@ STEP="${STEP:-50000}"                  # bp between window starts
 OFFSET="${OFFSET:-25001}"              # first window start
 MIN_SAMPLED="${MIN_SAMPLED:-1000000}"  # fewest nonzero depths accepted per individual
 
-echo "Started: $(date)"
-
 command -v bcftools > /dev/null 2>&1 || { echo "ERROR: bcftools not on PATH"; exit 1; }
 command -v python3  > /dev/null 2>&1 || { echo "ERROR: python3 not on PATH"; exit 1; }
 for F in "${CHROMS}" "${FAI}" "${METADATA}"; do
@@ -111,7 +117,6 @@ for name in ('sample', 'location_ID', 'exclude'):
     if len(hits) != 1:
         sys.exit(f"ERROR: column {name} found {len(hits)} times in {meta}")
     cols[name] = hits[0]
-print(f"columns (1-based): sample={cols['sample']+1} location_ID={cols['location_ID']+1} exclude={cols['exclude']+1}")
 keep = []
 for n, r in enumerate(rows[1:], start=2):
     if not any(x.strip() for x in r):
@@ -180,7 +185,7 @@ while read -r CHRNAME SCAF; do
         cat "${WORK}/bcftools_${CHRNAME}.err" >&2
         exit 1
     fi
-    echo "  ${CHRNAME} read $(date +%T)" >&2
+    echo "  ${CHRNAME} read" >&2
 done < "${WORK}/autosomes.txt" \
   | awk -F'\t' -v lp="${LOW_PCT}" -v hp="${HIGH_PCT}" -v floor="${MINDP_FLOOR}" \
         -v off="${OFFSET}" -v st="${STEP}" -v w="${WIN}" '
@@ -298,4 +303,3 @@ echo
 echo "Wrote ${KEEP}"
 echo "Wrote ${REGDIR}"
 echo "Wrote ${BOUNDS}"
-echo "Finished: $(date)"
