@@ -5,12 +5,17 @@
 # novelty scripts: file locations, scenarios, predictor stacks and sets,
 # occurrence and background helpers, random forest fitting, and projection.
 #
-# Inputs:  the predictor rasters under $DATA_DIR/sdm/ (see species_distribution_models.R)
+# Inputs:  $DATA_DIR/sdm/predictors/otherPredictors.tif and landcover.tif, and
+#          the five ClimateNA rasters in path_clim, read when sourced; through
+#          its functions, $DATA_DIR/sdm/occurrences/quino_occurrences_combined.csv,
+#          $DATA_DIR/sdm/occurrences/raw/<host plant>.csv, and
+#          $DATA_DIR/sdm/tracheophyta_NA/tracheophyta_north_america.csv
 # Outputs: creates the output folders under $OUT_DIR/sdm/; build_tgb_cells()
-#          caches $OUT_DIR/sdm/studyarea/tgb_cells.rds, and the functions write
-#          the fitted models and predictions for the scripts that call them
-# Usage:   source(file.path(REPO, "sdm_common.R")), from species_distribution_models.R
-#          and mess_novelty_surfaces.R
+#          caches $OUT_DIR/sdm/studyarea/tgb_cells.rds, save_fit() writes
+#          $OUT_DIR/sdm/models/rf_<label>.rds, and project_one() writes the
+#          prediction rasters it is given
+# Usage:   source(file.path(REPO, "sdm_common.R")), from
+#          species_distribution_models.R and mess_novelty_surfaces.R
 
 library(terra)
 library(flexsdm)
@@ -79,7 +84,7 @@ gdal_opt  <- c("COMPRESS=DEFLATE", "PREDICTOR=2", "TILED=YES")
 scenarios <- c("past", "present", "ssp245", "ssp370", "ssp585")
 
 ### Three ways of dealing with sampling bias in the butterfly models. The
-### hostplants always use a target-group background and are unaffected.
+### host plants always use a target-group background and are unaffected.
 ###
 ###   kde      all presences + KDE-weighted background
 ###   random   all presences + uniform random background   (uncorrected control)
@@ -111,7 +116,7 @@ occfilt_nbins <- c(4, 6, 8, 10, 12, 14, 16, 20)
 occfilt_nsamp <- 50000   # cells sampled to fit the PCA
 
 ### Coordinate precision, applied to every raw GBIF export the script reads:
-### the five hostplants and the Tracheophyta target group. The Quino records
+### the five host plants and the Tracheophyta target group. The Quino records
 ### were filtered with the same rule before the combined CSV was built,
 ### because that CSV does not carry the uncertainty column.
 ###
@@ -138,7 +143,7 @@ uncertainty_keep <- function(u) {
 ### FALSE to draw uniformly from occupied target-group cells instead.
 tgb_effort_weighted <- TRUE
 
-### The five larval hostplants. Order fixes the integer codes in host_which.
+### The five larval host plants. Order fixes the integer codes in host_which.
 host_species <- data.frame(
   code  = 1:5,
   slug  = c("plantago_erecta", "plantago_patagonica", "collinsia_concolor",
@@ -188,9 +193,10 @@ names(land_mask) <- "land"
 
 base_ext <- ext(other)
 
-### `host` is the combined hostplant suitability layer for the same scenario. It
-### arrives cropped to its own prediction area because project_one() crops to
-### the prediction area, and terra::c() requires identical extents, so conform it first.
+### `host` is the combined host-plant suitability layer for the same scenario.
+### It arrives cropped to its own prediction area because project_one() crops
+### to the prediction area, and terra::c() requires identical extents, so it is
+### extended to the full extent first.
 build_stack <- function(scenario, host = NULL) {
   s <- c(other, landcover, clim[[scenario]])
   if (!is.null(host)) {
@@ -203,7 +209,7 @@ build_stack <- function(scenario, host = NULL) {
 
 ### Predictor sets.
 ###
-### TD is dropped from every model, butterfly and hostplant. ClimateNA defines
+### TD is dropped from every model, butterfly and host plant. ClimateNA defines
 ### it as summer minus winter mean temperature, so it is an exact linear
 ### combination of Tave_sm and Tave_wt. Its variance inflation factor is
 ### high even though no single pairwise correlation is, which is the signature
@@ -213,10 +219,9 @@ build_stack <- function(scenario, host = NULL) {
 ### Ecol. Evol. 9:10365).
 drop_vars_all <- "TD"
 
-### Dropped from the butterfly sets only. In the averaged partial dependence
-### plots their responses were weak and unstable (they disagreed with the
-### held-mean curves), and CMI largely duplicates winter precipitation. The
-### hostplant models keep both.
+### Dropped from the butterfly sets only, because their partial dependence
+### responses were weak and unstable and CMI largely duplicates winter
+### precipitation. The host-plant models keep both.
 butterfly_drop_vars <- c("Tmin_wt", "CMI")
 
 stopifnot(all(c(drop_vars_all, butterfly_drop_vars) %in% clim_vars))  # stops if a band was renamed
@@ -242,7 +247,7 @@ host_path <- function(scn) file.path(dirs$hostplants, paste0("host_max_", scn, "
 
 host_layer <- function(scn) {
   p <- host_path(scn)
-  if (!file.exists(p)) stop("missing hostplant layer, run the host-plant section first: ", p)
+  if (!file.exists(p)) stop("missing host-plant layer, run the host-plant section first: ", p)
   r <- rast(p)
   names(r) <- "hostsuit"
   r
@@ -257,7 +262,7 @@ read_occ_csv <- function(path, template) {
   thin_to_cells(d$lon, d$lat, template, basename(path), nrow(d))
 }
 
-### Raw GBIF tab-delimited export (the five hostplants and the target group).
+### Raw GBIF tab-delimited export (the five host plants and the target group).
 read_occ_gbif <- function(path, template) {
   d <- read.delim(path, quote = "", na.strings = c("", "NA"), stringsAsFactors = FALSE)
   n0 <- nrow(d)
@@ -459,17 +464,12 @@ filter_occurrences <- function(pts, pc, nbins = occfilt_nbins) {
 }
 
 
-### Modeling helpers: down-sampled Random Forest
+### Modeling helpers: down-sampled random forest
 ###
-### Every model in the pipeline (five hostplants, 18 butterfly runs) is a
-### down-sampled Random Forest, following Valavi et al. 2021 (Ecography 44:
-### 1731-1742) and their published code:
-###
-###   prNum  <- as.numeric(table(training$occ)["1"])
-###   spsize <- c("0" = prNum, "1" = prNum)
-###   rf_dws <- randomForest(occ ~ ., data = training, ntree = 1000,
-###                          sampsize = spsize, replace = TRUE)
-###   pred   <- predict(predictors, rf_dws, type = "prob", index = 2)
+### Every model in the pipeline (five host plants, 18 butterfly runs) is a
+### down-sampled random forest, following Valavi et al. 2021 (Ecography 44:
+### 1731-1742): each tree draws equal numbers of presences and background
+### points (sampsize), with ntree = 1000 and replace = TRUE.
 ###
 ### flexsdm::fit_raf exposes neither sampsize nor `...`, so this calls
 ### randomForest directly and evaluates each held-out fold with flexsdm::sdm_eval.
@@ -575,8 +575,8 @@ summarize_folds <- function(pf) {
 ### randomForest::importance() defaults to scale = TRUE, which divides each
 ### predictor's mean accuracy drop by its standard error across trees. That
 ### turns the score into something like a z-value, and it can reorder
-### predictors (Strobl & Zeileis 2008): a small but consistent effect
-### outranks a large but variable one. So the unscaled
+### predictors (Strobl and Zeileis 2008): a small but consistent effect
+### outranks a large but variable one. The unscaled
 ### values (`*_unsc`, the raw mean decrease in accuracy) are written too and
 ### are what the figures use.
 ###

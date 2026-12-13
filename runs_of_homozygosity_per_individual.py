@@ -9,10 +9,10 @@
 #
 # Inputs:  $OUT_DIR/roh/<sample>.masked.txt (runs_of_homozygosity.sh),
 #          $OUT_DIR/depth/depth_bounds.tsv, $OUT_DIR/callable/heterozygosity.tsv,
-#          $METADATA (sample metadata), ${REFERENCE}.fai, <repo>/inputs/chromosomes.txt,
-#          <repo>/inputs/locality_elevations.tsv, <repo>/inputs/pop_elevation.txt,
-#          <repo>/inputs/pop_county.txt
-# Outputs: $OUT_DIR/roh/roh_per_individual.tsv
+#          $METADATA (sample metadata), ${REFERENCE}.fai,
+#          <repo>/inputs/chromosomes.txt, <repo>/inputs/locality_elevations.tsv,
+#          <repo>/inputs/pop_elevation.txt, and <repo>/inputs/pop_county.txt
+# Outputs: $OUT_DIR/roh/roh_individual_summary.tsv
 # Usage:   python3 runs_of_homozygosity_per_individual.py
 #
 # runs_of_homozygosity.sh writes one summary row per individual per analysis,
@@ -22,13 +22,15 @@
 # ones sequenced most deeply. None of that changes the calling, so this is a
 # second pass over the runs runs_of_homozygosity.sh found.
 #
-# The runs used are the masked ones, with the same quality cutoff (MINQUAL)
-# runs_of_homozygosity.sh applies. The naive analysis is a sensitivity check
-# and is not mixed in here. F_ROH is reported against two denominators from
-# that one set of runs: the individual's own callable sequence, since a run
-# cannot be found where nothing was called, and the total length of the
-# analyzed autosomes, read from the reference index and the chromosome list,
-# which is the denominator most papers use.
+# The runs used are the masked runs from the main genotype-likelihood
+# analysis in $OUT_DIR/roh/, with the quality cutoff of at least 30 (MINQUAL)
+# that runs_of_homozygosity.sh applies. The naive runs and the -G30
+# genotype-call sensitivity runs are not read here. F_ROH is reported against
+# two denominators from that one set of runs: the individual's own callable
+# sequence, since a run cannot be found where nothing was called, and the
+# total length of the analyzed autosomes, read from the reference index and
+# the chromosome list, which is the denominator used in much of the
+# literature.
 #
 # Length classes: 10 to 100 kb, 100 to 500 kb, 500 kb to 1 Mb, and above
 # 1 Mb. Long runs mean recent shared ancestry, since recombination breaks
@@ -47,7 +49,7 @@ OUT_DIR = os.environ.get("OUT_DIR", os.path.join(REPO, "results"))
 METADATA = os.environ.get("METADATA", os.path.join(DATA_DIR, "sample_metadata.csv"))
 REFERENCE = os.environ.get("REFERENCE", os.path.join(DATA_DIR, "reference", "ilEupEdit1.0.hap1.fna"))
 ROH = os.path.join(OUT_DIR, "roh")
-OUT = os.path.join(ROH, "roh_per_individual.tsv")
+OUT = os.path.join(ROH, "roh_individual_summary.tsv")
 MINQUAL = float(os.environ.get("MINQUAL", "30"))
 CHROMS = os.path.join(REPO, "inputs", "chromosomes.txt")
 FAI = REFERENCE + ".fai"
@@ -154,10 +156,10 @@ def main():
     os.replace(tmp, OUT)
     print(f"Wrote {OUT}: {len(rows)} individuals, {len(hdr)} columns")
 
-    ### ---- who carries long runs ----
+    ### Individuals carrying long runs
     longs = [r for r in rows if r["n_100_500kb"] + r["n_500kb_1Mb"] + r["n_over_1Mb"] > 0]
-    print(f"\n=== individuals carrying at least one run of 100 kb or more: "
-          f"{len(longs)} of {len(rows)} ===")
+    print(f"\nIndividuals carrying at least one run of 100 kb or more: "
+          f"{len(longs)} of {len(rows)}")
     print(f"{'sample':24s} {'locality':8s} {'county':10s} {'elev grp':8s} "
           f"{'elev m':>7s} {'depth':>6s} {'n>=100kb':>8s} {'bp>=100kb':>10s} {'longest':>9s}")
     for r in sorted(longs, key=lambda x: -(x["bp_100_500kb"] + x["bp_500kb_1Mb"] + x["bp_over_1Mb"])):
@@ -167,7 +169,7 @@ def main():
               f"{r['elevation_group']:8s} {float(r['elevation_m']):7.0f} "
               f"{float(r['mean_depth']):6.1f} {n:8d} {bp:10,d} {r['longest_run_bp']:9,d}")
 
-    ### ---- tests ----
+    ### Permutation tests
     rng = random.Random(1)
 
     def perm_diff(values, labels, nperm=NPERM):
@@ -216,14 +218,14 @@ def main():
     cty = [r["county"] for r in rows]
     elv = [r["elevation_group"] for r in rows]
 
-    print("\n=== does the long-run burden differ by county or elevation? ===")
+    print("\nLong-run burden by county and by elevation")
     for gname, labels in (("county", cty), ("elevation", elv)):
         for vname, vals in (("number of runs >=100 kb", nlong),
                             ("total bp in runs >=100 kb", bplong)):
             lv, ma, mb, obs, p = perm_diff(vals, labels)
             print(f"  {vname:26s} by {gname:9s}: {lv[0]} {ma:12,.1f} vs {lv[1]} {mb:12,.1f}   p = {p:.4f}")
 
-    print("\n=== is the pattern technical? ===")
+    print("\nCorrelation with mean depth and callable fraction")
     for vname, vals in (("number of runs (all)", nruns),
                         ("number of runs >=100 kb", nlong),
                         ("F_ROH on callable sequence", froh)):
@@ -231,7 +233,7 @@ def main():
             r_, p = perm_corr(vals, cvals)
             print(f"  {vname:26s} against {cname:18s}: r = {r_:+.3f}   p = {p:.4f}")
 
-    print("\n=== does any group difference survive removing mean depth? ===")
+    print("\nGroup differences after removing mean depth")
     for gname, labels in (("county", cty), ("elevation", elv)):
         for vname, vals in (("number of runs >=100 kb", nlong),
                             ("F_ROH on callable sequence", froh)):

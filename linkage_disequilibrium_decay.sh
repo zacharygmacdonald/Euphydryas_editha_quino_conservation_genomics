@@ -7,10 +7,11 @@
 # the filtered SNP set with PLINK, binned by distance, with the half-decay and
 # background distances.
 #
-# Inputs:  $VCF (the filtered SNP set), <repo>/inputs/chromosomes.txt,
+# Inputs:  $VCF (the filtered SNP set), <repo>/inputs/chromosomes.txt, and
 #          ${REFERENCE}.fai (autosome lengths)
-# Outputs: $OUT_DIR/ld_decay/ld_decay_<chr>.tsv (distance, mean r2, pairs),
-#          $OUT_DIR/ld_decay/ld_summary.txt (half-decay and background distances)
+# Outputs: $OUT_DIR/ld_decay/ld_decay_<chr>.tsv (distance, mean r2, pairs) and
+#          $OUT_DIR/ld_decay/ld_summary.txt (half-decay and background
+#          distances)
 # Usage:   bash linkage_disequilibrium_decay.sh
 #
 # Structure, principal components, and kinship assume markers are close to
@@ -56,11 +57,10 @@ NTHIN="${NTHIN:-60000}"      # markers kept on the chosen autosome
 THIN_SEED="${THIN_SEED:-1}"
 THREADS="${THREADS:-4}"
 
-echo "Started: $(date)"
 
 command -v plink > /dev/null 2>&1 || { echo "ERROR: plink not on PATH"; exit 1; }
 for F in "${VCF}" "${CHROMS}" "${FAI}"; do
-    [[ -s "${F}" ]] || { echo "ERROR: missing ${F}; has biallelic_snp_set_and_ld_pruning.sh finished?"; exit 1; }
+    [[ -s "${F}" ]] || { echo "ERROR: missing ${F}"; exit 1; }
 done
 
 mkdir -p "${OUTDIR}"
@@ -142,10 +142,9 @@ set +eu +o pipefail
 echo
 cat "${OUTDIR}/ld_summary.txt"
 echo
-echo "=== mean r2 by distance ==="
+echo "mean r2 by distance:"
 printf "%-10s %-10s %s\n" "dist_bp" "mean_r2" "pairs"
 awk '$1 <= 5000 || $1 % 20000 == 0' "${OUTDIR}/ld_decay_${CHR}.tsv" | head -25 \
   | awk '{printf "%-10d %-10.5f %d\n", $1, $2, $3}'
 echo
 echo "Wrote ${OUTDIR}/ld_decay_${CHR}.tsv and ld_summary.txt"
-echo "Finished: $(date)"

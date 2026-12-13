@@ -9,12 +9,15 @@
 # callable_sites_and_heterozygosity.sh.
 #
 # Inputs:  $OUT_DIR/masked/<chr>.quino_masked.vcf.gz (+.tbi, from
-#          genotype_and_site_filters.sh), $OUT_DIR/callable/counts/<chr>.callable_het.tsv
-#          (from callable_sites_and_heterozygosity.sh),
+#          genotype_and_site_filters.sh),
+#          $OUT_DIR/callable/counts/<chr>.callable_het.tsv (from
+#          callable_sites_and_heterozygosity.sh),
 #          $OUT_DIR/psmc/psmc_samples.txt (from psmc_select_individuals.sh),
-#          <repo>/inputs/chromosomes.txt, ${REFERENCE}.fai (autosome lengths)
-# Outputs: $OUT_DIR/psmc/consensus/<sample>/<chr>.fa (per individual, per autosome),
-#          $OUT_DIR/psmc/consensus/counts/<chr>.tsv (callable, het, and N per individual)
+#          <repo>/inputs/chromosomes.txt, and ${REFERENCE}.fai (autosome
+#          lengths)
+# Outputs: $OUT_DIR/psmc/consensus/<sample>/<chr>.fa (per individual, per
+#          autosome) and $OUT_DIR/psmc/consensus/counts/<chr>.tsv (callable,
+#          het, and N per individual)
 # Usage:   bash psmc_consensus_sequences.sh [chromosome]
 #          With no argument, every autosome in inputs/chromosomes.txt is built
 #          in turn (chrZ skipped), stopping at the first failure.
@@ -78,7 +81,6 @@ if [[ $# -eq 0 ]]; then
 fi
 CHRNAME="$1"
 
-echo "Started: $(date)"
 
 command -v bcftools > /dev/null 2>&1 || { echo "ERROR: bcftools not on PATH"; exit 1; }
 for F in "${CHROMS}" "${FAI}" "${SAMPLE_LIST}"; do
@@ -110,7 +112,7 @@ NABS=$( { grep -vxFf "${WORK}/insample.txt" "${SAMPLE_LIST}" || true; } | wc -l)
 [[ "${NABS}" -eq 0 ]] || { echo "ERROR: ${NABS} selected individuals absent from ${IN}"; exit 1; }
 
 mkdir -p "${WORK}/fa"
-echo "building consensus $(date +%T)"
+echo "building consensus"
 
 set +e
 bcftools query -H -S "${SAMPLE_LIST}" -f '%CHROM\t%POS\t%REF\t%ALT[\t%GT]\n' "${IN}" 2> "${WORK}/e1.query" \
@@ -180,11 +182,9 @@ for i in "${!PS[@]}"; do
     [[ "${PS[$i]}" -eq 0 ]] || { echo "ERROR: pipeline stage $((i + 1)) exited ${PS[$i]}"; FAIL=1; }
 done
 [[ "${FAIL}" -eq 0 ]] || exit 1
-echo "built $(date +%T)"
+echo "built"
 
-# ------------------------------------------------------------
 # Checks
-# ------------------------------------------------------------
 
 [[ $(( $(wc -l < "${WORK}/counts.tsv") - 1 )) -eq "${NS}" ]] || { echo "ERROR: counts for the wrong number of individuals"; exit 1; }
 
@@ -221,4 +221,3 @@ echo
 awk -F'\t' 'NR > 1 {c += $2; h += $3; n++} END {printf "individuals %d; mean callable %.0f of %d bp; pooled het/callable %.6f\n", n, c/n, $5, (c ? h/c : 0)}' "${OUTDIR}/counts/${CHRNAME}.tsv"
 echo "Wrote ${OUTDIR}/<sample>/${CHRNAME}.fa for ${NS} individuals"
 echo "Wrote ${OUTDIR}/counts/${CHRNAME}.tsv"
-echo "Finished: $(date)"

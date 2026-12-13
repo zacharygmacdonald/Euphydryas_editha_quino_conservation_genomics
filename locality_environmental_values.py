@@ -7,10 +7,12 @@
 # the individual 1 - IBS distance matrix with names, the environment at each
 # locality, and the locality of each individual.
 #
-# Inputs:  $OUT_DIR/landscape/quino_ibd.mdist and quino_ibd.mdist.id (genetic_distance_ibs.sh),
-#          $OUT_DIR/GEA/environment_extracted.csv (gea_rda_lfmm.R), $METADATA (sample metadata),
+# Inputs:  $OUT_DIR/landscape/quino_ibs.mdist and quino_ibs.mdist.id
+#          (genomic_distance_ibs.sh), $OUT_DIR/GEA/environment_extracted.csv
+#          (gea_rda_lfmm.sh), $METADATA (sample metadata), and
 #          <repo>/inputs/sample_list_quino.txt
-# Outputs: $OUT_DIR/mlpe_inputs/quino_ibd_matrix.csv, $OUT_DIR/mlpe_inputs/locality_environment.csv,
+# Outputs: $OUT_DIR/mlpe_inputs/quino_ibs_matrix.csv,
+#          $OUT_DIR/mlpe_inputs/locality_environment.csv, and
 #          $OUT_DIR/mlpe_inputs/individual_locality.csv
 # Usage:   python3 locality_environmental_values.py
 #
@@ -19,8 +21,10 @@
 # stopping, if individuals from one locality differ in coordinates or
 # environment, since collapsing the environment to one row per locality is
 # lossless only when they do not.
-# The Circuitscape node column is left unfilled: the node map is assigned in
-# the MLPE analysis.
+#
+# The circuitscape_node column of individual_locality.csv holds the value
+# PENDING and is not used: mlpe_landscape_models.R takes the Circuitscape
+# nodes from site_nodes.csv.
 
 import csv
 import os
@@ -38,8 +42,8 @@ def main():
     os.makedirs(OUT, exist_ok=True)
 
     ### the distance matrix, with names
-    ids = [l.split()[1] for l in open(f"{OUT_DIR}/landscape/quino_ibd.mdist.id")]
-    M = [l.split() for l in open(f"{OUT_DIR}/landscape/quino_ibd.mdist").read().splitlines()]
+    ids = [l.split()[1] for l in open(f"{OUT_DIR}/landscape/quino_ibs.mdist.id")]
+    M = [l.split() for l in open(f"{OUT_DIR}/landscape/quino_ibs.mdist").read().splitlines()]
     n = len(ids)
     if len(M) != n or any(len(r) != n for r in M):
         sys.exit(f"ERROR: the matrix is not {n} by {n}")
@@ -50,11 +54,11 @@ def main():
     diag = max(abs(float(M[i][i])) for i in range(n))
     if asym > 1e-9 or diag > 1e-9:
         sys.exit(f"ERROR: matrix asymmetry {asym} or diagonal {diag}")
-    with open(f"{OUT}/quino_ibd_matrix.csv", "w", newline="") as f:
+    with open(f"{OUT}/quino_ibs_matrix.csv", "w", newline="") as f:
         w = csv.writer(f); w.writerow([""] + ids)
         for name, row in zip(ids, M):
             w.writerow([name] + row)
-    print(f"quino_ibd_matrix.csv: {n} by {n}, asymmetry {asym:.1e}, diagonal {diag:.1e}")
+    print(f"quino_ibs_matrix.csv: {n} by {n}, asymmetry {asym:.1e}, diagonal {diag:.1e}")
 
     ### the environment, one row per locality, unscaled, as the GEA extracted it
     rows = list(csv.DictReader(open(f"{OUT_DIR}/GEA/environment_extracted.csv")))
@@ -74,14 +78,14 @@ def main():
     print(f"locality_environment.csv: {len(byloc)} localities, "
           f"localities with inconsistent values: {bad}")
 
-    ### individual to locality, with the node column left for the MLPE analysis
+    ### individual to locality; the circuitscape_node column is not used
     with open(METADATA, newline="") as f:
         meta = {r["sample"].strip(): r for r in csv.DictReader(f)}
     with open(f"{OUT}/individual_locality.csv", "w", newline="") as f:
         w = csv.writer(f); w.writerow(["sample", "location_ID", "circuitscape_node"])
         for s in ids:
             w.writerow([s, meta[s]["location_ID"].strip(), "PENDING"])
-    print(f"individual_locality.csv: {n} individuals, node column left as PENDING")
+    print(f"individual_locality.csv: {n} individuals")
     print(f"\nWrote {OUT}")
 
 

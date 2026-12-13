@@ -34,7 +34,7 @@
 # the runs the paper reports. genotype_and_site_filters.sh sets a masked
 # genotype to ./. but leaves its PL values in place, so masked genotypes still
 # contribute likelihoods. GT_ONLY=1 adds -G30, which makes bcftools roh use the
-# genotype calls alone, assuming a phred-scaled likelihood of 30 for the
+# genotype calls alone, assigning a phred-scaled likelihood of 30 to the two
 # genotypes not called, so a missing genotype contributes nothing. That
 # version is reported as a sensitivity analysis.
 #
@@ -51,13 +51,13 @@
 # beside the ratio of autosome length to callable span, so that this can be
 # checked on each run.
 #
-# Which denominator. The callable span is reported first: F_ROH was defined
-# against the autosomal length actually surveyed (McQuillan et al. 2008), and
-# runs cannot be found in sequence that was never genotyped. The
-# autosome-length version is kept beside it because much of the literature
-# uses assembly length, and because it is one common yardstick for every
-# individual, whereas callable span varies between individuals with
-# sequencing depth. runs_of_homozygosity_per_individual.py tests whether
+# Which denominator. The paper's F_ROH (individual_summary_table.py, Figure
+# 2d) divides the summed length of runs by the total length of the analyzed
+# autosomes, one yardstick for every individual and the denominator used in
+# much of the literature. The callable span, the autosomal length actually
+# surveyed (McQuillan et al. 2008), is reported beside it, since runs cannot be
+# found in sequence that was never genotyped; it varies between individuals
+# with sequencing depth. runs_of_homozygosity_per_individual.py tests whether
 # F_ROH tracks depth.
 #
 # Run length is the physical length of the segment, gaps included, since
@@ -119,9 +119,9 @@ BEDDIR="${OUT_DIR}/callable/bed"
 CHROMS="${REPO}/inputs/chromosomes.txt"
 FAI="${REFERENCE}.fai"
 OUTDIR="${OUT_DIR}/${ROH_RUN}"
-### The argument: naive, masked (every individual), combine, resummarize, a
-### sample name (the masked analysis for that individual), or nothing for
-### naive, masked, and combine in turn
+# The argument: naive, masked (every individual), combine, resummarize, a
+# sample name (the masked analysis for that individual), or nothing for
+# naive, masked, and combine in turn
 ARG="${1:-}"
 case "${ARG}" in
     "")                                  MODE=all ;;
@@ -130,11 +130,11 @@ case "${ARG}" in
     *)                                   MODE=masked; SAMPLE="${ARG}" ;;
 esac
 
-### Minimum phred-scaled quality for a run to be retained.
+# Minimum phred-scaled quality for a run to be retained.
 MINQUAL="${MINQUAL:-30}"
 
-### 0 (default): genotype likelihoods. 1: genotype calls only (-G30), the
-### sensitivity analysis.
+# 0 (default): genotype likelihoods. 1: genotype calls only (-G30), the
+# sensitivity analysis.
 GT_ONLY="${GT_ONLY:-0}"
 case "${GT_ONLY}" in
     0) ROH_OPTS=() ;;
@@ -142,16 +142,15 @@ case "${GT_ONLY}" in
     *) echo "ERROR: GT_ONLY must be 0 or 1"; exit 1 ;;
 esac
 
-### Length classes. Long runs reflect recent common ancestry and short runs
-### accumulate over many generations, so the distribution distinguishes a
-### recent founding event from sustained small population size.
+# Length classes. Long runs reflect recent common ancestry and short runs
+# accumulate over many generations, so the distribution distinguishes a
+# recent founding event from sustained small population size.
 CLASS1=100000     # 100 kb
 CLASS2=500000     # 500 kb
 CLASS3=1000000    # 1 Mb
 
 MIN_CALLABLE="${MIN_CALLABLE:-10000000}"
 
-echo "Started: $(date)"
 echo "mode:    ${MODE}"
 echo "GT_ONLY: ${GT_ONLY}"
 
@@ -162,8 +161,8 @@ done
 [[ -d "${BEDDIR}" ]] || { echo "ERROR: missing ${BEDDIR}"; exit 1; }
 NKEEP=$(wc -l < "${KEEP}")
 
-### No argument, or masked: each step or individual in turn. set -e stops at
-### the first failure, before anything that depends on it.
+# No argument, or masked: each step or individual in turn. set -e stops at
+# the first failure, before anything that depends on it.
 if [[ "${MODE}" == "all" || "${MODE}" == "masked_all" ]]; then
     [[ "${MODE}" == "all" ]] && bash "${BASH_SOURCE[0]}" naive
     while read -r S; do
@@ -187,17 +186,18 @@ check_af () {
     local E=$1 N
     N=$(awk -F': ' '/^Number of --estimate-AF samples/ {print $2}' "${E}")
     [[ "${N}" == "${NKEEP}" ]] || { echo "ERROR: allele frequency estimated from ${N:-no} samples, expected ${NKEEP}"; cat "${E}"; exit 1; }
-    ### The line reads "... filtered/no AF/no alt/multiallelic/dup: a/b/c/d/e";
-    ### the second value after the colon is the count with no allele frequency.
+    # The line reads "... filtered/no AF/no alt/multiallelic/dup: a/b/c/d/e";
+    # the second value after the colon is the count with no allele frequency.
     awk '/^Number of lines filtered/ {sub(/^[^:]*: */, ""); split($0, v, "/"); exit (v[2] + 0 == 0 ? 0 : 1)}' "${E}" \
         || { echo "ERROR: sites were skipped for having no allele frequency:"; cat "${E}"; exit 1; }
 }
 
-# Summarizes RG lines: sample, analysis, denominator, counts and lengths by class
+# Summarizes RG lines: sample, analysis, denominator, and counts and lengths
+# by class
 summarize () {
     local F=$1 S=$2 A=$3 D=$4
-    ### grep exits 1 when an individual has no runs at all, which is a valid
-    ### result, so its status is ignored here.
+    # grep exits 1 when an individual has no runs at all, which is a valid
+    # result, so its status is ignored here.
     { grep "^RG" "${F}" || true; } | awk -v s="${S}" -v a="${A}" -v d="${D}" -v q="${MINQUAL}" \
         -v c1="${CLASS1}" -v c2="${CLASS2}" -v c3="${CLASS3}" '
         $2 == s && $8 >= q {
@@ -212,8 +212,8 @@ summarize () {
                      n1+0, n2+0, n3+0, l1+0, l2+0, l3+0 }'
 }
 
-### ANSI-C quoting, so the field separators are real tabs rather than the
-### two characters backslash and t.
+# ANSI-C quoting, so the field separators are real tabs rather than the
+# two characters backslash and t.
 HEADER=$'sample\tanalysis\tdenominator\tn_runs\ttotal_roh\tF_roh\tn_runs_ge100kb\troh_ge100kb\tF_roh_ge100kb\tn_c1\tn_c2\tn_c3\tlen_c1\tlen_c2\tlen_c3'
 
 # This individual's callable intervals, concatenated in chromosome order.
@@ -248,13 +248,12 @@ if [[ "${MODE}" == "naive" ]]; then
     [[ $(( $(wc -l < "${WORK}/naive_summary.tsv") - 1 )) -eq "${NKEEP}" ]] || { echo "ERROR: summary rows do not match the keep list"; exit 1; }
     mv "${WORK}/naive.txt" "${OUTDIR}/naive.txt"
     mv "${WORK}/naive_summary.tsv" "${OUTDIR}/naive_summary.tsv"
-    ### Strict mode off for the report: head closing a pipe early is harmless
-    ### here but would stop the script under pipefail.
+    # Strict mode off for the report: head closing a pipe early is harmless
+    # here but would stop the script under pipefail.
     set +eu +o pipefail
     echo
     column -t "${OUTDIR}/naive_summary.tsv" | head -6
     echo "Wrote ${OUTDIR}/naive.txt and ${OUTDIR}/naive_summary.tsv"
-    echo "Finished: $(date)"
     exit 0
 fi
 
@@ -285,7 +284,6 @@ if [[ "${MODE}" == "resummarize" ]]; then
     mv "${WORK}/naive_summary.tsv" "${OUTDIR}/naive_summary.tsv"
     while read -r S; do mv "${WORK}/${S}.masked_summary.tsv" "${OUTDIR}/${S}.masked_summary.tsv"; done < "${KEEP}"
     echo "resummarized ${NKEEP} individuals from existing bcftools output"
-    echo "Finished: $(date)"
     exit 0
 fi
 
@@ -307,9 +305,9 @@ if [[ "${MODE}" == "combine" ]]; then
     echo
     awk -F'\t' 'NR > 1 {n[$2]++; f[$2] += $6; if (n[$2] == 1 || $6 > mx[$2]) mx[$2] = $6}
          END {for (a in n) printf "%-7s individuals %d; mean F_ROH %.4f; highest %.4f\n", a, n[a], f[a]/n[a], mx[a]}' "${OUTDIR}/roh_summary.tsv"
-    ### The two analyses compared: summed run length, the ratio of masked to
-    ### naive F_ROH, and the ratio of autosome length to callable span, which
-    ### the F_ROH ratio equals if both analyses find the same runs.
+    # The two analyses compared: summed run length, the ratio of masked to
+    # naive F_ROH, and the ratio of autosome length to callable span, which
+    # the F_ROH ratio equals if both analyses find the same runs.
     awk -F'\t' 'NR > 1 {L[$1, $2] = $5; F[$1, $2] = $6; D[$1, $2] = $3; s[$1]}
          END {for (i in s) { n++; tn += L[i, "naive"]; tm += L[i, "masked"]
                  if (F[i, "naive"] > 0) { k++; rf += F[i, "masked"] / F[i, "naive"] }
@@ -318,7 +316,6 @@ if [[ "${MODE}" == "combine" ]]; then
               printf "mean ratio of masked to naive F_ROH: %.3f (over %d individuals with naive runs)\n", rf / k, k
               printf "mean ratio of autosome length to callable span: %.3f\n", rd / n }' "${OUTDIR}/roh_summary.tsv"
     echo "Wrote ${OUTDIR}/roh_summary.tsv"
-    echo "Finished: $(date)"
     exit 0
 fi
 
@@ -343,9 +340,9 @@ grep -vE '^(Number of |The --AF-tag|Estimating |Reading |Writing |[0-9]+ .*(site
 check_af "${WORK}/e.roh"
 [[ -s "${WORK}/masked.txt" ]] || { echo "ERROR: no output"; exit 1; }
 
-### Zero runs is a valid result for an outbred individual, so it is
-### reported rather than treated as a failure. The naive step, which sees
-### every individual at once, does stop if nobody has a run at all.
+# Zero runs is a valid result for an outbred individual, so it is
+# reported rather than treated as a failure. The naive step, which sees
+# every individual at once, does stop if nobody has a run at all.
 NRG=$(grep -c "^RG" "${WORK}/masked.txt" || true)
 NOTHER=$(awk -v s="${SAMPLE}" '$1 == "RG" && $2 != s' "${WORK}/masked.txt" | wc -l)
 echo "RG lines: ${NRG}"
@@ -353,8 +350,8 @@ echo "RG lines: ${NRG}"
 
 printf "%s\n" "${HEADER}" > "${WORK}/summary.tsv"
 summarize "${WORK}/masked.txt" "${SAMPLE}" masked "${CALLABLE}" >> "${WORK}/summary.tsv"
-### F_ROH is a fraction of the callable span; anything at or above 1 means
-### the denominator and the runs disagree.
+# F_ROH is a fraction of the callable span; anything at or above 1 means
+# the denominator and the runs disagree.
 awk -F'\t' 'NR == 2 && ($6 < 0 || $6 >= 1) {exit 1}' "${WORK}/summary.tsv" || { echo "ERROR: implausible F_ROH:"; cat "${WORK}/summary.tsv"; exit 1; }
 
 mv "${WORK}/masked.txt" "${OUTDIR}/${SAMPLE}.masked.txt"
@@ -365,4 +362,3 @@ set +eu +o pipefail
 echo
 column -t "${OUTDIR}/${SAMPLE}.masked_summary.tsv"
 echo "Wrote ${OUTDIR}/${SAMPLE}.{masked.txt,callable.bed,masked_summary.tsv}"
-echo "Finished: $(date)"

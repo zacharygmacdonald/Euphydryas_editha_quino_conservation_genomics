@@ -7,7 +7,7 @@
 # and reports the longest masked run of at least MINQUAL in any individual.
 #
 # Inputs:  $OUT_DIR/roh/<sample>.masked.txt (masked bcftools roh output from runs_of_homozygosity.sh)
-# Outputs: $OUT_DIR/checks/roh_dating.tsv, $OUT_DIR/checks/roh_longest_run.tsv
+# Outputs: $OUT_DIR/supplementary/roh_ages.tsv, $OUT_DIR/supplementary/roh_longest_run.tsv
 # Usage:   python3 runs_of_homozygosity_ages.py
 #
 # PSMC cannot resolve the last few thousand generations. Runs of homozygosity
@@ -33,10 +33,10 @@ import os
 import sys
 REPO = os.path.dirname(os.path.abspath(__file__))
 OUT_DIR = os.environ.get("OUT_DIR", os.path.join(REPO, "results"))
-OUT = os.path.join(OUT_DIR, "checks")
+OUT = os.path.join(OUT_DIR, "supplementary")
 ROHDIR = os.path.join(OUT_DIR, "roh")
 MINQUAL = float(os.environ.get("MINQUAL", "30"))
-### sex-averaged rates per bp per generation
+# sex-averaged rates per bp per generation
 RATES = [5e-9, 1e-8, 2.5e-8, 5e-8]
 LENGTHS = [10000, 100000, 500000, 1000000]
 
@@ -61,7 +61,7 @@ def main():
     print("age of a run, in generations, as g = 1 / (2 r L)\n")
     print(f"{'':>12s} " + " ".join(f"{'cM/Mb':>10s}" for _ in RATES))
     print(f"{'run length':>12s} " + " ".join(f"{r*1e8:>10.2f}" for r in RATES))
-    with open(f"{OUT}/roh_dating.tsv", "w") as f:
+    with open(f"{OUT}/roh_ages.tsv", "w") as f:
         f.write("run_length_bp\trecombination_per_bp\tcM_per_Mb\tgenerations\n")
         for L in LENGTHS:
             cells = []
@@ -79,7 +79,7 @@ def main():
     with open(f"{OUT}/roh_longest_run.tsv", "w") as f:
         f.write("min_quality\tindividuals\tlongest_run_bp\tsample\n")
         f.write(f"{MINQUAL:g}\t{n}\t{L}\t{who}\n")
-    print(f"\nWrote {OUT}/roh_dating.tsv and {OUT}/roh_longest_run.tsv")
+    print(f"\nWrote {OUT}/roh_ages.tsv and {OUT}/roh_longest_run.tsv")
 
 
 if __name__ == "__main__":

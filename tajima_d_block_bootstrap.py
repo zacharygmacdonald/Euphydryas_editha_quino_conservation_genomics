@@ -6,8 +6,9 @@
 # with 95% confidence intervals from a 1 Mb block bootstrap, for plotting,
 # including equal sample size values from the Riverside Low subsamples.
 #
-# Inputs:  $OUT_DIR/pixy/{county,elevation,riverside_elev}_10kb/chr*_{pi,tajima_d}.txt and
-#          $OUT_DIR/pixy/rivlow_sub*_10kb/ (pixy_diversity_divergence.sh)
+# Inputs:  $OUT_DIR/pixy/{county,elevation,riverside_elev}_10kb/
+#          chr*_{pi,tajima_d}.txt and $OUT_DIR/pixy/rivlow_sub*_10kb/ (all from
+#          pixy_diversity_divergence.sh)
 # Outputs: $OUT_DIR/figure_data/group_stats.tsv
 # Usage:   python3 tajima_d_block_bootstrap.py
 #
@@ -61,7 +62,7 @@ GROUPS = [
 
 
 def tajima_stdev(n, S):
-    """The denominator of Tajima's D, from his 1989 constants."""
+    """The denominator of Tajima's D, with the constants of Tajima (1989)."""
     if n < 3 or S <= 0:
         return float("nan")
     a1 = sum(1.0 / i for i in range(1, n))
@@ -172,7 +173,7 @@ def main():
             rows.append((label, n, stat, est, lo, hi, "FALSE"))
         print(f"  {label:16s} n={n:2d}  blocks={nb:5d}  pi={pi:.6f}  tajima_d={td:+.4f}")
 
-    ### ---- equal sample size: Riverside Low cut to 13, 20 subsamples ----
+    ### Equal sample size: Riverside Low cut to 13, 20 subsamples
     subs = sorted(glob.glob(f"{PIXY}/rivlow_sub*_10kb"))
     if not subs and REQUIRE_EQUAL_N:
         sys.exit(f"ERROR: no {PIXY}/rivlow_sub*_10kb; set REQUIRE_EQUAL_N=0 to skip; nothing written")

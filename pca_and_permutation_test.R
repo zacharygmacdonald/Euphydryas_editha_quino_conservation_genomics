@@ -1,15 +1,16 @@
 # Author: Zachary G. MacDonald (zmacdona@ucr.edu)
 # Claude (Anthropic) was used to standardize formatting and annotation across all scripts.
 #
-# pca_and_permutation_test.R. PCA of the Quino genotypes, with eigenvalues and
-# clustering of PC scores tested against permuted data, the geographic
-# coherence of the PC clusters, and PC distance within and between localities.
+# pca_and_permutation_test.R. PCA of the Quino genotypes, with eigenvalues
+# tested against permuted data and clustering of PC scores tested against
+# simulated unstructured data, the geographic coherence of the PC clusters,
+# and PC distance within and between localities.
 #
 # Inputs:  $PRUNED (LD-pruned PLINK bed/bim/fam), $METADATA (sample,
 #          location_ID, lat, lon), <repo>/inputs/locality_elevations.tsv
-# Outputs: $OUT_DIR/figures/PCA/quino_PCA_eigenvalues, quino_PCA, quino_PCA_labelled,
-#          quino_PCA_large_text, quino_PC_distance_PC1toPC3, and
-#          quino_PC_distance_allaxes (each .pdf and .jpg);
+# Outputs: $OUT_DIR/figures/PCA/quino_PCA_eigenvalues, quino_PCA,
+#          quino_PCA_labeled, quino_PCA_large_text, quino_PC_distance_PC1toPC3,
+#          and quino_PC_distance_allaxes (each .pdf and .jpg);
 #          $OUT_DIR/tables/quino_PCA.csv, $OUT_DIR/tables/quino_PC_clusters.csv,
 #          and $OUT_DIR/tables/quino_PCA_summary.txt
 # Usage:   Rscript pca_and_permutation_test.R
@@ -22,8 +23,9 @@
 ### Individuals are colored by elevation, the variable the colonization test
 ### turns on, and the two county groups are outlined with buffered convex
 ### hulls so the geographic split is visible without competing for the color
-### scale. Two versions of the figure are written, one plain and one with the
-### Riverside clumps labeled by the localities they contain.
+### scale. Three versions of the figure are written: one plain, one with the
+### Riverside clumps labeled by the localities they contain, and one with
+### larger text for the main text.
 ###
 ### Related individuals are excluded upstream, in the variant set, since
 ### related individuals are drawn toward each other on PC axes.
@@ -60,10 +62,11 @@ RES_DIR    <- file.path(OUT_DIR, "tables")
 ### above 0.10 is already excluded upstream in the variant set
 RELATED <- character(0)
 
-### The Quino sites fall into two geographic groups separated by roughly
-### 75 km with no sampled sites between. The break is at 33.0 degrees:
-### everything above is Riverside County, everything below San Diego County.
-COUNTY_SPLIT_LAT <- 33.0
+### The latitude separating Riverside County (north) from San Diego County
+### (south). It is withheld with the coordinates and supplied as the LAT_CUT
+### environment variable.
+LAT_CUT <- as.numeric(Sys.getenv("LAT_CUT", NA))
+if (is.na(LAT_CUT)) stop("set LAT_CUT, the latitude separating the two counties")
 
 ### Muted warm-to-cool ramp: low elevation warm, high elevation cool
 RAMP <- colorRampPalette(c("#C57B57", "#E0C097", "#A9B7C0", "#5B7C99"))
@@ -132,7 +135,7 @@ el <- read.table(ELEV_TSV, sep = "\t", col.names = c("location_ID", "elev"),
 elev <- el$elev[match(loc, el$location_ID)]
 cat(sprintf("missingness against elevation: r = %+.3f\n", cor(miss[colnames(dose)], elev)))
 
-county <- ifelse(lat >= COUNTY_SPLIT_LAT, "Riverside Co.", "San Diego Co.")
+county <- ifelse(lat >= LAT_CUT, "Riverside Co.", "San Diego Co.")
 county <- factor(county, levels = c("Riverside Co.", "San Diego Co."))
 
 cat("\nindividuals per county:\n"); print(table(county))
@@ -204,15 +207,15 @@ save_fig(file.path(FIG_DIR, "quino_PCA_eigenvalues"), 6.5, 4.5, function() {
        xlab = "Principal component", ylab = "Variance explained (%)",
        cex.lab = 1.2, cex.axis = 1.05)
   polygon(c(1:NSHOW, rev(1:NSHOW)), c(eig_lo, rev(eig_hi)),
-          col = adjustcolor("grey55", 0.30), border = NA)
-  lines(1:NSHOW, eig_md, col = "grey40", lwd = 1.6, lty = 2)
+          col = adjustcolor("gray55", 0.30), border = NA)
+  lines(1:NSHOW, eig_md, col = "gray40", lwd = 1.6, lty = 2)
   lines(1:NSHOW, eig_obs[1:NSHOW], col = "#8C3B1E", lwd = 1.6)
-  points(1:NSHOW, eig_obs[1:NSHOW], pch = 21, bg = "#8C3B1E", col = "grey20",
+  points(1:NSHOW, eig_obs[1:NSHOW], pch = 21, bg = "#8C3B1E", col = "gray20",
          cex = 1.3, lwd = 0.7)
   legend("topright", bty = "n", cex = 0.9,
          legend = c("observed", "permuted null, median and 95% range"),
          pch = c(21, NA), pt.bg = c("#8C3B1E", NA), lty = c(1, 2),
-         col = c("#8C3B1E", "grey40"), lwd = c(1.6, 1.6))
+         col = c("#8C3B1E", "gray40"), lwd = c(1.6, 1.6))
 })
 
 cat("axes exceeding the permuted 97.5th percentile:", N_SIG_AXES, "of", NSHOW, "\n")
@@ -255,18 +258,18 @@ buffer_hull <- function(x, y, sel, col, pad = 0.035, narc = 14) {
   px <- x[sel]; py <- y[sel]
   u  <- par("usr")
   sx <- diff(u[1:2]); sy <- diff(u[3:4])
-  
+
   ax <- px / sx; ay <- py / sy
   h  <- chull(ax, ay)
   vx <- ax[h]; vy <- ay[h]
-  
+
   ### ensure counterclockwise, so outward normals are consistent
   area <- sum(vx * c(vy[-1], vy[1]) - c(vx[-1], vx[1]) * vy)
   if (area < 0) { vx <- rev(vx); vy <- rev(vy) }
-  
+
   cx <- mean(vx); cy <- mean(vy)
   n  <- length(vx)
-  
+
   ### outward unit normal of the edge leaving each vertex
   nrm <- t(sapply(seq_len(n), function(i) {
     j <- if (i == n) 1 else i + 1
@@ -277,7 +280,7 @@ buffer_hull <- function(x, y, sel, col, pad = 0.035, narc = 14) {
     if ((mx - cx)*nx + (my - cy)*ny < 0) { nx <- -nx; ny <- -ny }
     c(nx, ny)
   }))
-  
+
   ox <- numeric(0); oy <- numeric(0)
   for (i in seq_len(n)) {
     j <- if (i == n) 1 else i + 1
@@ -292,7 +295,7 @@ buffer_hull <- function(x, y, sel, col, pad = 0.035, narc = 14) {
     ox <- c(ox, vx[j] + cos(arc)*pad)
     oy <- c(oy, vy[j] + sin(arc)*pad)
   }
-  
+
   polygon(ox * sx, oy * sy, border = col, lwd = 2.2)
 }
 
@@ -305,7 +308,7 @@ draw_figure <- function(path_no_ext, label_clusters, fs = 1,
                         lab_riv = LAB_RIVERSIDE, center_bar = FALSE) {
   save_fig(path_no_ext, 12, 5.8, function() {
     layout(matrix(c(1, 2, 3), nrow = 1), widths = c(1, 1, 0.17 * fs))
-    
+
     for (ax in list(c(1, 2), c(1, 3))) {
       par(mar = c(5.2 * fs, 5.6 * fs, 1.5, 1), mgp = c(3.4, 0.9, 0) * fs)
       plot(p$x[, ax[1]], p$x[, ax[2]], type = "n",
@@ -314,10 +317,10 @@ draw_figure <- function(path_no_ext, label_clusters, fs = 1,
            cex.lab = 1.5 * fs, cex.axis = 1.25 * fs, las = 1,
            xlim = range(p$x[, ax[1]]) + c(-1, 1) * 0.22 * diff(range(p$x[, ax[1]])),
            ylim = range(p$x[, ax[2]]) + c(-1, 1) * 0.18 * diff(range(p$x[, ax[2]])))
-      
-      buffer_hull(p$x[, ax[1]], p$x[, ax[2]], county == "Riverside Co.", "grey30")
-      buffer_hull(p$x[, ax[1]], p$x[, ax[2]], county == "San Diego Co.", "grey30")
-      
+
+      buffer_hull(p$x[, ax[1]], p$x[, ax[2]], county == "Riverside Co.", "gray30")
+      buffer_hull(p$x[, ax[1]], p$x[, ax[2]], county == "San Diego Co.", "gray30")
+
       if (ax[2] == 2) {
         ### county labels, pulled inside the plot if larger text would run
         ### past an edge; at fs = 1 both already fit and do not move
@@ -327,10 +330,10 @@ draw_figure <- function(path_no_ext, label_clusters, fs = 1,
           min(max(x, u[1] + hw + gap), u[2] - hw - gap)
         }
         text(lab_x(lab_riv[1], "Riverside Co."), lab_riv[2], "Riverside Co.",
-             col = "grey30", cex = 1.45 * fs, font = 2)
+             col = "gray30", cex = 1.45 * fs, font = 2)
         text(lab_x(LAB_SANDIEGO[1], "San Diego Co."),  LAB_SANDIEGO[2],  "San Diego Co.",
-             col = "grey30", cex = 1.45 * fs, font = 2)
-        
+             col = "gray30", cex = 1.45 * fs, font = 2)
+
         ### the Riverside points fall into several clumps; each is named by the
         ### localities it contains
         if (label_clusters) {
@@ -340,15 +343,15 @@ draw_figure <- function(path_no_ext, label_clusters, fs = 1,
             lab <- paste(names(table(droplevels(factor(loc[s2])))), collapse = ", ")
             text(mean(p$x[s2, 1]),
                  max(p$x[s2, 2]) + 0.055 * diff(par("usr")[3:4]),
-                 lab, col = "grey45", cex = 1.0 * fs)
+                 lab, col = "gray45", cex = 1.0 * fs)
           }
         }
       }
-      
+
       points(p$x[, ax[1]], p$x[, ax[2]], pch = 21, cex = 1.9, lwd = 0.8,
-             bg = pt_col, col = "grey20")
+             bg = pt_col, col = "gray20")
     }
-    
+
     ### shared color bar, ticked every 200 m
     ### same bar length either way; centered, its bottom and top margins are
     ### offset to match the plot boxes' bottom (5.2 * fs) and top (1.5) margins
@@ -362,22 +365,22 @@ draw_figure <- function(path_no_ext, label_clusters, fs = 1,
     axis(4, at = ticks, las = 1, cex.axis = 1.2 * fs,
          pos = 0.42, tcl = -0.3, lwd = 0, lwd.ticks = 0.9)
     mtext("Elevation (m)", side = 4, line = 2.9 * fs, cex = 1.15 * fs)
-    
+
     layout(1)
   })
 }
 
 draw_figure(file.path(FIG_DIR, "quino_PCA"),          label_clusters = FALSE)
-draw_figure(file.path(FIG_DIR, "quino_PCA_labelled"), label_clusters = TRUE)
+draw_figure(file.path(FIG_DIR, "quino_PCA_labeled"), label_clusters = TRUE)
 
 ### Main-text version, every font 50% larger
 draw_figure(file.path(FIG_DIR, "quino_PCA_large_text"), label_clusters = FALSE, fs = 1.5,
             lab_riv = c(LAB_RIVERSIDE[1], 400), center_bar = TRUE)
 
 
-### What do the axes separate?
+### County, geography, and coverage on each axis
 
-cat("\n=== county separation ===\n")
+cat("\nCounty separation\n")
 cty_w <- numeric(4); cty_p <- numeric(4)
 for (j in 1:4) {
   w <- suppressWarnings(wilcox.test(p$x[, j] ~ county))
@@ -389,7 +392,7 @@ cat("\ncounty by sign of PC1:\n")
 sign_tab <- table(county, PC1_positive = p$x[, 1] > 0)
 print(sign_tab)
 
-cat("\n=== correlation with geography and coverage ===\n")
+cat("\nCorrelation with geography and coverage\n")
 vars <- list(latitude = lat, longitude = lon, elevation = elev,
              missingness = miss[colnames(dose)])
 cor_r <- matrix(NA, 4, length(vars), dimnames = list(paste0("PC",1:4), names(vars)))
@@ -407,7 +410,7 @@ for (v in names(vars)) {
 ### elevation may be tracking the county split. Reported within Riverside,
 ### which spans most of the elevational range.
 riv <- county == "Riverside Co."
-cat("\n=== elevation within Riverside only (n =", sum(riv), ") ===\n")
+cat("\nElevation within Riverside only (n =", sum(riv), ")\n")
 riv_r <- numeric(4); riv_p <- numeric(4)
 for (j in 1:4) {
   ct <- suppressWarnings(cor.test(p$x[riv, j], elev[riv]))
@@ -416,7 +419,7 @@ for (j in 1:4) {
 }
 
 
-### Are the visible clumps real clusters?
+### Tests of the clustering
 ###
 ### Three questions. Whether the distribution of pairwise distances is
 ### multimodal, which it must be if discrete groups exist. Whether the
@@ -425,7 +428,7 @@ for (j in 1:4) {
 ### since a genomic grouping that matches geography has a biological
 ### interpretation and one that does not is more likely noise.
 
-cat("\n\n=== pairwise distance distribution, PC1 to PC", NAXIS, " ===\n", sep = "")
+cat("\n\nPairwise distance distribution, PC1 to PC", NAXIS, "\n", sep = "")
 cat(sprintf("%d pairs, range %.0f to %.0f\n", length(dpc), min(dpc), max(dpc)))
 print(round(quantile(dpc, c(0, .05, .25, .5, .75, .95, 1))))
 cat("modes at:  ", paste(round(modes),   collapse = ", "), "\n")
@@ -433,17 +436,16 @@ cat("troughs at:", paste(round(troughs), collapse = ", "), "\n")
 
 save_fig(file.path(FIG_DIR, "quino_PC_distance_PC1toPC3"), 6.5, 4.5, function() {
   par(mar = c(4.5, 5.2, 1.5, 1), mgp = c(3.2, 0.7, 0))
-  hist(dpc, breaks = 80, col = "grey85", border = "grey45", freq = FALSE,
+  hist(dpc, breaks = 80, col = "gray85", border = "gray45", freq = FALSE,
        main = "", xlab = "Pairwise distance, PC1 to PC3", ylab = "Density",
        las = 1, ylim = c(0, YMAX_3AXIS), cex.lab = 1.2, cex.axis = 1.05)
   lines(dd, lwd = 2, col = "#8C3B1E")
-  if (length(troughs)) abline(v = troughs[1], col = "grey30", lwd = 1.5, lty = 2)
+  if (length(troughs)) abline(v = troughs[1], col = "gray30", lwd = 1.5, lty = 2)
 })
 
 dip3 <- dip.test(dpc)
 cat(sprintf("\nHartigan dip test, PC1 to PC%d: D = %.4f, p = %.4g\n",
             NAXIS, dip3$statistic, dip3$p.value))
-cat("(small p rejects unimodality, so supports discrete groups)\n")
 
 ### The same distribution across every axis. If the clumping is confined to
 ### the axes that carry structure, this will be unimodal where the leading
@@ -454,14 +456,14 @@ tr_all <- ddall$x[which(diff(sign(diff(ddall$y))) == 2) + 1]
 
 save_fig(file.path(FIG_DIR, "quino_PC_distance_allaxes"), 6.5, 4.5, function() {
   par(mar = c(4.5, 5.2, 1.5, 1), mgp = c(3.2, 0.7, 0))
-  hist(dall, breaks = 80, col = "grey85", border = "grey45", freq = FALSE,
+  hist(dall, breaks = 80, col = "gray85", border = "gray45", freq = FALSE,
        main = "", xlab = "Pairwise distance, all axes", ylab = "Density",
        las = 1, ylim = c(0, YMAX_ALL), cex.lab = 1.2, cex.axis = 1.05)
   lines(ddall, lwd = 2, col = "#8C3B1E")
 })
 
 dipall <- dip.test(dall)
-cat("\n=== all axes ===\n")
+cat("\nAll axes\n")
 cat(sprintf("%d pairs, range %.0f to %.0f\n", length(dall), min(dall), max(dall)))
 cat("troughs at:", if (length(tr_all)) paste(round(tr_all), collapse = ", ") else "none", "\n")
 cat(sprintf("Hartigan dip test, all axes: D = %.4f, p = %.4g\n",
@@ -480,13 +482,13 @@ sil_null <- replicate(NPERM, {
 sil_null <- sil_null[!is.na(sil_null)]
 sil_p <- (sum(sil_null >= sil_obs) + 1) / (length(sil_null) + 1)
 
-cat(sprintf("\n=== silhouette width, %d clusters ===\n", NG))
+cat(sprintf("\nSilhouette width, %d clusters\n", NG))
 cat(sprintf("observed: %.3f\n", sil_obs))
 cat(sprintf("null: %.3f, 95%% range %.3f to %.3f\n",
             mean(sil_null), quantile(sil_null, 0.025), quantile(sil_null, 0.975)))
 cat(sprintf("p = %.4f\n", sil_p))
 
-### Are the clusters geographic
+### Geographic coherence of the clusters
 gd <- as.matrix(dist(cbind(lon * cos(mean(lat) * pi/180), lat))) * 111
 same_g <- outer(g, g, "=="); diag(same_g) <- NA
 geo_obs  <- mean(gd[which(same_g)], na.rm = TRUE)
@@ -496,7 +498,7 @@ geo_null <- replicate(NPERM, {
 })
 geo_p <- (sum(geo_null <= geo_obs) + 1) / (NPERM + 1)
 
-cat("\n=== geographic coherence of clusters ===\n")
+cat("\nGeographic coherence of clusters\n")
 cat(sprintf("mean within-cluster geographic distance: %.1f km\n", geo_obs))
 cat(sprintf("expected if clusters were random: %.1f km (95%% range %.1f to %.1f)\n",
             mean(geo_null), quantile(geo_null, 0.025), quantile(geo_null, 0.975)))
@@ -506,7 +508,7 @@ tabg <- table(loc, g)
 N_SPLIT <- sum(rowSums(tabg > 0) > 1)
 cat(sprintf("\nlocalities split across clusters: %d of %d\n", N_SPLIT, nrow(tabg)))
 
-cat("\n=== cluster composition ===\n")
+cat("\nCluster composition\n")
 for (i in sort(unique(g))) {
   s <- g == i
   cat(sprintf("\ncluster %d, n = %d, %s\n", i, sum(s),
@@ -522,8 +524,9 @@ write.csv(data.frame(sample = colnames(dose), cluster = g,
           file.path(RES_DIR, "quino_PC_clusters.csv"), row.names = FALSE)
 
 ### Sensitivity of the grouping to the number of axes: the grouping is
-### recomputed from 2 to 20 axes and compared with the NAXIS-axis grouping
-cat("\n=== stability across number of axes ===\n")
+### recomputed with 2, 3, 4, 5, 10, and 20 axes and compared with the
+### NAXIS-axis grouping
+cat("\nStability across number of axes\n")
 stab_k <- c(2, 3, 4, 5, 10, 20)
 stab_k <- stab_k[stab_k <= ncol(p$x)]
 stab_v <- sapply(stab_k, function(k) {
@@ -542,7 +545,7 @@ same <- outer(loc, loc, "=="); diag(same) <- NA
 within_loc  <- mean(dpcm[which(same)],  na.rm = TRUE)
 between_loc <- mean(dpcm[which(!same)], na.rm = TRUE)
 
-cat("\n=== PC distance by locality ===\n")
+cat("\nPC distance by locality\n")
 cat(sprintf("within locality:  %7.1f  (%d pairs)\n", within_loc, sum(same,  na.rm = TRUE)/2))
 cat(sprintf("between locality: %7.1f  (%d pairs)\n", between_loc, sum(!same, na.rm = TRUE)/2))
 cat(sprintf("ratio: %.1f\n", between_loc / within_loc))
@@ -555,7 +558,7 @@ cat(sprintf("\nPC distance vs geographic distance: r = %+.3f  p = %.3e\n",
 
 ### Site means, north to south
 
-cat("\n=== site means, north to south ===\n")
+cat("\nSite means, north to south\n")
 sm <- aggregate(p$x[, 1:2], by = list(location_ID = loc), FUN = mean)
 sm$lat    <- tapply(lat,  loc, mean)[sm$location_ID]
 sm$elev   <- tapply(elev, loc, mean)[sm$location_ID]
@@ -574,8 +577,7 @@ print(head(pcs[order(-pcs$missing), c("sample","location_ID","elev","missing","P
 SUMM <- file.path(RES_DIR, "quino_PCA_summary.txt")
 sink(SUMM)
 
-cat("QUINO PCA SUMMARY\n")
-cat("generated", format(Sys.time(), "%Y-%m-%d %H:%M"), "\n\n")
+cat("QUINO PCA SUMMARY\n\n")
 
 cat("DATASET\n")
 cat(sprintf("  individuals: %d (related individuals excluded upstream)\n", N_IND))
@@ -590,7 +592,7 @@ for (j in 1:5)
   cat(sprintf("  PC%d  observed %.2f%%  null %.2f%% (%.2f-%.2f)  p = %.3f\n",
               j, eig_obs[j], eig_md[j], eig_lo[j], eig_hi[j], eig_p[j]))
 
-cat("\nWHAT PC1 SEPARATES\n")
+cat("\nCOUNTY SEPARATION\n")
 for (j in 1:3)
   cat(sprintf("  PC%d by county: W = %.0f, p = %.3e\n", j, cty_w[j], cty_p[j]))
 cat("  county by sign of PC1:\n")

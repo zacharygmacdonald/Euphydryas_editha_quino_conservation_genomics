@@ -8,12 +8,11 @@
 #
 # Inputs:  $METADATA (sample metadata CSV), $KEEP (default
 #          <repo>/inputs/sample_list_quino.txt), <repo>/inputs/chromosomes.txt,
-#          $OUT_DIR/callable/counts/<chr>.callable_het.tsv (from
+#          and $OUT_DIR/callable/counts/<chr>.callable_het.tsv (from
 #          callable_sites_and_heterozygosity.sh)
 # Outputs: $OUT_DIR/psmc/psmc_samples.txt (one individual per locality),
-#          $OUT_DIR/psmc/psmc_selected.tsv (individual, locality, callable span),
-#          $OUT_DIR/psmc/callable_span.tsv (every individual),
-#          $OUT_DIR/psmc/psmc_samples.txt.prev (the previous selection, if any)
+#          $OUT_DIR/psmc/psmc_selected.tsv (individual, locality, and callable
+#          span), and $OUT_DIR/psmc/callable_span.tsv (every individual)
 # Usage:   bash psmc_select_individuals.sh
 #
 # PSMC's resolution depends on how much sequence is callable, so callable
@@ -122,16 +121,12 @@ PY
 N=$(wc -l < "${WORK}/psmc_samples.txt")
 [[ "${N}" -eq "${EXPECT_LOC}" ]] || { echo "ERROR: ${N} localities, expected ${EXPECT_LOC}"; exit 1; }
 
-# All checks passed: keep the previous selection for comparison, then move into place
+# All checks passed: move into place
 OUT="${PSMC_OUT}/psmc_samples.txt"
-[[ -s "${OUT}" ]] && cp "${OUT}" "${OUT}.prev"
 mv "${WORK}/callable_span.tsv" "${PSMC_OUT}/callable_span.tsv"
 mv "${WORK}/psmc_selected.tsv" "${PSMC_OUT}/psmc_selected.tsv"
 mv "${WORK}/psmc_samples.txt" "${OUT}"
 
 echo "localities: ${N}, one individual each"
 awk -F'\t' '{printf "  %-6s %-24s %.1f Mb callable\n", $2, $1, $3/1e6}' "${PSMC_OUT}/psmc_selected.tsv"
-if [[ -s "${OUT}.prev" ]] && ! cmp -s "${OUT}" "${OUT}.prev"; then
-    echo "NOTE: selection differs from the previous psmc_samples.txt (saved as .prev)"
-fi
 echo "Wrote ${OUT}"

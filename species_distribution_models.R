@@ -24,8 +24,9 @@
 ### hindcast), 1991-2020, and SSP2-4.5, SSP3-7.0, and SSP5-8.5 for 2071-2100.
 ###
 ### Sections, run in order:
-###   1. Shared settings and functions, in sdm_common.R: file locations, predictor sets,
-###      occurrence and background helpers, model fitting, and projection.
+###   1. Shared settings and functions, in sdm_common.R: file locations,
+###      predictor sets, occurrence and background helpers, model fitting, and
+###      projection.
 ###   2. Host plants: one model per host plant, and the combined host-plant
 ###      layer, the per-cell maximum of the five suitability surfaces.
 ###   3. Quino: 18 models and 90 projections, with and without the combined
@@ -70,8 +71,8 @@ local({
 ###   host_which_<scenario>.tif  which species gave it, coded 1 to 5 (see
 ###                              summary/host_species.csv)
 
-### resume = FALSE regenerates every hostplant surface. With TRUE, surfaces
-### already on disk are skipped, which suits only an interrupted run with
+### resume = FALSE regenerates every host-plant surface. With TRUE, surfaces
+### that already exist are skipped, which suits only an interrupted run with
 ### unchanged settings.
 resume <- FALSE
 
@@ -79,7 +80,7 @@ set.seed(20260919)
 
 ### 2.1 Quino study area (needed as a prediction floor for every species)
 
-message("Reading quino occurrences (for the study area only)")
+message("Reading Quino occurrences (for the study area only)")
 quino_pts <- read_occ_csv(occ_quino, land_mask)
 quino_sa  <- study_area(quino_pts, buffer_m)
 writeVector(quino_sa, file.path(dirs$studyarea, "quino_mcp50km.gpkg"), overwrite = TRUE)
@@ -89,7 +90,7 @@ writeVector(quino_sa, file.path(dirs$studyarea, "quino_mcp50km.gpkg"), overwrite
 message("\nBuilding target-group background pool")
 tgb <- build_tgb_cells()
 
-### 2.3 One model per hostplant
+### 2.3 One model per host plant
 
 host_fits <- list()
 host_perf <- list()
@@ -133,8 +134,8 @@ for (i in seq_len(nrow(host_species))) {
     block_size   = fit$block$cell_size[1]
   )
 
-  ### Predict over its own study area unioned with the quino study area, so the
-  ### per-pixel maximum later has a value for every quino cell even where the
+  ### Predict over its own study area unioned with the Quino study area, so the
+  ### per-cell maximum later has a value for every Quino cell even where the
   ### species' own MCP does not reach.
   area <- aggregate(rbind(sa, quino_sa))
   for (scn in scenarios) {
@@ -143,9 +144,9 @@ for (i in seq_len(nrow(host_species))) {
   }
 }
 
-### 2.4 Combined hostplant layer: per-pixel maximum across the five
+### 2.4 Combined host-plant layer: per-cell maximum across the five
 
-message("\nCombining hostplant surfaces")
+message("\nCombining host-plant surfaces")
 
 for (scn in scenarios) {
   out_max   <- host_path(scn)
@@ -156,8 +157,8 @@ for (scn in scenarios) {
   }
   t0 <- tic()
 
-  ### All five cropped and masked to the quino study area puts them on one
-  ### identical grid, which is what makes a per-pixel comparison valid.
+  ### All five cropped and masked to the Quino study area puts them on one
+  ### identical grid, which is what makes a per-cell comparison valid.
   s <- rast(lapply(host_species$slug, function(sl) {
     r <- rast(file.path(dirs$hostplants, paste0(sl, "_", scn, ".tif")))
     mask(crop(r, quino_sa), quino_sa)
@@ -168,7 +169,7 @@ for (scn in scenarios) {
   ### to the maximum, so ties go to the first layer in host_species order.
   hmax   <- max(s, na.rm = TRUE)
   hwhich <- which.lyr(s == hmax)
-  hwhich <- mask(hwhich, hmax)          # keep the two footprints identical
+  hwhich <- mask(hwhich, hmax)          ### keep the two footprints identical
 
   names(hmax)   <- "hostsuit"
   names(hwhich) <- "host_species_code"
@@ -203,7 +204,7 @@ share <- do.call(rbind, lapply(scenarios, function(scn) {
 }))
 write.csv(share, file.path(dirs$summary, "host_which_share.csv"), row.names = FALSE)
 
-message("\nDone. 5 hostplant models, ", 5 * length(scenarios), " species projections, ",
+message("\nDone. 5 host-plant models, ", 5 * length(scenarios), " species projections, ",
         length(scenarios), " combined layers.")
 message("Next: Quino models")
 print(share)
@@ -249,7 +250,7 @@ set.seed(20260913)
 
 ### 3.1 Occurrences and study area
 
-message("Reading quino occurrences")
+message("Reading Quino occurrences")
 quino_pts <- read_occ_csv(occ_quino, land_mask)
 quino_sa  <- study_area(quino_pts, buffer_m)
 writeVector(quino_sa, file.path(dirs$studyarea, "quino_mcp50km.gpkg"), overwrite = TRUE)
@@ -393,7 +394,7 @@ write.csv(do.call(rbind, run_meta),
 write.csv(do.call(rbind, block_info),
           file.path(dirs$summary, "spatial_blocks.csv"), row.names = FALSE)
 
-message("\nDone. ", nrow(runs), " quino runs, ",
+message("\nDone. ", nrow(runs), " Quino runs, ",
         nrow(runs) * length(scenarios), " predictions.")
 message("Presences per arm: kde/random ", nrow(crds(quino_pts)),
         ", occfilt ", nrow(crds(filt$pts)))

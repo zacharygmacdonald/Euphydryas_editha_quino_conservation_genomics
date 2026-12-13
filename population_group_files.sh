@@ -8,7 +8,8 @@
 # metadata and the locality elevations, using Python.
 #
 # Inputs:  $METADATA (sample metadata CSV), $KEEP (default
-#          <repo>/inputs/sample_list_quino.txt), <repo>/inputs/locality_elevations.tsv
+#          <repo>/inputs/sample_list_quino.txt),
+#          <repo>/inputs/locality_elevations.tsv, and $LAT_CUT
 # Outputs: $OUT_DIR/pops/pop_elevation.txt, pop_county.txt,
 #          pop_riverside_elev.txt, pop_locality.txt, and
 #          pop_elev_equal_rep<i>.txt (i = 1 to NREP)
@@ -16,21 +17,22 @@
 #
 # The files it writes are also in inputs/ (pop_*.txt), which is where the
 # other scripts read them, so the analyses can run without the withheld
-# metadata. Running this script regenerates them for comparison.
+# metadata. Running this script regenerates them under $OUT_DIR/pops.
 #
 # Each file is headerless and tab separated, sample then population, which
-# is the format pixy expects. Membership comes from the keep list (the Quino
-# individuals defined in depth_bounds_per_individual.sh) and from the
-# metadata, read with Python's csv module because the file is quoted, has
-# CRLF endings, and contains commas inside quoted fields.
+# is the format pixy expects. Membership comes from the keep list (the 59
+# Quino individuals; depth_bounds_per_individual.sh writes the same list as
+# $OUT_DIR/quino_keep.txt) and from the metadata, read with Python's csv
+# module because the file is quoted, has CRLF endings, and contains commas
+# inside quoted fields.
+#
 # Five groupings:
 #   elevation   localities at or above 1,100 m against the rest. Those above
-#               are the high-elevation sites identified by Parmesan et al. (2015)
-#               as the region of recent upslope expansion, so this is the
+#               are the high-elevation sites identified by Parmesan et al.
+#               (2015) as the region of recent upslope expansion, so this is the
 #               comparison used to test for colonization. The groups are
 #               unequal in size.
-#   county      split at 33.0 degrees latitude, corresponding to the 75 km
-#               gap between the Riverside and San Diego groups.
+#   county      Riverside against San Diego, split at the latitude LAT_CUT.
 #   riverside_elev
 #               the elevation contrast restricted to Riverside. Every
 #               high-elevation individual is in Riverside, so the elevation
@@ -52,9 +54,11 @@
 #               1005 by default), so the files are reproducible, and the
 #               spread across replicates shows how much the result depends
 #               on which individuals were drawn.
+#
 # Every individual in the keep list must be present in the metadata and must
 # have an elevation for its locality, or the script stops. Files are written
 # to a temporary directory and moved into place only after those checks pass.
+#
 # Settings can be overridden from the environment: DATA_DIR, OUT_DIR,
 # METADATA, KEEP, ELEV_CUT, LAT_CUT, MIN_N, and NREP.
 
@@ -68,10 +72,14 @@ KEEP="${KEEP:-${REPO}/inputs/sample_list_quino.txt}"
 ELEV="${REPO}/inputs/locality_elevations.tsv"
 OUTDIR="${OUT_DIR}/pops"
 
-ELEV_CUT="${ELEV_CUT:-1100}"   # meters; separates the high-elevation localities from the rest
-LAT_CUT="${LAT_CUT:-33.0}"     # degrees; the Riverside and San Diego split
-MIN_N="${MIN_N:-2}"            # fewest individuals for a locality to be its own population
-NREP="${NREP:-5}"              # equal-sample-size replicates
+### ELEV_CUT: meters; separates the high-elevation localities from the rest.
+### LAT_CUT: the latitude separating the two counties, withheld with the
+### coordinates. MIN_N: fewest individuals for a locality to be its own
+### population. NREP: equal-sample-size replicates.
+ELEV_CUT="${ELEV_CUT:-1100}"
+LAT_CUT="${LAT_CUT:?set LAT_CUT, the latitude separating the two counties}"
+MIN_N="${MIN_N:-2}"
+NREP="${NREP:-5}"
 
 command -v python3 > /dev/null 2>&1 || { echo "ERROR: python3 not on PATH"; exit 1; }
 for F in "${METADATA}" "${KEEP}" "${ELEV}"; do
@@ -143,11 +151,11 @@ if not riv or not sd:
     sys.exit("ERROR: one county group is empty")
 
 # riverside_elev: the elevation contrast with the county contrast removed.
-# Every high-elevation individual is in Riverside, so the genome-wide
-# elevation grouping compares Riverside individuals against a group that is
+# Every high-elevation individual is in Riverside, so the elevation grouping
+# across both counties compares Riverside individuals against a group that is
 # mostly in San Diego, and any difference confounds elevation with county.
-# Restricting the low group to Riverside tests elevation alone. It is defined from the two cuts above rather than from a new rule, so
-# it cannot drift away from them.
+# Restricting the low group to Riverside tests elevation alone. It is defined
+# from the two cuts above.
 riv_set = set(riv)
 rh = [s for s in high if s in riv_set]
 rl = [s for s in low if s in riv_set]

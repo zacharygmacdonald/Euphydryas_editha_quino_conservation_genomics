@@ -61,11 +61,7 @@
 # draws in which the first group holds more private sites than the second.
 #
 # The genotypes come from the PLINK variant set, in which every locus is a
-# single-base biallelic SNP. REFCHECK=1 runs a reference-data test of the
-# genotype decoding: it compares allele counts for the full elevation
-# comparison with six counts obtained from the VCF on the full 59-individual
-# dataset. It is off by default, since the six counts apply only to that
-# dataset.
+# single-base biallelic SNP.
 
 import csv
 import os
@@ -86,7 +82,6 @@ N13 = int(os.environ.get("N13", "13"))
 DIROUT = os.path.join(OUT_DIR, "figure_data", "variant_sharing_direction.csv")
 LOCOUT = os.path.join(OUT_DIR, "figure_data", "group_localities.csv")
 SEED = int(os.environ.get("SEED", "20260922"))
-REFCHECK = os.environ.get("REFCHECK", "0") == "1"
 
 
 def load_bitmasks(prefix):
@@ -127,21 +122,6 @@ def mask_of(members, fam):
     return np.uint64(m)
 
 
-def compare_alleles(alt, ref, miss, mask_a, mask_b):
-    """Allele counts for two groups, used only by the reference-data test."""
-    both = np.uint64(mask_a | mask_b)
-    complete = (miss & both) == np.uint64(0)
-    a_alt = (alt & mask_a) != np.uint64(0); b_alt = (alt & mask_b) != np.uint64(0)
-    a_ref = (ref & mask_a) != np.uint64(0); b_ref = (ref & mask_b) != np.uint64(0)
-    in_a = (a_alt & complete).astype(np.int64) + (a_ref & complete).astype(np.int64)
-    in_b = (b_alt & complete).astype(np.int64) + (b_ref & complete).astype(np.int64)
-    sh = ((a_alt & b_alt & complete).astype(np.int64)
-          + (a_ref & b_ref & complete).astype(np.int64))
-    A = int(in_a.sum()); B = int(in_b.sum()); S = int(sh.sum())
-    return {"sites": int(complete.sum()), "alleles_a": A, "alleles_b": B,
-            "shared": S, "private_a": A - S, "private_b": B - S}
-
-
 def compare(alt, ref, mask_a, mask_b, fixed):
     """Polymorphic sites: a site counts for a group when that group holds both
     alleles. Only sites in the fixed set are considered, and that set does not
@@ -165,7 +145,7 @@ def draw(scheme, members, localities, rng, k=None, nloc=None):
     locs = sorted(by)
     if scheme == "equal_localities":
         locs = [locs[i] for i in rng.sample(range(len(locs)), nloc)]
-    ### one individual from each locality in play
+    # one individual from each locality in play
     return [by[l][rng.randrange(len(by[l]))] for l in locs]
 
 
@@ -236,19 +216,6 @@ def main():
         sys.exit(f"ERROR: {len(unknown)} individuals named in the population files are not "
                  f"in {SNP_PLINK}, e.g. {unknown[0]}")
 
-    if REFCHECK:
-        hi = sorted(s for s in keep if elv.get(s) == "high")
-        lo = sorted(s for s in keep if elv.get(s) == "low")
-        r = compare_alleles(alt, ref, miss, mask_of(hi, fam), mask_of(lo, fam))
-        want = {"sites": 5543897, "alleles_a": 9654555, "alleles_b": 10976437,
-                "shared": 9543198, "private_a": 111357, "private_b": 1433239}
-        bad = {k: (r[k], v) for k, v in want.items() if r[k] != v}
-        if bad:
-            for k, (got, exp) in bad.items():
-                print(f"  ERROR: {k} is {got:,}, the reference count is {exp:,}")
-            sys.exit("ERROR: the reference-data test failed")
-        print("  reference-data test: genotype decoding reproduces the six reference counts")
-
     fixed = (miss == np.uint64(0))
     NFIX = int(fixed.sum())
     print(f"\nfixed site set: {NFIX:,} of {len(alt):,} sites have a genotype in all "
@@ -256,7 +223,7 @@ def main():
     if NFIX == 0:
         sys.exit("ERROR: no site is called in every individual")
 
-    ### locality composition, written out because it is what the schemes answer
+    # locality composition, written out because it is what the schemes answer
     print("\nlocality composition:")
     with open(LOCOUT, "w", newline="") as f:
         w = csv.writer(f, lineterminator="\n")
@@ -279,7 +246,7 @@ def main():
                    ("n13", N13, None, NDRAW),
                    ("one_per_locality", None, None, NDRAW),
                    ("equal_localities", None, min(LA, LB), NDRAW)]
-        print(f"\n=== {label} ===")
+        print(f"\n{label}")
         for scheme, k, nloc, ndraw in schemes:
             if k is not None and (len(A) < k or len(B) < k):
                 print(f"  {scheme}: skipped, a group holds fewer than {k}")

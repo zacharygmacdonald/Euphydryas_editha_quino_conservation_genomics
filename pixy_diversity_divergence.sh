@@ -10,8 +10,9 @@
 # Inputs:  $OUT_DIR/masked/<chr>.quino_masked.vcf.gz (+.tbi, from
 #          genotype_and_site_filters.sh), <repo>/inputs/pop_<grouping>.txt
 #          (supplied in the repository; population_group_files.sh regenerates
-#          them under $OUT_DIR/pops), <repo>/inputs/chromosomes.txt
-# Outputs: $OUT_DIR/pixy/<grouping>_<window>kb/<chr>_{pi,dxy,fst,watterson_theta,tajima_d}.txt,
+#          them under $OUT_DIR/pops), and <repo>/inputs/chromosomes.txt
+# Outputs: $OUT_DIR/pixy/<grouping>_<window>kb/<chr>_<statistic>.txt, with
+#          <statistic> one of pi, dxy, fst, watterson_theta, and tajima_d, and
 #          $OUT_DIR/pixy/<grouping>_<window>kb/<chr>.pixy.log
 # Usage:   bash pixy_diversity_divergence.sh [chromosome]
 #          With no argument, every autosome in inputs/chromosomes.txt is run
@@ -50,15 +51,18 @@
 # gives less noisy per-window diversity and Tajima's D.
 #
 # Five groupings, as defined in population_group_files.sh:
-#   elevation       localities at or above 1,100 m against the rest, 13 against 46
-#   county          Riverside against San Diego, across the 75 km sampling gap
+#   elevation       localities at or above 1,100 m against the rest, 13
+#                   against 46
+#   county          Riverside against San Diego
 #   riverside_elev  the elevation contrast within Riverside, 13 against 17
-#   locality        per-locality diversity, for the regression of pi on elevation
+#   locality        per-locality diversity, for the regression of pi on
+#                   elevation
 #   elev_equal      the elevation comparison at 13 against 13, five replicates,
 #                   because Tajima's D depends on how many sequences were
 #                   sampled. These runs compute only the within-population
 #                   statistics, since that is what the sample size affects.
-# The first four are named in POPSETS; the replicates are added by EXTRA_POPGLOB.
+# The first four are named in POPSETS; the replicates are added by
+# EXTRA_POPGLOB.
 #
 # Failure. pixy can exit zero having written nothing, so every run is checked
 # for its expected files, for a non-empty body, and for the component columns
@@ -67,7 +71,6 @@
 #
 # Settings can be overridden from the environment: OUT_DIR, WINDOWS, NCORES,
 # PIXY_ENV, POPSETS, and EXTRA_POPGLOB.
-
 
 set -euo pipefail
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -81,15 +84,13 @@ PIXY_ENV="${PIXY_ENV-pixy}"
 
 WINDOWS="${WINDOWS:-10000 20000}"
 NCORES="${NCORES:-8}"
-### Not named GROUPS: that is a bash built-in holding the numeric group IDs
-### of the current process, and assigning to it does nothing.
 POPSETS="${POPSETS:-elevation county riverside_elev locality}"
 ### Extra group files to run alongside the named sets, added by a glob because
 ### the number of replicates can change. The default picks up the five
 ### equal-size elevation replicates. Set it empty to run none (it uses
 ### ${VAR-default}, so an empty value is not replaced by the default). The
-### twenty equal-size Riverside Low subsamples that Tajima's D is reported
-### from are run by pointing this at inputs/rivlow_subsamples/pop_rivlow_sub*.txt.
+### twenty equal-size Riverside Low subsamples that Tajima's D is reported from
+### are run by pointing this at inputs/rivlow_subsamples/pop_rivlow_sub*.txt.
 ### Those twenty files are the subsamples used in the paper; they are included
 ### in inputs/ because they were drawn without a recorded seed.
 EXTRA_POPGLOB="${EXTRA_POPGLOB-${POPDIR}/pop_elev_equal_rep*.txt}"
@@ -106,8 +107,6 @@ if [[ $# -eq 0 ]]; then
     exit 0
 fi
 CHRNAME="$1"
-
-echo "Started: $(date)"
 
 if [[ -n "${PIXY_ENV}" ]]; then
     ### conda's shell functions are unavailable inside a script
@@ -177,9 +176,7 @@ check_table () {
     return 0
 }
 
-# ------------------------------------------------------------
 # One pixy run per grouping per window size
-# ------------------------------------------------------------
 
 NRUN=0
 for WINDOW in ${WINDOWS}; do
@@ -199,7 +196,7 @@ for WINDOW in ${WINDOWS}; do
         fi
 
         echo
-        echo "=== ${GROUP}, ${WKB} kb: ${NPOP} populations, ${NIND} individuals, stats: ${RUNSTATS} ==="
+        echo "${GROUP}, ${WKB} kb: ${NPOP} populations, ${NIND} individuals, stats: ${RUNSTATS}"
         GWORK="${WORK}/${GROUP}_${WKB}kb"; mkdir -p "${GWORK}"
 
         pixy --stats ${RUNSTATS} \
@@ -237,4 +234,3 @@ done
 
 echo
 echo "${NRUN} pixy runs for ${CHRNAME}, written under ${OUTDIR}"
-echo "Finished: $(date)"

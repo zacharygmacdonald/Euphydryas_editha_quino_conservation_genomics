@@ -2,17 +2,19 @@
 # Author: Zachary G. MacDonald (zmacdona@ucr.edu)
 # Claude (Anthropic) was used to standardize formatting and annotation across all scripts.
 #
-# psmc_trajectories_and_diagnostics.py. Parses the PSMC output files into tables
-# of trajectories, fitted parameters, and the diagnostics used to decide which
-# intervals are plotted.
+# psmc_trajectories_and_diagnostics.py. Parses the PSMC output files into
+# tables of trajectories, fitted parameters, and the diagnostics used to decide
+# which intervals are plotted.
 #
 # Inputs:  $OUT_DIR/psmc/<sample>.r<r>.psmc (psmc_demographic_history.sh),
-#          $OUT_DIR/figure_data/per_individual.tsv (per_individual_table.py; optional, holds
-#          mean_depth, het, callable_fraction, and elev_m per sample),
-#          <repo>/inputs/scaling_decisions.tsv (mutation rate and psmcfa bin size)
-# Outputs: $OUT_DIR/checks/psmc_intervals.tsv, psmc_per_individual.tsv,
-#          psmc_interval_diagnostics.tsv, psmc_kept_intervals.tsv, psmc_genome_diagnostics.tsv,
-#          psmc_depth_correlation.tsv, and psmc_spread.tsv, all under $OUT_DIR/checks/
+#          $OUT_DIR/figure_data/individual_summary.tsv (individual_summary_table.py;
+#          optional, holds mean_depth, het, callable_fraction, and elev_m per
+#          sample), and <repo>/inputs/scaling_decisions.tsv (mutation rate and
+#          psmcfa bin size)
+# Outputs: under $OUT_DIR/supplementary/: psmc_intervals.tsv,
+#          psmc_individual_summary.tsv, psmc_interval_diagnostics.tsv,
+#          psmc_kept_intervals.tsv, psmc_genome_diagnostics.tsv,
+#          psmc_depth_correlation.tsv, and psmc_spread.tsv
 # Usage:   python3 psmc_trajectories_and_diagnostics.py
 """
 Why parsing is a separate script. PSMC writes an iteration log. Turning it into
@@ -44,9 +46,9 @@ The fitted theta/rho. The -r given to PSMC is a starting value for theta/rho.
 The fitted ratio comes from the TR line of the final block and is written here
 per individual per -r.
 
-Outputs, in $OUT_DIR/checks:
+Outputs, in $OUT_DIR/supplementary:
   psmc_intervals.tsv            one row per individual, -r, and interval
-  psmc_per_individual.tsv       fitted parameters per individual and -r
+  psmc_individual_summary.tsv   fitted parameters per individual and -r
   psmc_interval_diagnostics.tsv events and Ne across genomes, per -r and k
   psmc_kept_intervals.tsv       the kept range per -r
   psmc_genome_diagnostics.tsv   recent and peak Ne per genome, per -r
@@ -59,11 +61,11 @@ from statistics import median, mean, stdev
 REPO = os.path.dirname(os.path.abspath(__file__))
 OUT_DIR = os.environ.get("OUT_DIR", os.path.join(REPO, "results"))
 PSMC_OUT = os.path.join(OUT_DIR, "psmc")
-OUT = os.path.join(OUT_DIR, "checks")
-PER_IND = os.path.join(OUT_DIR, "figure_data", "per_individual.tsv")
+OUT = os.path.join(OUT_DIR, "supplementary")
+PER_IND = os.path.join(OUT_DIR, "figure_data", "individual_summary.tsv")
 
-MU = 2.9e-9          # per base per generation, from scaling_decisions.tsv
-BIN = 100            # psmcfa bin size
+MU = 2.9e-9          # per base per generation; default, replaced by the main value in inputs/scaling_decisions.tsv
+BIN = 100            # psmcfa bin size; default, replaced likewise
 MIN_EVENTS = float(os.environ.get("MIN_EVENTS", "4000"))   # events every genome needs in a kept interval
 
 dec = os.path.join(REPO, "inputs", "scaling_decisions.tsv")
@@ -154,7 +156,6 @@ def parse(path):
 
 
 files = sorted(glob.glob(os.path.join(PSMC_OUT, "*.r*.psmc")))
-files = [f for f in files if "unfitted" not in os.path.basename(f)]
 if not files:
     sys.exit(f"ERROR: no .psmc files under {PSMC_OUT}")
 
@@ -195,7 +196,7 @@ def write_tsv(path, cols, rows, fmt="{:.10g}"):
 
 write_tsv(f"{OUT}/psmc_intervals.tsv",
           ["sample", "r", "k", "t_scaled", "lambda_", "recomb", "generations", "Ne"], intervals)
-write_tsv(f"{OUT}/psmc_per_individual.tsv",
+write_tsv(f"{OUT}/psmc_individual_summary.tsv",
           ["sample", "r", "theta", "rho", "theta_rho_ratio", "total_events", "N0",
            "em_iterations", "em_requested", "loglik", "intervals", "blocks"],
           sorted(per_ind, key=lambda z: (z["r"], z["sample"])))
@@ -219,7 +220,7 @@ with open(f"{OUT}/psmc_interval_diagnostics.tsv", "w", newline="") as fh:
                         f"{median(ne):.0f}", f"{min(ne):.0f}", f"{max(ne):.0f}",
                         f"{median(gen):.0f}"])
 
-### ---- the kept range ----
+### The kept range
 KEPT = {}
 krows = []
 for r in sorted(by_r):
@@ -251,7 +252,7 @@ write_tsv(f"{OUT}/psmc_kept_intervals.tsv",
            "min_events_in_range", "min_events_first_block", "k_before",
            "min_events_k_before", "generations_first", "generations_last"], krows, "{:.6g}")
 
-### ---- per-genome covariates ----
+### Per-genome covariates
 cov = {}
 if os.path.exists(PER_IND):
     with open(PER_IND) as fh:
@@ -287,7 +288,7 @@ def cv(v):
     return stdev(v) / m if len(v) > 1 and m else float("nan")
 
 
-### ---- recent and peak Ne per genome, within the kept range ----
+### Recent and peak Ne per genome, within the kept range
 ### Recent Ne is the first kept interval. The peak is the largest Ne inside the
 ### kept range, so both ends of the ratio rest on intervals that clear the
 ### same event threshold.
@@ -336,7 +337,7 @@ with open(f"{OUT}/psmc_depth_correlation.tsv", "w", newline="") as fh:
                     D["k_peak"], f"{D['peak']:.0f}", f"{D['recent']:.0f}",
                     f"{D['recent'] / D['peak']:.4f}"])
 
-### ---- between-genome spread, and what it tracks ----
+### Between-genome spread and what it tracks
 ### Spread is the coefficient of variation of Ne across genomes in each
 ### interval. The first kept block is compared with the rest of the kept
 ### range, and a genome's recent and mean size are correlated with its own
@@ -374,7 +375,7 @@ for r in sorted(by_r):
             srows.append(dict(r=r, measure=meas, value=val, n=len(gs), note=""))
 write_tsv(f"{OUT}/psmc_spread.tsv", ["r", "measure", "value", "n", "note"], srows, "{:.6g}")
 
-### ---- report ----
+### Report
 print(f"{len(files)} files, {len(set(s['sample'] for s in per_ind))} individuals, "
       f"-r settings {', '.join(sorted(set(s['r'] for s in per_ind)))}, pattern {PATTERN}\n")
 for r in sorted(set(s["r"] for s in per_ind)):
@@ -403,5 +404,5 @@ for r in sorted(medtraj):
 print("\nspread and its correlates:")
 for s in srows:
     print(f"  -r {s['r']}  {s['measure']:40s} {s['value']:+.3f}  n={s['n']}  {s['note']}")
-print(f"\nWrote {OUT}/psmc_intervals.tsv, psmc_per_individual.tsv, psmc_interval_diagnostics.tsv,")
+print(f"\nWrote {OUT}/psmc_intervals.tsv, psmc_individual_summary.tsv, psmc_interval_diagnostics.tsv,")
 print(f"      psmc_kept_intervals.tsv, psmc_genome_diagnostics.tsv, psmc_depth_correlation.tsv, psmc_spread.tsv")

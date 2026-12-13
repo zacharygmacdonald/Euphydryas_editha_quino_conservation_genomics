@@ -1,12 +1,14 @@
 # Author: Zachary G. MacDonald (zmacdona@ucr.edu)
 # Claude (Anthropic) was used to standardize formatting and annotation across all scripts.
 #
-# structure_figure.R. Ancestry proportions from ADMIXTURE and fastSTRUCTURE,
-# as stacked bars at each K, with the model selection criteria beside them.
+# structure_figure.R. Draws ancestry proportions from ADMIXTURE and
+# fastSTRUCTURE as stacked bars at each K, with the model selection criteria
+# beside them.
 #
-# Inputs:  from $OUT_DIR/paper_data: metadata_individuals.csv,
+# Inputs:  from $OUT_DIR/figure_tables: metadata_individuals.csv,
 #          admixture_cv_error.csv, faststructure_chooseK.csv,
-#          admixture_Q_K<K>.csv, and faststructure_Q_K<K>.csv
+#          admixture_Q_K<K>.csv, and faststructure_Q_K<K>.csv (all from
+#          figure_data_tables.R)
 # Outputs: $OUT_DIR/figures/structure/quino_structure.pdf and .jpg
 # Usage:   Rscript structure_figure.R
 
@@ -46,10 +48,10 @@ source(file.path(REPO, "figure_common.R"))
 
 ### Settings
 
-PAPER     <- file.path(OUT_DIR, "paper_data")
-IND_CSV   <- file.path(PAPER, "metadata_individuals.csv")
-CV_CSV    <- file.path(PAPER, "admixture_cv_error.csv")
-CHOOSEK   <- file.path(PAPER, "faststructure_chooseK.csv")
+TABLE_DIR <- file.path(OUT_DIR, "figure_tables")
+IND_CSV   <- file.path(TABLE_DIR, "metadata_individuals.csv")
+CV_CSV    <- file.path(TABLE_DIR, "admixture_cv_error.csv")
+CHOOSEK   <- file.path(TABLE_DIR, "faststructure_chooseK.csv")
 FIG_DIR   <- file.path(OUT_DIR, "figures", "structure")
 
 ### The K values drawn as bars. K = 1 carries no structure to show, so it is
@@ -95,12 +97,12 @@ loc_runs <- rle(ind$location_ID)
 
 ### Reading a Q matrix in the figure's order
 
-### Each packaged Q file carries a sample column, so its rows are matched to
+### Each Q file carries a sample column, so its rows are matched to
 ### the figure's order by name. A file that covers different individuals, holds
 ### the wrong number of clusters, or has rows that do not sum to 1 stops the
 ### script rather than being plotted.
 read_Q <- function(path, K) {
-  f <- file.path(PAPER, sprintf(path, K))
+  f <- file.path(TABLE_DIR, sprintf(path, K))
   if (!file.exists(f)) return(NULL)
   Q <- read.csv(f, stringsAsFactors = FALSE, check.names = FALSE)
   if (!"sample" %in% names(Q)) stop("no sample column in ", f)
@@ -139,7 +141,7 @@ bar_panel <- function(M, label, bottom) {
   at_loc <- cumsum(loc_runs$lengths)
   segments(head(at_loc, -1), 0, head(at_loc, -1), 1, col = "white", lwd = 0.5)
   at_reg <- cumsum(reg_runs$lengths)
-  segments(head(at_reg, -1), 0, head(at_reg, -1), 1, col = "grey10", lwd = 1.4)
+  segments(head(at_reg, -1), 0, head(at_reg, -1), 1, col = "gray10", lwd = 1.4)
 
   if (bottom) {
     mid <- cumsum(loc_runs$lengths) - loc_runs$lengths / 2
@@ -158,7 +160,7 @@ cv_panel <- function() {
   ### Several seeds per K, so the spread is drawn rather than a single line.
   m <- tapply(cv$cv_error, cv$K, mean)
   Ks <- as.numeric(names(m))
-  plot(cv$K, cv$cv_error, pch = 16, col = "grey65", cex = 0.5,
+  plot(cv$K, cv$cv_error, pch = 16, col = "gray65", cex = 0.5,
        xlab = "", ylab = "", axes = FALSE, xlim = range(Ks) + c(-0.3, 0.3))
   lines(Ks, m, col = CLUSTER_COLS[1], lwd = 1.6)
   points(Ks, m, pch = 16, col = CLUSTER_COLS[1], cex = 0.8)
@@ -198,7 +200,7 @@ QA <- lapply(K_SHOWN, function(K) read_Q("admixture_Q_K%d.csv", K))
 QF <- lapply(K_SHOWN, function(K) read_Q("faststructure_Q_K%d.csv", K))
 names(QA) <- names(QF) <- K_SHOWN
 if (all(vapply(QA, is.null, logical(1))) && all(vapply(QF, is.null, logical(1))))
-  stop("no Q matrices found in ", PAPER)
+  stop("no Q matrices found in ", TABLE_DIR)
 
 cat("individuals:", N, "| localities:", length(loc_runs$values),
     "| K drawn:", paste(K_SHOWN, collapse = ", "), "\n")

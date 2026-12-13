@@ -6,23 +6,26 @@
 # editha GBIF records and USFWS Quino records, over present-day habitat
 # suitability, and as an extent indicator for California.
 #
-# Inputs:  $OUT_DIR/tables/quino_PCA.csv and $OUT_DIR/tables/quino_PC_clusters.csv
-#          (from pca_and_permutation_test.R);
-#          $OUT_DIR/sdm/predictions/full_host_random_present.tif;
+# Inputs:  $OUT_DIR/tables/quino_PCA.csv and
+#          $OUT_DIR/tables/quino_PC_clusters.csv (from
+#          pca_and_permutation_test.R);
+#          $OUT_DIR/sdm/predictions/full_host_random_present.tif (from
+#          species_distribution_models.R);
 #          $DATA_DIR/map/USWFS_occurrences_quino.csv;
 #          $DATA_DIR/map/Euphydryas_editha_gbif.csv (downloaded from GBIF into
 #          $DATA_DIR/map/ if absent, together with gbif_download_key.txt and
 #          gbif_citation.txt);
 #          $DATA_DIR/map/ca_state_boundary/CA_State_TIGER2016.shp and
-#          $DATA_DIR/map/Natural_Earth_data/ne_10m_admin_1_states_provinces/ne_10m_admin_1_states_provinces.shp;
+#          $DATA_DIR/map/Natural_Earth_data/ne_10m_admin_1_states_provinces/
+#          ne_10m_admin_1_states_provinces.shp;
 #          Esri World Imagery tiles, downloaded with maptiles if not cached
-# Outputs: $OUT_DIR/figures/map/quino_map_satellite, quino_map_satellite_years_since,
-#          quino_map_suitability, and quino_map_extent_indicator (each .pdf and
-#          .jpg, with and without a scale bar); cached satellite imagery in
-#          $OUT_DIR/figures/map/
+# Outputs: $OUT_DIR/figures/map/quino_map_satellite,
+#          quino_map_satellite_years_since, quino_map_suitability, and
+#          quino_map_extent_indicator (each .pdf and .jpg, with and without a
+#          scale bar); cached satellite imagery in $OUT_DIR/figures/map/
 # Usage:   Rscript sampling_map_figure.R
 
-### Euphydryas editha quino Figure 1 map
+### Figure 1a sampling map
 ### Satellite imagery, Euphydryas editha GBIF records, USFWS Quino records,
 ### and the sequenced individuals colored by elevation as in the PCA figure
 
@@ -86,8 +89,9 @@ suit_cols <- hcl.colors(100, "Greens", rev=TRUE)
 gbif_col  <- "forestgreen"
 usfws_col <- "maroon"
 
-### Second satellite figure: USFWS records colored by years since a Quino was
-### last recorded at that location, counted back from REF_YEAR; chartreuse (newest) to red (oldest)
+### Satellite map with USFWS records colored by years since a Quino was last
+### recorded at that location, counted back from REF_YEAR; chartreuse (most
+### recent) to red (oldest)
 REF_YEAR    <- 2026
 since_brks  <- c(-Inf, 5, 10, 15, 20, Inf)
 ### Labels built from the breaks in plain ASCII, since pdf() cannot draw an en dash
@@ -102,7 +106,7 @@ since_cols  <- adjustcolor(colorRampPalette(c("chartreuse", "red"))(length(since
                            alpha.f=since_alpha)   ### newest to oldest
 rec_cex   <- 0.45   ### record points, on the map and in the legend
 rec_lwd   <- 0.5    ### white outline around record points
-since_lwd <- 0.1    ### grey outline of the class points in the years-since legend
+since_lwd <- 0.1    ### gray outline of the class points in the years-since legend
 since_halo_cex <- 0.55   ### white disc drawn under each record point, years-since figure only
 
 ### figure_common.R holds save_fig, which writes every figure as a PDF and a
@@ -220,7 +224,8 @@ quino_usfws_raw <- fread(USFWS_CSV)
 ### attribute columns do not stay with their vertices: they repeat in blocks,
 ### so rows 1 to N carry the attributes of records 1 to N, while record p's
 ### vertices are rows 64(p - 1) + 1 to 64p. Each record is rebuilt as its own
-### attributes at the center of its own circle. Both facts are checked.
+### attributes at the center of its own circle. The layout is checked, and the
+### circle diameters are printed.
 N_VERT <- 64
 N_REC  <- uniqueN(quino_usfws_raw$GlobalID)
 if (nrow(quino_usfws_raw) != N_VERT * N_REC ||
@@ -264,31 +269,31 @@ states_proj      <- crop(project(states_provinces, custom_projection), map_exten
 ### Satellite background (cached)
 
 if (file.exists(satellite_cache)) {
-  
+
   cat("Loading cached satellite background\n")
   sat_proj <- rast(satellite_cache)
-  
+
 } else {
-  
+
   if (!requireNamespace("maptiles", quietly=TRUE)) install.packages("maptiles")
   library(maptiles)
-  
+
   map_extent_vect <- as.polygons(map_extent_proj, crs=custom_projection)
   map_extent_ll   <- project(map_extent_vect, "EPSG:4326")
-  
+
   ### Extend source imagery 15% farther north
   sat_ext_ll    <- ext(map_extent_ll)
   lat_span      <- sat_ext_ll[4] - sat_ext_ll[3]
   sat_ext_ll[4] <- sat_ext_ll[4] + 0.15 * lat_span
-  
+
   sat_download_ll <- as.polygons(sat_ext_ll, crs="EPSG:4326")
-  
+
   sat_raw <- maptiles::get_tiles(sat_download_ll, provider="Esri.WorldImagery",
                                  crop=TRUE, zoom=sat_zoom)
-  
+
   sat_proj <- project(sat_raw, custom_projection, method="bilinear")
   sat_proj <- crop(sat_proj, map_extent_proj)
-  
+
   writeRaster(sat_proj, satellite_cache, overwrite=TRUE)
 }
 
@@ -347,7 +352,7 @@ draw_since_legend <- function() {
   elev_args <- list(legend=ex_lab, pch=16, col=ex_col, pt.cex=1.2 * sc,
                     ncol=bin_ncol, x.intersp=0.6, text.width=col_w, bty="n", cex=sc)
   bin_args <- list(legend=bin_lab,
-                   pch=ifelse(is.na(ord), NA, 21), col="grey20", pt.bg=since_cols[ord],
+                   pch=ifelse(is.na(ord), NA, 21), col="gray20", pt.bg=since_cols[ord],
                    pt.lwd=since_lwd, pt.cex=rec_cex * sc * since_leg_pt, ncol=bin_ncol, x.intersp=0.6,
                    text.width=col_w, bty="n", cex=sc)
   ### classes at the bottom of the box
@@ -380,7 +385,7 @@ draw_since_legend <- function() {
 }
 
 draw_overlay <- function(by_since = FALSE) {
-  
+
   ### Occurrence records; by_since colors USFWS records by years since last
   ### recorded, with small white halos, and leaves out the GBIF records
   if (!by_since) {
@@ -392,20 +397,20 @@ draw_overlay <- function(by_since = FALSE) {
     points(usfws_xy, pch=16, col="white", cex=since_halo_cex)
     points(usfws_xy, pch=16, col=since_cols[quino_usfws_proj$since_bin], cex=rec_cex)
   }
-  
+
   ### PCA subgroup outlines
   plot(clust_hulls, add=TRUE, border=clust_col, lwd=clust_lwd)
-  
+
   ### Sequenced individuals
   plot(quino_seq_proj, add=TRUE, pch=16, col="white", cex=1.4)
   plot(quino_seq_proj, add=TRUE, pch=16, col=quino_seq_proj$col, cex=1.2)
-  
+
   ### Legend
   if (!by_since) {
     leg_rect <- legend("bottomleft",
                        legend=c("Sequenced individuals", "USFWS records", "GBIF records"),
                        pch=c(16, 21, 21),
-                       col=c(pal[NCOL / 2], "grey20", "grey20"),   ### outline visible on the white box, so sizes read the same as on the map
+                       col=c(pal[NCOL / 2], "gray20", "gray20"),   ### outline visible on the white box, so sizes read the same as on the map
                        pt.bg=c(NA, usfws_col, gbif_col),
                        pt.lwd=c(1, rec_lwd, rec_lwd),
                        pt.cex=c(1.2, rec_cex, rec_cex),   ### the sizes drawn on the map
@@ -413,7 +418,7 @@ draw_overlay <- function(by_since = FALSE) {
   } else {
     leg_rect <- draw_since_legend()
   }
-  
+
   ### Scale bar, bottom right: 50 km with end ticks, or on the years-since figure
   ### a single 10 km line; moved above the legend if the two would overlap.
   ### Left off the "_no_scalebar" copies
@@ -424,7 +429,7 @@ draw_overlay <- function(by_since = FALSE) {
   y <- usr[3] + 0.04 * diff(usr[3:4])
   if (x < leg_rect$left + leg_rect$w + 0.02 * diff(usr[1:2]))
     y <- leg_rect$top + 0.04 * diff(usr[3:4])
-  
+
   if (!by_since) {
     terra::sbar(sb_m, xy=c(x, y), type="line", labels=paste(sb_m / 1000, "km"), ticks=TRUE, cex=0.8)
   } else {
@@ -444,41 +449,41 @@ draw_overlay <- function(by_since = FALSE) {
 }
 
 
-### Figure 1: satellite
+### Satellite map
 
 draw_map <- function(by_since = FALSE) {
-  
+
   par(mar=c(0,0,0,0), xaxs="i", yaxs="i")
-  
+
   terra::plotRGB(sat_plot, r=1, g=2, b=3, axes=FALSE, scale=255)
   plot(states_proj, add=TRUE, lwd=0.5)
-  
+
   draw_overlay(by_since)
 }
 
 save_both(file.path(map_dir, "quino_map_satellite"),
           width=fig_height / fact, height=fig_height, draw_map)
 
-### Second version: USFWS records colored by years since last recorded
+### Satellite map with USFWS records colored by years since last recorded
 save_both(file.path(map_dir, "quino_map_satellite_years_since"),
           width=fig_height / fact, height=fig_height, function() draw_map(by_since=TRUE))
 
 
-### Figure 2: suitability
+### Suitability map
 ### Suitability over the satellite image, so cells outside the suitability surface
 ### (ocean, beyond its extent) show the imagery rather than blank page
 
 draw_suit <- function() {
-  
+
   par(mar=c(0,0,0,0), xaxs="i", yaxs="i")
-  
+
   terra::plotRGB(sat_plot, r=1, g=2, b=3, axes=FALSE, scale=255)
   plot(suit_proj, add=TRUE, axes=FALSE, legend=FALSE, col=suit_cols,
        range=suit_rng)
   plot(states_proj, add=TRUE, lwd=0.5)
-  
+
   draw_overlay()
-  
+
   ### Suitability color bar, top right
   usr <- par("usr")
   box_x <- usr[1] + c(0.66, 0.98) * diff(usr[1:2])
@@ -497,7 +502,7 @@ draw_suit <- function() {
 save_both(file.path(map_dir, "quino_map_suitability"),
           width=fig_height / fact, height=fig_height, draw_suit)
 
-cat(sprintf("Wrote quino_map_satellite, quino_map_satellite_years_since and quino_map_suitability to %s, %.2f x %.2f in\n",
+cat(sprintf("Wrote quino_map_satellite, quino_map_satellite_years_since, and quino_map_suitability to %s, %.2f x %.2f in\n",
             map_dir, fig_height / fact, fig_height))
 
 
@@ -520,28 +525,28 @@ ind_sat_cache <- file.path(map_dir, sprintf("satellite_indicator_zoom7_south%d_3
                                             round(100 * SOUTH_EXTRA)))
 
 if (file.exists(ind_sat_cache)) {
-  
+
   cat("Loading cached indicator satellite background\n")
   ind_sat_proj <- rast(ind_sat_cache)
-  
+
 } else {
-  
+
   if (!requireNamespace("maptiles", quietly=TRUE)) install.packages("maptiles")
   library(maptiles)
-  
+
   ind_extent_ll <- project(as.polygons(ind_extent_proj, crs=custom_projection), "EPSG:4326")
-  
+
   ### Extend source imagery 15% farther north
   ind_sat_ext_ll    <- ext(ind_extent_ll)
   ind_lat_span      <- ind_sat_ext_ll[4] - ind_sat_ext_ll[3]
   ind_sat_ext_ll[4] <- ind_sat_ext_ll[4] + 0.15 * ind_lat_span
-  
+
   ind_sat_raw <- maptiles::get_tiles(as.polygons(ind_sat_ext_ll, crs="EPSG:4326"),
                                      provider="Esri.WorldImagery", crop=TRUE, zoom=7)
-  
+
   ind_sat_proj <- project(ind_sat_raw, custom_projection, method="bilinear")
   ind_sat_proj <- crop(ind_sat_proj, ind_extent_proj)
-  
+
   writeRaster(ind_sat_proj, ind_sat_cache, overwrite=TRUE)
 }
 

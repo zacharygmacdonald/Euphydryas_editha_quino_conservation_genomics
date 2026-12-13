@@ -7,9 +7,10 @@
 # per-chromosome pixy output of pixy_diversity_divergence.sh by summing
 # components across windows.
 #
-# Inputs:  $OUT_DIR/pixy/<grouping>_<window>kb/*_{pi,dxy,fst,tajima_d}.txt (pixy_diversity_divergence.sh)
-# Outputs: $OUT_DIR/pixy/genome_wide/<grouping>_<window>kb_{pi,dxy,fst,tajima}.tsv,
-#          $OUT_DIR/pixy/genome_wide/tajima_equal_n.tsv
+# Inputs:  $OUT_DIR/pixy/<grouping>_<window>kb/*_{pi,dxy,fst,tajima_d}.txt
+#          (from pixy_diversity_divergence.sh)
+# Outputs: $OUT_DIR/pixy/genome_wide/<grouping>_<window>kb_{pi,dxy,fst,tajima}.tsv
+#          and $OUT_DIR/pixy/genome_wide/tajima_equal_n.tsv
 # Usage:   python3 pixy_genomewide_summaries.py
 #
 # Windows are summed, not averaged. Every statistic here is a ratio, and windows
@@ -18,7 +19,7 @@
 # across windows and chromosomes and divided once, which is what pixy's
 # component columns exist for.
 #   pi and dxy   sum count_diffs, sum count_comparisons, divide
-#   FST          sum wc_fst_a, wc_fst_b, wc_fst_c, then a / (a + b + c)
+#   F_ST         sum wc_fst_a, wc_fst_b, wc_fst_c, then a / (a + b + c)
 #   Tajima's D   sum raw_pi and raw_watterson_theta, sum the components, and
 #                recompute the standard deviation once for the whole total
 #
@@ -98,7 +99,7 @@ def summarize_set(d, name, out):
     lines = []
     report = []
 
-    # --- pi, and dxy, from summed differences over summed comparisons
+    # pi and dxy, from summed differences over summed comparisons
     for stat, keyf in (("pi", lambda r: (r["pop"],)), ("dxy", lambda r: (r["pop1"], r["pop2"]))):
         fs = files(d, stat)
         if not fs:
@@ -121,7 +122,7 @@ def summarize_set(d, name, out):
         report.append(f"  {stat}: " + ", ".join(f"{'/'.join(k)} {v:.6f}" for k, v, _ in rows[:6])
                       + (f", and {len(rows) - 6} more" if len(rows) > 6 else ""))
 
-    # --- FST, from summed Weir and Cockerham components
+    # F_ST, from summed Weir and Cockerham components
     if files(d, "fst"):
         a, b, c, w = defaultdict(float), defaultdict(float), defaultdict(float), defaultdict(int)
         for fn in files(d, "fst"):
@@ -142,7 +143,7 @@ def summarize_set(d, name, out):
             f"{k[0]}/{k[1]} {a[k] / (a[k] + b[k] + c[k]):.4f}" for k in sorted(a)[:6]
             if (a[k] + b[k] + c[k]) != 0))
 
-    # --- Tajima's D, from summed raw values and summed components
+    # Tajima's D, from summed raw values and summed components
     taj = {}
     if files(d, "tajima_d"):
         rp, rw, nsum, nsites, mut, nwin, dsum = (defaultdict(float) for _ in range(7))
@@ -201,7 +202,7 @@ def main():
         d = f"{PIXY}/{s}"
         if not any(files(d, st) for st in ("pi", "dxy", "fst", "tajima_d")):
             sys.exit(f"ERROR: {d} holds no pixy tables")
-        print(f"\n=== {s} ===")
+        print(f"\n{s}")
         report, taj = summarize_set(d, s, OUT)
         for line in report:
             print(line)
@@ -212,7 +213,7 @@ def main():
 
     # Equal-sample-size replicates, beside the full comparison
     if equal:
-        print("\n=== Tajima's D at equal sample size ===")
+        print("\nTajima's D at equal sample size")
         with open(f"{OUT}/tajima_equal_n.tsv", "w") as f:
             f.write("window\tpop\treplicates\tmean_tajima_d\tsd_tajima_d\tvalues\n")
             for window in sorted(equal):

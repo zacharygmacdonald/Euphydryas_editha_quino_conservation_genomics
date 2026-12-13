@@ -1,17 +1,18 @@
 # Author: Zachary G. MacDonald (zmacdona@ucr.edu)
 # Claude (Anthropic) was used to standardize formatting and annotation across all scripts.
 #
-# variant_sharing_figure.R. Draws proportional circles for the number of variable
-# sites in each group and the number shared between groups, at equal sample size,
-# for the county and Riverside elevation comparisons, beside four illustrative
-# expectations.
+# variant_sharing_figure.R. Draws proportional circles for the number of
+# variable sites in each group and the number shared between groups, at equal
+# sample size, for the county and Riverside elevation comparisons, beside four
+# illustrative expectations.
 #
-# Inputs:  $OUT_DIR/paper_data/variant_sharing.csv, $OUT_DIR/paper_data/metadata_individuals.csv
-# Outputs: $OUT_DIR/figures/variant_sharing/quino_variant_sharing.{pdf,jpg},
-#          $OUT_DIR/figures/variant_sharing/panels/quino_variant_sharing_{counties,elevation,expectations}.{pdf,jpg}
+# Inputs:  $OUT_DIR/figure_tables/variant_sharing.csv (from figure_data_tables.R)
+# Outputs: $OUT_DIR/figures/variant_sharing/quino_variant_sharing.{pdf,jpg} and
+#          $OUT_DIR/figures/variant_sharing/panels/
+#          quino_variant_sharing_{counties,elevation,expectations}.{pdf,jpg}
 # Usage:   Rscript variant_sharing_figure.R
 
-### How much genetic variation each group holds, and how much of it they share,
+### How much genomic variation each group holds, and how much of it they share,
 ### drawn as proportional circles.
 ###
 ### Each circle's area is the number of sites at which that group is variable,
@@ -20,7 +21,7 @@
 ### the variation is drawn at half the area, and two groups sharing nine tenths
 ### of their variation are drawn almost on top of one another.
 ###
-### The top row is what the hypotheses predict, drawn from made-up numbers:
+### The top row is what the hypotheses predict, drawn from illustrative values:
 ###
 ###   identical         the two groups hold the same variation
 ###   partial overlap   each holds variation the other lacks
@@ -45,8 +46,8 @@
 ### each other as well as within a panel.
 
 ### Every path is built from the repository folder, which holds this script
-### and figure_common.R, and from OUT_DIR, under which the packaged paper_data
-### are read and every figure and table is written.
+### and figure_common.R, and from OUT_DIR, under which the tables written by
+### figure_data_tables.R are read and every figure is written.
 script_dir <- function() {
   a <- grep("^--file=", commandArgs(FALSE), value = TRUE)
   if (length(a)) dirname(normalizePath(sub("^--file=", "", a[1]))) else getwd()
@@ -54,9 +55,8 @@ script_dir <- function() {
 REPO     <- script_dir()
 OUT_DIR  <- Sys.getenv("OUT_DIR",  file.path(REPO, "results"))
 
-PAPER     <- file.path(OUT_DIR, "paper_data")
-SHARE_CSV <- file.path(PAPER, "variant_sharing.csv")
-IND_CSV   <- file.path(PAPER, "metadata_individuals.csv")
+TABLE_DIR     <- file.path(OUT_DIR, "figure_tables")
+SHARE_CSV <- file.path(TABLE_DIR, "variant_sharing.csv")
 ### every figure this script writes goes in its own subfolder, so the outputs
 ### of each script stay together
 FIG_DIR   <- file.path(OUT_DIR, "figures", "variant_sharing")
@@ -83,7 +83,7 @@ COMPARISONS <- list(
        labels = c("Low elevation", "High elevation"),
        title  = "High vs. low elevation, Riverside"))
 
-for (f in c(SHARE_CSV, IND_CSV)) if (!file.exists(f)) stop("missing input: ", f)
+for (f in SHARE_CSV) if (!file.exists(f)) stop("missing input: ", f)
 dir.create(FIG_DIR,   showWarnings = FALSE, recursive = TRUE)
 dir.create(PANEL_DIR, showWarnings = FALSE, recursive = TRUE)
 
@@ -92,8 +92,8 @@ dir.create(PANEL_DIR, showWarnings = FALSE, recursive = TRUE)
 ###
 ### Two circles of radius r1 and r2 whose centers are d apart overlap in a lens
 ### whose area has a closed form. There is no closed form for d given the area,
-### so d is solved numerically. Where one group's alleles are entirely
-### contained in the other's, the lens equals the smaller circle and the
+### so d is solved numerically. Where every site variable in one group is
+### also variable in the other, the lens equals the smaller circle and the
 ### solution is d = r1 - r2, a circle drawn inside a circle.
 
 lens_area <- function(d, r1, r2) {
@@ -112,9 +112,8 @@ center_distance <- function(r1, r2, target) {
           lower = abs(r1 - r2) + 1e-9, upper = r1 + r2 - 1e-9)$root
 }
 
-### one pair of circles, areas proportional to the counts. Labels sit outside
-### the circles, to the left and right, so they never overlap the shapes or
-### each other however much the circles overlap.
+### one pair of circles, areas proportional to the counts, with both labels
+### stacked below the circles.
 draw_pair <- function(a, b, shared, col_a, col_b, lab_a = "", lab_b = "",
                       title = "", note = "", cex_lab = CEX_LAB,
                       cex_title = CEX_TITLE, cex_note = CEX_NOTE, ref = NULL) {
@@ -149,7 +148,7 @@ draw_pair <- function(a, b, shared, col_a, col_b, lab_a = "", lab_b = "",
   
   ### each circle is outlined in its own color and filled with a pale wash of
   ### it, so the overlap reads as the darker region where the washes cross
-  fill <- function(col) if (col == "black") adjustcolor("grey55", 0.22)
+  fill <- function(col) if (col == "black") adjustcolor("gray55", 0.22)
   else adjustcolor(col, 0.20)
   th <- seq(0, 2 * pi, length.out = 400)
   polygon(-d / 2 + r1 * cos(th), r1 * sin(th), col = fill(col_a),
@@ -172,15 +171,13 @@ draw_pair <- function(a, b, shared, col_a, col_b, lab_a = "", lab_b = "",
   
   if (nzchar(title)) mtext(title, side = 3, line = title_line, cex = cex_title)
   if (nzchar(note))  mtext(note,  side = 3, line = note_line, cex = cex_note,
-                           col = "grey30")
+                           col = "gray30")
 }
 
 
 ### Data
 
 sh  <- read.csv(SHARE_CSV, stringsAsFactors = FALSE)
-ind <- read.csv(IND_CSV, stringsAsFactors = FALSE)
-ind$county <- ifelse(ind$county %in% c("SanDiego", "San Diego"), "San Diego", "Riverside")
 
 ### Use the equal sample size rows. The number of sites variable in a group
 ### rises with the number of individuals sampled, so the unsubsampled rows
@@ -188,11 +185,6 @@ ind$county <- ifelse(ind$county %in% c("SanDiego", "San Diego"), "San Diego", "R
 sh <- sh[sh$subsampled %in% c(TRUE, "TRUE"), ]
 stopifnot(nrow(sh) > 0)
 
-members <- list(
-  "Riverside"     = ind$county == "Riverside",
-  "SanDiego"      = ind$county == "San Diego",
-  "RiversideLow"  = ind$county == "Riverside" & ind$elevation_group == "Low",
-  "RiversideHigh" = ind$county == "Riverside" & ind$elevation_group == "High")
 ### Circles are outlined in color and washed with a pale version of it. The
 ### elevation comparison colors them orange for low and blue for high,
 ### matching the warm to cool ramp of the other figures; the county comparison
@@ -201,7 +193,6 @@ GCOL <- c(Riverside     = "black",
           SanDiego      = "black",
           RiversideLow  = "#D2691E",
           RiversideHigh = "#2C6FA8")
-stopifnot(all(names(members) %in% names(GCOL)))
 
 get_row <- function(cmp, grp) {
   r <- sh[sh$comparison == cmp & sh$group == grp, ]
@@ -220,7 +211,7 @@ source(file.path(REPO, "figure_common.R"))
 
 ### Panels
 
-### the four hypotheses, from made-up numbers chosen to illustrate each
+### the four hypotheses, from illustrative values
 expectation <- function(kind) {
   ### The union is 100 in every panel, so all four show the same total pool of
   ### SNPs divided differently. Circle sizes then follow from how much each
@@ -270,7 +261,7 @@ draw_all <- function() {
 
 save_fig(file.path(FIG_DIR, "quino_variant_sharing"), 16, 10.0, draw_all)
 
-### the two data panels on their own, for presentations
+### the two data panels on their own
 for (i in seq_along(COMPARISONS)) {
   local({
     j  <- i

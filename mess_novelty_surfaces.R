@@ -9,15 +9,18 @@
 #
 # Inputs:  $OUT_DIR/sdm/models/rf_<run>.rds (fitted models with their training
 #            data, from species_distribution_models.R)
-#          $OUT_DIR/sdm/hostplants/host_max_<scenario>.tif (combined host-plant layer)
+#          $OUT_DIR/sdm/hostplants/host_max_<scenario>.tif (combined host-plant
+#            layer)
 #          $OUT_DIR/sdm/studyarea/quino_mcp50km.gpkg (Quino study area)
-#          the predictor rasters under $DATA_DIR/sdm/ (read through sdm_common.R)
-# Outputs: $OUT_DIR/sdm/novelty/mess_<set>_<host>_<bias>_<scenario>.tif (layers
-#            mess and mod, the most dissimilar predictor)
-#          $OUT_DIR/sdm/novelty/mess_variables.csv (predictor behind each mod code)
+#          the predictor rasters under $DATA_DIR/sdm/ (read through
+#            sdm_common.R)
+# Outputs: $OUT_DIR/sdm/novelty/mess_<continuous_set>_<host>_<bias>_<scenario>.tif
+#            (layers mess and mod, the most dissimilar predictor)
+#          $OUT_DIR/sdm/novelty/mess_variables.csv (predictor behind each mod
+#            code)
 #          $OUT_DIR/sdm/summary/mess_summary.csv (per-surface summaries)
 # Usage:   Rscript mess_novelty_surfaces.R
-#
+
 ### Runs after species_distribution_models.R. One surface is written per
 ### distinct continuous predictor set: MESS ignores landcover, so reduced and
 ### reduced_lc give the same answer and share one surface. The runs.csv table
@@ -88,15 +91,15 @@ message(nrow(work) * length(scenarios), " MESS surfaces to compute\n")
 ###   50 < f < 100     ->  2 * (100 - f)
 ###   f = 100          ->  100 * (max - p) / (max - min)     negative, above the range
 ###
-### MESS is the MINIMUM of those values across predictors, so it is set by the
+### MESS is the minimum of those values across predictors, so it is set by the
 ### single most dissimilar predictor. 100 = the cell sits at the median of the
 ### training data for every predictor, 0 = it is at the edge of the range for at
-### least one, and NEGATIVE = outside the training range, with the value scaled
+### least one, and negative = outside the training range, with the value scaled
 ### by how far outside. MoD ("most dissimilar variable") records which predictor
 ### produced the minimum; its codes are written to mess_variables.csv.
 ###
 ### MESS is univariate: it asks whether each predictor is inside its own
-### training range, so it does not flag a new COMBINATION of otherwise ordinary
+### training range, so it does not flag a new combination of otherwise ordinary
 ### values.
 
 mess_layer <- function(r, tv) {
@@ -195,6 +198,6 @@ if (length(mess_files)) {
       pct_novel   = 100 * as.numeric(global(rr < 0, "mean", na.rm = TRUE)[1, 1]))
   }))
   write.csv(mess_summary, file.path(dirs$summary, "mess_summary.csv"), row.names = FALSE)
-  message("\nDone. ", nrow(mess_summary), " MESS surfaces summarized in ",
+  message("\n", nrow(mess_summary), " MESS surfaces summarized in ",
           file.path(dirs$summary, "mess_summary.csv"))
 }

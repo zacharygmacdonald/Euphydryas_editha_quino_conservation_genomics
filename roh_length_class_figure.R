@@ -6,10 +6,11 @@
 # group and the number of runs per individual, checking that the classes sum to
 # the F_ROH column of the metadata.
 #
-# Inputs:  $OUT_DIR/paper_data/metadata_individuals.csv, $OUT_DIR/paper_data/roh_runs.csv,
-#          $OUT_DIR/paper_data/scaffold_key.csv
+# Inputs:  $OUT_DIR/figure_tables/metadata_individuals.csv,
+#          $OUT_DIR/figure_tables/roh_runs.csv, and
+#          $OUT_DIR/figure_tables/scaffold_key.csv
 # Outputs: $OUT_DIR/figures/diversity/quino_roh_length.{pdf,jpg},
-#          $OUT_DIR/figures/diversity/panels/quino_roh_{stack,long}.{pdf,jpg},
+#          $OUT_DIR/figures/diversity/panels/quino_roh_{classes,counts}.{pdf,jpg},
 #          $OUT_DIR/tables/quino_roh_length_classes.csv
 # Usage:   Rscript roh_length_class_figure.R
 
@@ -37,8 +38,8 @@
 ### use the same runs.
 
 ### Every path is built from the repository folder, which holds this script
-### and figure_common.R, and from OUT_DIR, under which the packaged paper_data
-### are read and every figure and table is written.
+### and figure_common.R, and from OUT_DIR, under which the tables collected by
+### figure_data_tables.R are read and every figure and table is written.
 script_dir <- function() {
   a <- grep("^--file=", commandArgs(FALSE), value = TRUE)
   if (length(a)) dirname(normalizePath(sub("^--file=", "", a[1]))) else getwd()
@@ -46,10 +47,10 @@ script_dir <- function() {
 REPO     <- script_dir()
 OUT_DIR  <- Sys.getenv("OUT_DIR",  file.path(REPO, "results"))
 
-PAPER     <- file.path(OUT_DIR, "paper_data")
-IND_CSV   <- file.path(PAPER, "metadata_individuals.csv")
-RUNS_CSV  <- file.path(PAPER, "roh_runs.csv")
-KEY_CSV   <- file.path(PAPER, "scaffold_key.csv")
+TABLE_DIR <- file.path(OUT_DIR, "figure_tables")
+IND_CSV   <- file.path(TABLE_DIR, "metadata_individuals.csv")
+RUNS_CSV  <- file.path(TABLE_DIR, "roh_runs.csv")
+KEY_CSV   <- file.path(TABLE_DIR, "scaffold_key.csv")
 FIG_DIR   <- file.path(OUT_DIR, "figures", "diversity")
 PANEL_DIR <- file.path(FIG_DIR, "panels")
 RES_DIR   <- file.path(OUT_DIR, "tables")
@@ -81,7 +82,7 @@ source(file.path(REPO, "figure_common.R"))
 ind <- read.csv(IND_CSV,  stringsAsFactors = FALSE)
 run <- read.csv(RUNS_CSV, stringsAsFactors = FALSE)
 key <- read.csv(KEY_CSV, stringsAsFactors = FALSE)
-AUTOSOME_BP <- sum(key$length_bp[key$analysed %in% c(TRUE, "TRUE")])
+AUTOSOME_BP <- sum(key$length_bp[key$analyzed %in% c(TRUE, "TRUE")])
 if (!AUTOSOME_BP) stop("no analyzed scaffolds in ", KEY_CSV)
 ind$county <- ifelse(ind$county %in% c("SanDiego", "San Diego"), "San Diego", "Riverside")
 
@@ -111,14 +112,14 @@ if (max(abs(froh - ind$F_ROH)) > 1e-6)
 rownames(M) <- CLASS
 
 ### runs of 100 kb or more per individual
-count_long <- function(samples)
+count_runs <- function(samples)
   sapply(samples, function(s) sum(run$sample == s & run$length_bp >= 1e5))
-LONG <- lapply(GROUPS, function(g) count_long(members[[g]]))
-names(LONG) <- GROUPS
+NRUNS <- lapply(GROUPS, function(g) count_runs(members[[g]]))
+names(NRUNS) <- GROUPS
 
 cat("\nmean genome fraction in each class:\n"); print(round(M, 6))
 cat("\nruns of 100 kb or more, mean per individual:\n")
-print(round(sapply(LONG, mean), 2))
+print(round(sapply(NRUNS, mean), 2))
 
 
 ### Panels
@@ -138,12 +139,12 @@ group_axis <- function(x) {
 ### Grouped bars on a log axis, not stacked. The classes can differ by orders
 ### of magnitude, so a stack would show one color and hide the others. Zero
 ### values cannot go on a log axis and are drawn at the axis floor instead.
-panel_stack <- function(tag = "") {
+panel_classes <- function(tag = "") {
   par(mar = c(6.0, 6.6, 2.0, 1.0), mgp = c(4.4, 0.9, 0), cex = 1)
   M2 <- M
-  floor_v <- 10^floor(log10(min(M2[M2 > 0]))) 
+  floor_v <- 10^floor(log10(min(M2[M2 > 0])))
   M2[M2 == 0] <- floor_v
-  bp <- barplot(M2, beside = TRUE, col = FILL, border = "grey25", log = "y",
+  bp <- barplot(M2, beside = TRUE, col = FILL, border = "gray25", log = "y",
                 names.arg = rep("", length(GROUPS)), axes = FALSE,
                 ylim = c(floor_v, max(M) * 3),
                 ylab = expression(paste("Genome in ROH (", italic(F)[ROH], ")")),
@@ -152,7 +153,7 @@ panel_stack <- function(tag = "") {
   axis(2, at = at, labels = parse(text = paste0("10^", log10(at))), las = 1,
        cex.axis = 1.1)
   group_axis(colMeans(bp))
-  legend("topleft", bty = "n", fill = FILL, border = "grey25", cex = 1.0,
+  legend("topleft", bty = "n", fill = FILL, border = "gray25", cex = 1.0,
          legend = CLASS, ncol = 2)
   u <- par("usr")
   text(u[1] + 0.02 * diff(u[1:2]), 10^(u[4] - 0.04 * diff(u[3:4])), tag,
@@ -161,23 +162,23 @@ panel_stack <- function(tag = "") {
 
 ### runs of 100 kb or more counted per individual, one point per individual
 ### and a bar at the group mean
-panel_long <- function(tag = "") {
+panel_counts <- function(tag = "") {
   ### a fixed seed, so the jittered points fall in the same place in the
   ### combined figure, the stand-alone panel, and every run
   set.seed(1)
   par(mar = c(6.0, 6.6, 2.0, 1.0), mgp = c(4.4, 0.9, 0), cex = 1)
   x  <- seq_along(GROUPS)
-  yr <- c(0, max(unlist(LONG)) * 1.18)
+  yr <- c(0, max(unlist(NRUNS)) * 1.18)
   plot(NA, xlim = c(0.5, length(GROUPS) + 0.5), ylim = yr, xaxt = "n", las = 1,
        bty = "l", xlab = "", ylab = "Runs >= 100 kb per individual",
        cex.lab = 1.5, cex.axis = 1.1)
   group_axis(x)
   for (i in x) {
-    v <- LONG[[GROUPS[i]]]
+    v <- NRUNS[[GROUPS[i]]]
     k <- match(names(v), ind$sample)
     points(jitter(rep(i, length(v)), amount = 0.13), v, pch = 21, cex = 1.65,
-           lwd = 0.6, bg = pal_of(ind$elev_m[k]), col = "grey35")
-    segments(i - 0.25, mean(v), i + 0.25, mean(v), lwd = 3, col = "grey20")
+           lwd = 0.6, bg = pal_of(ind$elev_m[k]), col = "gray35")
+    segments(i - 0.25, mean(v), i + 0.25, mean(v), lwd = 3, col = "gray20")
   }
   u <- par("usr")
   text(u[1] + 0.03 * diff(u[1:2]), u[4] - 0.05 * diff(u[3:4]), tag, cex = 2.4,
@@ -205,16 +206,16 @@ color_bar <- function(cex_axis = 1.1, cex_lab = 1.15) {
 
 save_fig(file.path(FIG_DIR, "quino_roh_length"), 13.5, 6.0, function() {
   layout(matrix(c(1, 2, 3), nrow = 1), widths = c(1, 1, 0.22))
-  panel_stack("a")
-  panel_long("b")
+  panel_classes("a")
+  panel_counts("b")
   color_bar()
   layout(1)
 })
 
-save_fig(file.path(PANEL_DIR, "quino_roh_stack"), 6.6, 5.4, function() panel_stack())
-save_fig(file.path(PANEL_DIR, "quino_roh_long"), 7.2, 5.4, function() {
+save_fig(file.path(PANEL_DIR, "quino_roh_classes"), 6.6, 5.4, function() panel_classes())
+save_fig(file.path(PANEL_DIR, "quino_roh_counts"), 7.2, 5.4, function() {
   layout(matrix(c(1, 2), nrow = 1), widths = c(1, 0.22))
-  panel_long(); color_bar(cex_axis = 1.0, cex_lab = 1.05); layout(1)
+  panel_counts(); color_bar(cex_axis = 1.0, cex_lab = 1.05); layout(1)
 })
 
 
@@ -228,13 +229,13 @@ out$percent_of_total <- 100 * out$mean_F_ROH /
   rep(colSums(M), each = length(CLASS))
 write.csv(out, file.path(RES_DIR, "quino_roh_length_classes.csv"), row.names = FALSE)
 
-cat("\n=== genome fraction by length class ===\n")
+cat("\nGenome fraction by length class\n")
 print(transform(out, mean_F_ROH = signif(mean_F_ROH, 4),
                 percent_of_total = round(percent_of_total, 2)), row.names = FALSE)
 cat("\nruns of 100 kb or more, per individual:\n")
 for (g in GROUPS)
   cat(sprintf("  %-15s mean %.2f, range %d to %d, total %d\n", g,
-              mean(LONG[[g]]), min(LONG[[g]]), max(LONG[[g]]), sum(LONG[[g]])))
+              mean(NRUNS[[g]]), min(NRUNS[[g]]), max(NRUNS[[g]]), sum(NRUNS[[g]])))
 cat(sprintf("\nruns of 500 kb or more, whole dataset: %d\n", sum(run$length_bp >= 5e5)))
 
 cat("\nWrote figures to", FIG_DIR, "\n")
