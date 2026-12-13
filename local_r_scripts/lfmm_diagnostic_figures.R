@@ -1,11 +1,5 @@
 ### Author: Zachary G. MacDonald (zmacdona@ucr.edu)
-### Claude (Anthropic) was used to standardize and format this script.
 
-### List of required packages
-required.pkg <- c()
-if (length(required.pkg)) lapply(required.pkg, library, character.only = TRUE)
-
-### Set wd
 ### The folder holding the analysis tree that the paths below are relative to.
 ### Set QUINO_DATA to that folder, or run with it as the working directory.
 DATA <- Sys.getenv("QUINO_DATA", ".")
@@ -13,9 +7,6 @@ setwd(DATA)
 
 ### Diagnostics of the LFMM2 genotype-environment association results:
 ### whether the latent factors control population structure.
-### Whether the latent factors control population structure, which is the
-### question a reader should ask of any genotype-environment association before
-### reading its hits.
 ###
 ### A test that is correctly calibrated under the null returns p-values that are
 ### uniform between 0 and 1, apart from an excess near zero contributed by the
@@ -31,10 +22,9 @@ setwd(DATA)
 ###   b  Quantile-quantile plots on the -log10 scale. The diagonal is the null;
 ###      a curve lifting off it along its whole length is inflation, while a
 ###      tail departing only at the top is signal.
-###   c  The inflation factor across latent factors for the Riverside analysis.
-###      It rises with K rather than falling, which is the reverse of the usual
-###      behaviour and is why K was chosen as the value nearest one.
-###
+###   c  The inflation factor and the number of significant loci across latent
+###      factors for the Riverside analysis.
+
 ### Paths
 PAPER     <- "Euphydryas/quino/data/paper_data"
 HIST_CSV  <- file.path(PAPER, "lfmm_pvalue_histograms.csv")
@@ -46,13 +36,6 @@ PANEL_DIR <- file.path(FIG_DIR, "panels")
 SCALE  <- "controlled"    ### "controlled" or "raw", which p-values to draw
 COLS   <- c("#8C3B1E", "#2C6FA8", "#6E8B3D", "#7D6B8C")
 
-### analyses drawn in the first Manhattan figure, as named in the file
-
-
-PRED_LAB <- c(continentality = "continentality", temp_winter = "winter temp.",
-              temp_summer = "summer temp.", precip_winter = "winter precip.",
-              precip_summer = "summer precip.", EVI_median = "veg. greenness",
-              heatload = "solar heat load")
 
 for (f in c(HIST_CSV, QQ_CSV, GIF_CSV)) if (!file.exists(f)) stop("missing input: ", f)
 dir.create(FIG_DIR,   showWarnings = FALSE, recursive = TRUE)
@@ -80,17 +63,11 @@ CEX_TAG   <- CEX_BASE * 1.60    ### panel letters
 MARF <- CEX_BASE
 
 ### A panel's margins and settings. par("cex") is fixed at 1 because R otherwise
-### shrinks it to 0.66 inside a layout with more than two panels, so a combined
-### figure would not match the standalone panels.
+### shrinks it inside a multi-panel layout, so a combined figure would not match
+### the standalone panels.
 panel <- function(mar = c(4.6, 5.4, 2.4, 1.2), mgp = c(2.8, 0.7, 0)) {
   par(mar = mar * MARF, mgp = mgp * MARF, cex = 1, bty = "l", las = 1)
 }
-
-### Ticks and limits that begin and end on a labelled value, but only where
-### rounding outward costs less than a tenth of the range; otherwise the limits
-### follow the data and the ticks sit inside them.
-axis_y <- function(ax, cex = CEX_AXIS, side = 2)
-  axis(side, at = ax$ticks, las = 1, cex.axis = cex)
 
 ### a panel letter in the margin, where it cannot land on a legend
 panel_tag <- function(tag, cex = CEX_TAG)
@@ -107,7 +84,7 @@ PLOT_W <- 3.6    ### inches, the x axis of every panel
 PLOT_H <- 4.2    ### inches, the y axis of every panel
 
 
-################### Load ######################################################
+### Load
 
 hs  <- read.csv(HIST_CSV, stringsAsFactors = FALSE)
 qq  <- read.csv(QQ_CSV,   stringsAsFactors = FALSE)
@@ -141,11 +118,11 @@ COL <- setNames(COLS[seq_along(ANALYSES)], ANALYSES)
 
 
 
-################### Panels ####################################################
+### Panels
 
-### Legend corner that no drawn line passes through. Tries the original
-### bottom-right first, then the other corners and edges, testing every plotted
-### point against the legend's box; the first clear position is used.
+### Legend corner that no drawn line passes through. Tries bottom-right first,
+### then the other corners and edges, testing every plotted point against the
+### legend's box; the first clear position is used.
 clear_corner <- function(xs, ys, ...) {
   ok <- is.finite(xs) & is.finite(ys); xs <- xs[ok]; ys <- ys[ok]
   for (pos in c("bottomright", "topright", "topleft", "bottomleft",
@@ -160,9 +137,6 @@ clear_corner <- function(xs, ys, ...) {
 ### histograms are drawn as step outlines rather than bars, so several analyses
 ### can be compared in one panel without one hiding another
 panel_hist <- function(cex_lab = CEX_LAB, cex_axis = CEX_AXIS) {
-  ### R shrinks par("cex") to 0.66 inside a multi-panel layout, so every size
-  ### set below would be multiplied by that in the combined figure and not in
-  ### the standalone panels. Fixing it at 1 makes the sizes mean what they say.
   panel(MAR_AB, c(2.8, 0.7, 0))
   d0 <- hs[hs$analysis == ANALYSES[1], ]
   d0 <- d0[order(d0$bin), ]
@@ -194,7 +168,7 @@ panel_qq <- function(cex_lab = CEX_LAB, cex_axis = CEX_AXIS) {
   ax <- nice_axis(c(0, max(qq$expected_neglog10)))
   ay <- nice_axis(c(0, quantile(qq$observed_neglog10, 0.999)))
   lim <- ax$lim; ylm <- ay$lim
-  ### no asp = 1 here: the observed range is several times the expected range,
+  ### no asp = 1 here: the observed range can be several times the expected range,
   ### so forcing equal units expands the x axis into negative values
   plot(NA, xlim = lim, ylim = ylm, las = 1, bty = "l",
        xlab = expression("Expected "*-log[10]*italic(p)),
@@ -205,7 +179,7 @@ panel_qq <- function(cex_lab = CEX_LAB, cex_axis = CEX_AXIS) {
     d <- qq[qq$analysis == a, ]; d <- d[order(d$expected_neglog10), ]
     lines(d$expected_neglog10, d$observed_neglog10, lwd = 2.2, col = COL[a])
   }
-  ### the FDR line, where the analysis actually drew it
+  ### the FDR line, where the analysis drew it
   th <- gif$neglog10_p_threshold[match(ANALYSES, gif$analysis)]
   for (i in seq_along(ANALYSES))
     if (!is.na(th[i])) abline(h = th[i], lty = 3, col = COL[ANALYSES[i]])
@@ -247,7 +221,7 @@ panel_gif <- function(cex_lab = CEX_LAB, cex_axis = CEX_AXIS) {
 draw <- list(a = panel_hist, b = panel_qq, c = panel_gif)
 
 
-################### The figure ################################################
+### The figure
 
 ### The x and y axes of every panel are the same physical length. Each layout
 ### column is sized in inches as that panel's own margins plus one fixed plot
@@ -282,7 +256,7 @@ for (nm in names(draw)) {
   })
 }
 
-################### Numbers behind the figure #################################
+### Numbers behind the figure
 
 cat("\n=== inflation and hits, every analysis ===\n")
 print(data.frame(analysis = gif$analysis, K = gif$K,

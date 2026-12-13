@@ -1,11 +1,5 @@
 ### Author: Zachary G. MacDonald (zmacdona@ucr.edu)
-### Claude (Anthropic) was used to standardize and format this script.
 
-### List of required packages
-required.pkg <- c()
-if (length(required.pkg)) lapply(required.pkg, library, character.only = TRUE)
-
-### Set wd
 ### The folder holding the analysis tree that the paths below are relative to.
 ### Set QUINO_DATA to that folder, or run with it as the working directory.
 DATA <- Sys.getenv("QUINO_DATA", ".")
@@ -13,51 +7,37 @@ setwd(DATA)
 
 ### Effective population size through time, from PSMC run on 25 Quino genomes,
 ### one per sampled locality. Each line is one genome: PSMC reads the spacing of
-### heterozygous sites along a single diploid genome, so 25 independent lines
-### agreeing is the evidence.
+### heterozygous sites along a single diploid genome, so agreement among
+### independent genomes is the evidence for a shared history.
 ###
-### TRIMMING. Intervals are kept from k = 4 to k = 47 and dropped either side.
-### The cut is set by the number of recombination events behind each interval,
-### which is the information the estimate rests on: every genome holds more
-### than 4,000 events in every retained interval, while at k = 3 the weakest
-### genome falls to 101 and beyond k = 47 the counts collapse toward zero. The
-### cut also falls on parameter-block boundaries, since PSMC was run with
-### -p 4+25*2+4+6: the 64 intervals carry only 28 free parameters, consecutive
-### intervals share an estimate, and cutting inside a block would plot half of
-### one. That range is about 48,000 to 4.8 million generations.
+### Trimming. Only intervals with enough recombination events behind them are
+### drawn. psmc_trajectories_and_diagnostics.py keeps a parameter block only
+### when every genome clears its event threshold (MIN_EVENTS) in every
+### interval of it, and the kept range is the longest run of consecutive kept
+### blocks. Cutting on
+### block boundaries matters because PSMC was run with -p 4+25*2+4+6:
+### consecutive intervals share one estimate, and cutting inside a block would
+### plot half of one. The range is read from psmc_kept_intervals.csv for each
+### -r setting, and its limits and event counts are printed below. Intervals
+### outside it are dropped because their estimates rest on too few events: the
+### most recent block and the ancient tail would otherwise dominate the axis.
 ###
-### What trimming removes is not conservatism but two artefacts. The first
-### block, k 0 to 3, is one parameter fitted from a few hundred events and sits
-### at 5.7 million, four times what nucleotide diversity implies; left in, it
-### dominates the axis and reads as an ancient explosion. The ancient tail,
-### k 54 onward, is two parameters spanning ten intervals with almost no events
-### and draws as a flat plateau that is an absence of data, not a stable
-### population.
-###
-### STEPS, NOT LINES. The curve is a step function over parameter blocks, so it
-### is drawn with type = "s"; a smooth line through 64 points would imply
+### Steps, not lines. The curve is a step function over parameter blocks, so
+### it is drawn with type = "s"; a smooth line through 64 points would imply
 ### resolution that does not exist.
 ###
-### THE RECENT EDGE, k 4 AND 5. That block passes the event threshold, every
-### genome holding more than 4,300 events there, but it does not behave like
-### the rest of the curve: its spread between genomes is nine times the median
-### of the retained range, CV 0.443 against 0.048. It is therefore drawn as a
-### dotted continuation of each genome's line, and the medians and bands are
-### computed from k 6 onward, so the band does not flare for reasons that are
-### not demographic.
+### Every genome's line, and the group medians and bands, cover the kept range
+### and nothing outside it. The coefficient of variation between genomes is
+### printed for the most recent kept block and for the rest of the range.
 ###
-### WHAT THE SPREAD BETWEEN GENOMES IS. Mostly heterozygosity. A genome's size
-### at the recent edge tracks its own heterozygosity at r = 0.90, which follows
-### from how PSMC sets its scale: N0 = theta / (4 mu) / bin, with theta fitted
-### from that genome. The fan is largely a restatement of per-individual
-### heterozygosity, which is reported separately, not 25 independent estimates
-### of population size that happen to disagree. It is not coverage, since
-### heterozygosity and depth are unrelated here (r = -0.02), and it is not
-### elevation (r = -0.02). The height of a whole curve does track callable span
-### after heterozygosity is held out (r = 0.81), which is technical and belongs
-### in the methods.
+### What the spread between genomes reflects. PSMC sets its size scale as
+### N0 = theta / (4 mu) / bin, with theta fitted from each genome, so a
+### genome's curve is expected to track its own heterozygosity. The
+### correlations of recent size with heterozygosity, depth, and elevation,
+### and of curve height with callable fraction after heterozygosity is held
+### out, are printed below.
 ###
-### GENERATION TIME. Euphydryas editha is univoltine, but larvae can hold in
+### Generation time. Euphydryas editha is univoltine, but larvae can hold in
 ### diapause a further year or two, so the main figure uses one year per
 ### generation and the supplement two.
 
@@ -65,13 +45,12 @@ setwd(DATA)
 PAPER     <- "Euphydryas/quino/data/paper_data"
 PSMC_CSV  <- file.path(PAPER, "psmc_trajectories.csv")
 FIT_CSV   <- file.path(PAPER, "psmc_fitted.csv")
+KEPT_CSV  <- file.path(PAPER, "psmc_kept_intervals.csv")
 IND_CSV   <- file.path(PAPER, "metadata_individuals.csv")
 FIG_DIR   <- "Euphydryas/quino/figures/psmc"
 PANEL_DIR <- file.path(FIG_DIR, "panels")
 
 R_MAIN   <- 10              ### -r 10 is the main result, -r 20 supplementary
-K_KEEP   <- c(4, 47)        ### interval indices retained, see above
-K_BAND   <- c(6, 47)        ### the range the medians and bands are computed on
 GEN_MAIN <- 1               ### years per generation, main text
 GEN_SUPP <- 2               ### years per generation, supplement
 GROUP_BY <- "elevation"     ### "elevation" or "county"
@@ -86,7 +65,7 @@ NCOL <- 100
 GLAB <- c("Riverside" = "Riverside County", "San Diego" = "San Diego County",
           "Low" = "Low elevation", "High" = "High elevation")
 
-for (f in c(PSMC_CSV, IND_CSV)) if (!file.exists(f)) stop("missing input: ", f)
+for (f in c(PSMC_CSV, IND_CSV, KEPT_CSV)) if (!file.exists(f)) stop("missing input: ", f)
 dir.create(FIG_DIR,   showWarnings = FALSE, recursive = TRUE)
 dir.create(PANEL_DIR, showWarnings = FALSE, recursive = TRUE)
 
@@ -99,7 +78,7 @@ SCRIPT_DIR <- local({
 source(file.path(Sys.getenv("SCRIPT_DIR", SCRIPT_DIR), "figure_common.R"))
 
 
-################### Load, group and trim #####################################
+### Load, group, and trim
 
 ps  <- read.csv(PSMC_CSV, stringsAsFactors = FALSE)
 ind <- read.csv(IND_CSV,  stringsAsFactors = FALSE)
@@ -119,18 +98,33 @@ elev_col <- function(z) PAL[pmax(1, pmin(NCOL, ceiling((z - ELEV_RNG[1]) /
                                                          diff(ELEV_RNG) * NCOL)))]
 ps$col <- elev_col(ps$elev)
 
+### The kept range for each -r, as psmc_trajectories_and_diagnostics.py found it
+kept <- read.csv(KEPT_CSV, stringsAsFactors = FALSE)
+range_of <- function(r) {
+  x <- kept[as.character(kept$r) == as.character(r), ]
+  if (nrow(x) != 1) stop("no single kept range for -r ", r, " in ", KEPT_CSV)
+  x
+}
 ### one -r setting at a time, and only the supported intervals
-trim <- function(d, r) d[d$r == r & d$k >= K_KEEP[1] & d$k <= K_KEEP[2], ]
+trim <- function(d, r) {
+  x <- range_of(r)
+  d[d$r == r & d$k >= x$k_first & d$k <= x$k_last, ]
+}
+R_SUPP <- setdiff(unique(ps$r), R_MAIN)[1]
 main <- trim(ps, R_MAIN)
-supp <- trim(ps, setdiff(unique(ps$r), R_MAIN)[1])
+supp <- trim(ps, R_SUPP)
 
-cat(sprintf("at -r %g: %d genomes, k %d to %d, %s to %s generations\n",
-            R_MAIN, length(unique(main$sample)), K_KEEP[1], K_KEEP[2],
-            formatC(min(main$generations), format = "d", big.mark = ","),
-            formatC(max(main$generations), format = "d", big.mark = ",")))
-if ("recomb" %in% names(main))
-  cat(sprintf("fewest recombination events behind any retained interval: %s\n",
-              formatC(min(main$recomb), format = "d", big.mark = ",")))
+for (rr in c(R_MAIN, R_SUPP)) {
+  x <- range_of(rr); d <- trim(ps, rr)
+  cat(sprintf("at -r %g: %d genomes, k %d to %d, %s to %s generations (earliest and latest over all genomes, each on its own time scale)\n",
+              rr, length(unique(d$sample)), x$k_first, x$k_last,
+              formatC(min(d$generations), format = "d", big.mark = ","),
+              formatC(max(d$generations), format = "d", big.mark = ",")))
+  cat(sprintf("  threshold %s events in every genome; fewest in the kept range %s; at k %s, just before it, %s\n",
+              formatC(x$min_events, format = "d", big.mark = ","),
+              formatC(x$min_events_in_range, format = "d", big.mark = ","),
+              x$k_before, formatC(x$min_events_k_before, format = "d", big.mark = ",")))
+}
 
 ### the fitted mutation to recombination ratio, which is what the methods quote
 if (file.exists(FIT_CSV)) {
@@ -144,25 +138,16 @@ if (file.exists(FIT_CSV)) {
 }
 
 
-################### Axes #####################################################
+### Axes
 
-### Ticks fall on round numbers, 1, 2 and 5 times each power of ten, keeping
-### those inside the range being drawn. Spacing them evenly in log space gave
-### values like 130,000 and 430 kyr, which are correct and unreadable; decades
-### alone gave one or two labels, since these curves span less than one decade
-### in size. If the round values leave fewer than three labels, the halves are
-### added as well.
+### Ticks fall on round numbers, 1, 2, and 5 times each power of ten, keeping
+### those inside the range being drawn. Ticks spaced evenly in log space fall
+### on values that are hard to read, and decades alone give too few labels
+### when a curve spans less than one decade. If the round values leave fewer
+### than three labels, 1.5, 3, and 7 times each power of ten are added.
 nice_set <- function(lim, mult = c(1, 2, 5)) {
   dec <- 10^(floor(log10(lim[1])) : ceiling(log10(lim[2])))
   sort(unique(as.vector(outer(mult, dec))))
-}
-
-### The axis runs from one round tick to another, so the ticks span it with no
-### gap at either end, rather than the data range being used as the limits and
-### the ticks falling wherever they may.
-nice_lim <- function(lim, mult = c(1, 2, 5)) {
-  tk <- nice_set(lim, mult)
-  c(max(tk[tk <= lim[1]]), min(tk[tk >= lim[2]]))
 }
 
 log_ticks <- function(lim, min_n = 3) {
@@ -189,8 +174,7 @@ draw_axes <- function(xlim, ylim, gen_time, cex_axis = 1.0, cex_lab = 1.15) {
   axis(1, at = xt, labels = xlb, cex.axis = cex_axis)
   axis(1, at = as.vector(outer(2:9, 10^(floor(log10(xlim[1])):ceiling(log10(xlim[2]))))),
        labels = FALSE, tcl = -0.3)
-  ### sizes run to millions, so the axis is labelled in millions rather than
-  ### in seven-digit numbers
+  ### Ne is labelled in millions, which keeps the tick labels short
   yt <- log_ticks(ylim)
   axis(2, at = yt, labels = formatC(yt / 1e6, format = "fg", digits = 2),
        las = 1, cex.axis = cex_axis)
@@ -220,7 +204,7 @@ bands <- function(d, xlim, n = 400) {
 }
 
 
-################### The figure ###############################################
+### The figure
 
 draw_psmc <- function(d, gen_time = GEN_MAIN, show = c("individuals", "bands"),
                       legend_pos = "topright", cex_axis = 1.0, cex_lab = 1.15,
@@ -230,9 +214,7 @@ draw_psmc <- function(d, gen_time = GEN_MAIN, show = c("individuals", "bands"),
   ylim <- nice_range(range(d$Ne))
   grp  <- names(GLAB)[names(GLAB) %in% unique(d$group)]
   gcol <- sapply(grp, function(g) elev_col(mean(d$elev[d$group == g])))
-  ### medians and bands come from the stable part of the retained range only
-  bd   <- if ("bands" %in% show)
-    bands(d[d$k >= K_BAND[1] & d$k <= K_BAND[2], ], xlim) else NULL
+  bd   <- if ("bands" %in% show) bands(d, xlim) else NULL
   
   par(mar = c(5.2, 6.2, 1.6, 1.4), mgp = c(3, 0.7, 0))
   plot(NA, xlim = xlim, ylim = ylim, log = "xy", xaxt = "n", yaxt = "n",
@@ -248,11 +230,7 @@ draw_psmc <- function(d, gen_time = GEN_MAIN, show = c("individuals", "bands"),
     for (s in unique(d$sample)) {
       x <- d[d$sample == s, ]; x <- x[order(x$years), ]
       a <- if (!is.null(bd)) 0.55 else 0.9
-      ### the stable part solid, the unstable recent block dotted
-      lines(x$years[x$k >= K_BAND[1]], x$Ne[x$k >= K_BAND[1]], type = "s",
-            lwd = 1.3, col = adjustcolor(x$col[1], a))
-      lines(x$years[x$k <= K_BAND[1]], x$Ne[x$k <= K_BAND[1]], type = "s",
-            lwd = 1.3, lty = 3, col = adjustcolor(x$col[1], a))
+      lines(x$years, x$Ne, type = "s", lwd = 1.3, col = adjustcolor(x$col[1], a))
     }
   
   if (!is.null(bd))
@@ -312,7 +290,7 @@ save_fig(file.path(PANEL_DIR, "quino_psmc_bands"), 9.4, 6.0,
          function() with_bar(function() draw_psmc(main, GEN_MAIN, show = "bands")))
 
 
-################### Numbers behind the figure ################################
+### Numbers behind the figure
 
 cat("\n=== by group, retained intervals only ===\n")
 print(do.call(rbind, lapply(split(main, main$group), function(d)
@@ -320,17 +298,39 @@ print(do.call(rbind, lapply(split(main, main$group), function(d)
              Ne_min = round(min(d$Ne)), Ne_median = round(median(d$Ne)),
              Ne_max = round(max(d$Ne))))), row.names = FALSE)
 
-### the decline, measured at matched intervals across genomes rather than at
-### each genome's own extremes, which would compare different intervals
+### median Ne at the most recent kept interval relative to its peak, measured
+### at matched intervals across genomes rather than at each genome's own
+### extremes, which would compare different intervals
 med_k <- do.call(rbind, lapply(split(main, main$k), function(d)
   data.frame(k = d$k[1], generations = median(d$generations),
              Ne = median(d$Ne))))
-hi <- med_k[which.max(med_k$Ne), ]; lo <- med_k[med_k$k == K_KEEP[1], ]
-cat(sprintf("\nmedian Ne peaks at %s around %s generations and falls to %s by %s generations, %.0f%% of the peak\n",
+hi <- med_k[which.max(med_k$Ne), ]; lo <- med_k[med_k$k == range_of(R_MAIN)$k_first, ]
+cat(sprintf("\nmedian Ne peaks at %s around %s generations; at the first kept interval, %s generations, it is %s, %.0f%% of the peak\n",
             formatC(hi$Ne, format = "d", big.mark = ","),
             formatC(hi$generations, format = "d", big.mark = ","),
-            formatC(lo$Ne, format = "d", big.mark = ","),
             formatC(lo$generations, format = "d", big.mark = ","),
+            formatC(lo$Ne, format = "d", big.mark = ","),
             100 * lo$Ne / hi$Ne))
 
-cat("\nWrote figures to", FIG_DIR, "\n")
+### Spread between genomes, and what it tracks, at the main -r
+x  <- range_of(R_MAIN)
+cv <- function(v) sd(v) / mean(v)
+cvk <- tapply(main$Ne, main$k, cv)
+k1  <- x$k_first:(x$k_first + x$first_block_size - 1)
+cat(sprintf("\ncoefficient of variation of Ne across genomes: first kept block (k %d to %d) %.3f, rest of the range median %.3f\n",
+            min(k1), max(k1), median(cvk[as.character(k1)]),
+            median(cvk[!names(cvk) %in% as.character(k1)])))
+need <- c("het", "mean_depth", "elev_m", "callable_fraction")
+if (all(need %in% names(ind))) {
+  g   <- sort(unique(main$sample))
+  cvr <- ind[match(g, ind$sample), need]
+  rec <- main$Ne[main$k == x$k_first][match(g, main$sample[main$k == x$k_first])]
+  hgt <- tapply(main$Ne, main$sample, mean)[g]
+  pr  <- function(a, b, z) { r <- cor(cbind(a, b, z))
+    (r[1, 2] - r[1, 3] * r[2, 3]) / sqrt((1 - r[1, 3]^2) * (1 - r[2, 3]^2)) }
+  cat(sprintf("recent Ne against heterozygosity r = %+.2f; heterozygosity against depth r = %+.2f; recent Ne against elevation r = %+.2f\n",
+              cor(rec, cvr$het), cor(cvr$het, cvr$mean_depth), cor(rec, cvr$elev_m)))
+  cat(sprintf("mean Ne over the kept range against callable fraction, heterozygosity held out: partial r = %+.2f\n",
+              pr(cvr$callable_fraction, hgt, cvr$het)))
+} else cat("the metadata lack", paste(setdiff(need, names(ind)), collapse = ", "),
+           "so the spread correlations are not printed\n")

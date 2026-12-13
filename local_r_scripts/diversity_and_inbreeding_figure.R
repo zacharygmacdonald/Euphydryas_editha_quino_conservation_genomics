@@ -1,5 +1,4 @@
 ### Author: Zachary G. MacDonald (zmacdona@ucr.edu)
-### Claude (Anthropic) was used to standardize and format this script.
 
 ### Diversity and inbreeding in Quino, four groups, four panels.
 ###
@@ -15,49 +14,46 @@
 ### Tajima's D are measured on groups, so each group is one bar: nucleotide
 ### diversity with its confidence interval, Tajima's D without.
 ###
-### HETEROZYGOSITY IS ADJUSTED FOR SEQUENCING DEPTH. Raw heterozygosity falls
-### as depth rises (r = -0.26): the genotype quality filter removes homozygous
-### calls at low depth more often than heterozygous ones, so shallow genomes
-### come out too heterozygous. Depth also tracks elevation (r = -0.50),
-### because the high-elevation individuals were sequenced less deeply, so raw
-### values would show an elevation difference that is an artefact of coverage.
-### The panel therefore plots the residuals of heterozygosity on mean depth,
-### shifted back to the observed mean so the axis keeps its units. Set
-### ADJUST_DEPTH to FALSE to see the raw values; the raw group means are
-### printed either way.
+### Heterozygosity is adjusted for sequencing depth. The genotype quality
+### filter removes homozygous calls at low depth more often than heterozygous
+### ones, so shallow genomes come out too heterozygous, and depth also tracks
+### elevation because the high-elevation individuals were sequenced less
+### deeply. Both correlations are printed below. The panel plots the residuals
+### of heterozygosity on mean depth, shifted back to the observed mean so the
+### axis keeps its units. Set ADJUST_DEPTH to FALSE to see the raw values; the
+### raw group means are printed either way.
 ###
-### F_ROH COUNTS ONLY RUNS OF AT LEAST 100 KB. Shorter runs mostly reflect
-### background linkage rather than inbreeding, since linkage disequilibrium
-### reaches background by about 53 kb. It is calculated here from the run
-### table, as the summed length of runs >= 100 kb over the autosomal length,
-### the same denominator as the ROH figure.
+### F_ROH counts only runs of at least 100 kb and of quality at least MINQUAL,
+### the cutoff runs_of_homozygosity.sh applies. Shorter runs mostly reflect
+### background linkage rather than inbreeding, and their number tracks
+### sequencing depth. It is calculated here from the run table, as the summed
+### length of those runs over the length of the analysed autosomes, read from
+### scaffold_key.csv, the same denominator as the ROH figure. This is the
+### F_ROH column of the metadata, and the script stops if the two disagree, so
+### the figure cannot be drawn with a different cutoff from the table.
 ###
-### CONFIDENCE INTERVALS DIFFER BETWEEN ROWS. For the per-individual panels
+### Confidence intervals differ between rows. For the per-individual panels
 ### they come from a bootstrap over localities rather than over individuals,
 ### since individuals from one locality are not independent. For the per-group
 ### panels they are the block bootstrap intervals computed on the cluster and
 ### read from the table.
 ###
-### Tajima's D depends on sample size,
-### so the Riverside Low bar in that panel is the value from 13 individuals
-### subsampled from its 17, which is what makes it comparable with Riverside
-### High. The caption states this. Nucleotide diversity barely depends on
-### sample size here, 0.01680 at 17 against 0.01679 at 13, so its panel uses
-### the full group.
-
-required.pkg <- c()
-if (length(required.pkg)) lapply(required.pkg, library, character.only = TRUE)
+### Tajima's D depends on sample size, so the Riverside Low bar in that panel
+### is the value from 13 individuals subsampled from its 17, which makes it
+### comparable with Riverside High. Nucleotide diversity is unbiased whatever
+### the sample size, so its panel uses the full group; both Riverside Low
+### estimates are printed below.
 
 ### The folder holding the analysis tree that the paths below are relative to.
 ### Set QUINO_DATA to that folder, or run with it as the working directory.
 DATA <- Sys.getenv("QUINO_DATA", ".")
 setwd(DATA)
 
-### both now come from the packaged paper_data folder
 PAPER   <- "Euphydryas/quino/data/paper_data"
 IND_CSV <- file.path(PAPER, "metadata_individuals.csv")
 GRP_CSV <- file.path(PAPER, "diversity_by_group.csv")
 RUNS_CSV <- file.path(PAPER, "roh_runs.csv")
+KEY_CSV  <- file.path(PAPER, "scaffold_key.csv")
 ### every figure this script writes goes in its own subfolder, so the outputs
 ### of each script stay together
 FIG_DIR <- "Euphydryas/quino/figures/diversity"
@@ -66,44 +62,52 @@ RES_DIR <- "Euphydryas/quino/results"
 ADJUST_DEPTH <- TRUE     ### depth-adjust heterozygosity, see above
 NBOOT        <- 2000     ### bootstrap replicates for the per-individual panels
 MIN_ROH      <- 1e5      ### minimum run length counted in F_ROH, bp
-AUTOSOME_BP  <- 576167126 ### F_ROH denominator, as in the ROH figure
+MINQUAL      <- as.numeric(Sys.getenv("MINQUAL", "30"))   ### minimum run quality, as in runs_of_homozygosity.sh
 
 ### Everything is coloured by elevation on the same warm to cool ramp as the
 ### PCA figure, low warm and high cool, with one colour bar shared by the whole
 ### figure: individuals by their own elevation, and each group's estimate by
-### the mean elevation of its members, so the bottom row, which has no
-### individual points, still carries the same information.
+### the mean elevation of its members, so the group panels, which have no
+### individual points, still carry the same information.
 RAMP   <- colorRampPalette(c("#C57B57", "#E0C097", "#A9B7C0", "#5B7C99"))
 NCOL   <- 100
 GROUPS <- c("San Diego", "Riverside", "Riverside Low", "Riverside High")
 
-for (f in c(IND_CSV, GRP_CSV, RUNS_CSV)) if (!file.exists(f)) stop("missing input: ", f)
+for (f in c(IND_CSV, GRP_CSV, RUNS_CSV, KEY_CSV)) if (!file.exists(f)) stop("missing input: ", f)
 dir.create(FIG_DIR, showWarnings = FALSE, recursive = TRUE)
 dir.create(RES_DIR, showWarnings = FALSE, recursive = TRUE)
 set.seed(1)
 
 
 ################################################################################
-### LOAD
+### Load
 ################################################################################
 
 ind <- read.csv(IND_CSV, stringsAsFactors = FALSE)
 grp <- read.csv(GRP_CSV, stringsAsFactors = FALSE)
+rl <- grp[grp$group == "Riverside Low" & grp$statistic == "pi", ]
+if (nrow(rl)) cat(sprintf("Riverside Low nucleotide diversity: %s\n",
+  paste(sprintf("%.5f at n = %d", rl$estimate, rl$n), collapse = ", ")))
 
-### the join in 19_paper_data leaves two locality columns; keep the one the
-### grouping uses and drop the duplicate
-if ("location_ID.x" %in% names(ind)) names(ind)[names(ind) == "location_ID.x"] <- "location_ID"
-ind <- ind[, !names(ind) %in% "location_ID.y"]
 
 ### the two files write the county differently
 ind$county <- ifelse(ind$county %in% c("SanDiego", "San Diego"), "San Diego", "Riverside")
 stopifnot(nrow(ind) == 59, all(ind$county %in% c("Riverside", "San Diego")))
 
-### F_ROH from runs of at least MIN_ROH, replacing the column in the metadata,
-### which counts runs of every length the caller returned
+### the F_ROH denominator: the analysed autosomes
+key <- read.csv(KEY_CSV, stringsAsFactors = FALSE)
+AUTOSOME_BP <- sum(key$length_bp[key$analysed %in% c(TRUE, "TRUE")])
+if (!AUTOSOME_BP) stop("no analysed scaffolds in ", KEY_CSV)
+cat(sprintf("analysed autosome length: %s bp\n", formatC(AUTOSOME_BP, format = "d", big.mark = ",")))
+
+### F_ROH from runs of at least MIN_ROH and quality at least MINQUAL, checked
+### against the metadata column, which is written to six decimals
 run <- read.csv(RUNS_CSV, stringsAsFactors = FALSE)
-long <- run[run$length_bp >= MIN_ROH, ]
-ind$F_ROH <- sapply(ind$sample, function(s) sum(long$length_bp[long$sample == s])) / AUTOSOME_BP
+long <- run[run$length_bp >= MIN_ROH & run$quality >= MINQUAL, ]
+froh <- sapply(ind$sample, function(s) sum(long$length_bp[long$sample == s])) / AUTOSOME_BP
+if (max(abs(froh - ind$F_ROH)) > 1e-6)
+  stop("F_ROH from the run table differs from the metadata column; check MINQUAL and MIN_ROH")
+ind$F_ROH <- froh
 cat(sprintf("runs >= %.0f kb: %d across %d individuals; mean F_ROH %.6f\n",
             MIN_ROH / 1e3, sum(long$sample %in% ind$sample),
             sum(ind$F_ROH > 0), mean(ind$F_ROH)))
@@ -131,7 +135,7 @@ stopifnot(names(members) == GROUPS, sapply(members, length) == c(29, 30, 17, 13)
 
 
 ################################################################################
-### DEPTH ADJUSTMENT
+### Depth adjustment
 ################################################################################
 
 fit_dep <- lm(het ~ mean_depth, data = ind)
@@ -140,6 +144,7 @@ ind$het_adj <- residuals(fit_dep) + mean(ind$het)
 cat(sprintf("\nheterozygosity against mean depth: r = %+.3f, slope %.2e per x, p = %.4f\n",
             cor(ind$het, ind$mean_depth), coef(fit_dep)[2],
             summary(fit_dep)$coefficients[2, 4]))
+cat(sprintf("mean depth against elevation: r = %+.3f\n", cor(ind$mean_depth, ind$elev_m)))
 ind$het_use <- if (ADJUST_DEPTH) ind$het_adj else ind$het_raw
 
 cat("\ngroup means, raw and depth-adjusted heterozygosity, and F_ROH:\n")
@@ -153,7 +158,7 @@ print(data.frame(group = GROUPS,
 
 
 ################################################################################
-### BOOTSTRAP OVER LOCALITIES, FOR THE PER-INDIVIDUAL PANELS
+### Bootstrap over localities, for the per-individual panels
 ###
 ### Localities are resampled with replacement and every individual from a drawn
 ### locality is taken, so the interval reflects that individuals from one
@@ -182,7 +187,7 @@ froh_tab <- ind_stat(ind$F_ROH)
 
 
 ################################################################################
-### GROUP STATISTICS
+### Group statistics
 ################################################################################
 
 grp$group <- ifelse(grp$group %in% c("SanDiego", "San Diego"), "San Diego", grp$group)
@@ -206,21 +211,19 @@ td_tab <- get_stat("tajima_d")
 
 
 ################################################################################
-### FIGURE
+### Figure
 ###
 ### Every panel puts the same four groups in the same order on the x axis, so
 ### the eye moves down a column to compare statistics within a group and
 ### across a row to compare groups within a statistic. Group statistics are
 ### bars coloured by the mean elevation of the group. Nucleotide diversity
-### keeps the zoomed axis, since the groups differ in the fourth decimal place,
-### so its bars rise from the bottom of the panel; Tajima's D bars hang from zero.
+### uses a zoomed axis, since the differences between groups are small relative
+### to the values, so its bars rise from the bottom of the panel; Tajima's D
+### bars hang from zero.
 ################################################################################
 
 ### digits sets how many decimal places the y axis shows, chosen per panel so
-### the labels are as short as the values allow: heterozygosity and pi differ
-### between groups in the fourth decimal place and need four, F_ROH needs
-### three, Tajima's D two. mult is there to rescale a panel if a future
-### statistic needs it.
+### the labels are as short as the values allow. mult rescales a panel's values.
 panel <- function(tab, ylab, indiv = NULL, zero_line = FALSE, tag = "",
                   mult = 1, digits = 3, use_equal_n = FALSE, show_est = TRUE,
                   bars = FALSE, show_ci = TRUE, from_zero = TRUE) {
@@ -279,7 +282,7 @@ panel <- function(tab, ylab, indiv = NULL, zero_line = FALSE, tag = "",
   ### summary point on top of them
   if (bars) {
     ### bars rise from zero, or from the bottom of the panel when the axis
-    ### keeps the zoomed range of the original points
+    ### is zoomed
     y0 <- if (from_zero) 0 else par("usr")[3]
     rect(x - 0.30, y0, x + 0.30, tab$estimate, col = GCOL[tab$group],
          border = "grey20", lwd = 1.1)
@@ -368,7 +371,7 @@ for (nm in names(draw)) {
 
 
 ################################################################################
-### NUMBERS BEHIND THE FIGURE
+### Numbers behind the figure
 ################################################################################
 
 out <- rbind(

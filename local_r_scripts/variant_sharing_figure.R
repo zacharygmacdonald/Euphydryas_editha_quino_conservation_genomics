@@ -1,12 +1,11 @@
 ### Author: Zachary G. MacDonald (zmacdona@ucr.edu)
-### Claude (Anthropic) was used to standardize and format this script.
 
 ### How much genetic variation each group holds, and how much of it they share,
 ### drawn as proportional circles.
 ###
-### Each circle's AREA is the number of sites at which that group is variable,
-### and the AREA of the overlap is the number of sites variable in both groups. The circles
-### are therefore an honest picture rather than a schematic: a group with half
+### Each circle's area is the number of sites at which that group is variable,
+### and the area of the overlap is the number of sites variable in both
+### groups. The circles are therefore drawn to scale: a group with half
 ### the variation is drawn at half the area, and two groups sharing nine tenths
 ### of their variation are drawn almost on top of one another.
 ###
@@ -20,7 +19,7 @@
 ###                     predicts: the founded population carries only the
 ###                     variation its founders brought.
 ###
-### The bottom row is the data, for the two comparisons that matter: the two
+### The bottom row is the data, for the two comparisons in the paper: the two
 ### counties, and high against low elevation within Riverside.
 ###
 ### Counts depend on how many individuals are sampled, since more individuals
@@ -39,17 +38,17 @@
 DATA <- Sys.getenv("QUINO_DATA", ".")
 setwd(DATA)
 
-SHARE_CSV <- "Euphydryas/quino/data/variant_sharing.csv"
-IND_TSV   <- "Euphydryas/quino/data/per_individual.tsv"
+PAPER     <- "Euphydryas/quino/data/paper_data"
+SHARE_CSV <- file.path(PAPER, "variant_sharing.csv")
+IND_CSV   <- file.path(PAPER, "metadata_individuals.csv")
 ### every figure this script writes goes in its own subfolder, so the outputs
 ### of each script stay together
 FIG_DIR   <- "Euphydryas/quino/figures/variant_sharing"
 PANEL_DIR <- file.path(FIG_DIR, "panels")
 
-### Nothing in the figure is drawn smaller than CEX_MIN. Sizes are set from it
-### rather than typed in one by one, so raising it enlarges every piece of text
-### and no label can quietly fall below it.
-### Two text sizes only: titles, and everything else.
+### Two text sizes only: CEX_BIG for panel titles and CEX_SMALL for everything
+### else. The other sizes are set from these two, so changing either resizes
+### every piece of text that uses it.
 CEX_BIG   <- 2.20                ### panel titles
 CEX_SMALL <- 1.85                ### notes and circle labels
 CEX_MIN   <- CEX_SMALL
@@ -58,6 +57,7 @@ CEX_LAB   <- CEX_SMALL
 CEX_TITLE <- CEX_BIG
 
 ### each comparison: the label in the file, its two groups as written there,
+### their labels in the figure, and the panel title
 COMPARISONS <- list(
   list(cmp = "Riverside vs San Diego",
        groups = c("SanDiego", "Riverside"),
@@ -68,13 +68,13 @@ COMPARISONS <- list(
        labels = c("Low elevation", "High elevation"),
        title  = "High vs. low elevation, Riverside"))
 
-for (f in c(SHARE_CSV, IND_TSV)) if (!file.exists(f)) stop("missing input: ", f)
+for (f in c(SHARE_CSV, IND_CSV)) if (!file.exists(f)) stop("missing input: ", f)
 dir.create(FIG_DIR,   showWarnings = FALSE, recursive = TRUE)
 dir.create(PANEL_DIR, showWarnings = FALSE, recursive = TRUE)
 
 
 ################################################################################
-### GEOMETRY
+### Geometry
 ###
 ### Two circles of radius r1 and r2 whose centres are d apart overlap in a lens
 ### whose area has a closed form. There is no closed form for d given the area,
@@ -115,18 +115,17 @@ draw_pair <- function(a, b, shared, col_a, col_b, lab_a = "", lab_b = "",
   ### areas are scaled by scale^2, so the target overlap area scales with it
   d  <- centre_distance(r1, r2, shared * scale^2)
   
-  ### the canvas is only a little wider than the circles, with room below them
-  ### for the group labels, so nothing sits in empty space
-  ### Panels with labels under the circles need room for them; the expectation
-  ### panels have none, so they are drawn short rather than padded with space
-  ### that would open a gap between the two rows.
+  ### the canvas is only a little wider than the circles. Panels with labels
+  ### under the circles get room below for them; the expectation panels have
+  ### none, so they are drawn short rather than padded with space that would
+  ### open a gap between the two rows.
   labelled <- nzchar(lab_a) || nzchar(lab_b)
   span <- max(r1, r2) + d / 2
   
   ### mtext positions are in units of one line at cex 1, so a title drawn at
   ### cex 2.5 is two and a half units tall. Its line, and the margin that has
-  ### to hold it, are therefore computed from the sizes rather than fixed,
-  ### which is what let the title and the count line touch before.
+  ### to hold it, are therefore computed from the sizes rather than fixed, so
+  ### the title and the count line do not touch.
   note_line  <- 1.0
   title_line <- note_line + cex_note * 1.1 + cex_title * 1.15
   top_mar    <- title_line + cex_title * 1.1 + 0.6
@@ -165,11 +164,11 @@ draw_pair <- function(a, b, shared, col_a, col_b, lab_a = "", lab_b = "",
 
 
 ################################################################################
-### DATA
+### Data
 ################################################################################
 
 sh  <- read.csv(SHARE_CSV, stringsAsFactors = FALSE)
-ind <- read.delim(IND_TSV, stringsAsFactors = FALSE)
+ind <- read.csv(IND_CSV, stringsAsFactors = FALSE)
 ind$county <- ifelse(ind$county %in% c("SanDiego", "San Diego"), "San Diego", "Riverside")
 
 ### Use the equal sample size rows. The number of sites variable in a group
@@ -184,10 +183,9 @@ members <- list(
   "RiversideLow"  = ind$county == "Riverside" & ind$elevation_group == "Low",
   "RiversideHigh" = ind$county == "Riverside" & ind$elevation_group == "High")
 ### Circles are outlined in colour and washed with a pale version of it. The
-### elevation comparison colours them
-### orange for low and blue for high, matching the warm to cool logic of the
-### other figures; the county comparison is not an elevational contrast, so its
-### circles are black.
+### elevation comparison colours them orange for low and blue for high,
+### matching the warm to cool ramp of the other figures; the county comparison
+### is not an elevational contrast, so its circles are black.
 GCOL <- c(Riverside     = "black",
           SanDiego      = "black",
           RiversideLow  = "#D2691E",
@@ -200,8 +198,8 @@ get_row <- function(cmp, grp) {
   r[1, ]
 }
 
-### counts run to millions, and every site counted here is a biallelic SNP,
-### since indels and multiallelic sites were excluded from the variant set
+### counts are shown in millions; every site counted here is a biallelic SNP,
+### since indels and multiallelic sites are excluded from the variant set
 millions <- function(v) sprintf("%.2f M SNPs", v / 1e6)
 
 
@@ -214,10 +212,10 @@ SCRIPT_DIR <- local({
 source(file.path(Sys.getenv("SCRIPT_DIR", SCRIPT_DIR), "figure_common.R"))
 
 ################################################################################
-### PANELS
+### Panels
 ################################################################################
 
-### the four hypotheses, from made-up numbers chosen to look like themselves
+### the four hypotheses, from made-up numbers chosen to illustrate each
 expectation <- function(kind) {
   ### The union is 100 in every panel, so all four show the same total pool of
   ### SNPs divided differently. Circle sizes then follow from how much each

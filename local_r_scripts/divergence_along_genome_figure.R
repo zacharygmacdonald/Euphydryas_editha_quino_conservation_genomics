@@ -1,24 +1,18 @@
 ### Author: Zachary G. MacDonald (zmacdona@ucr.edu)
-### Claude (Anthropic) was used to standardize and format this script.
 
-### List of required packages
-required.pkg <- c()
-if (length(required.pkg)) lapply(required.pkg, library, character.only = TRUE)
-
-### Set wd
 ### The folder holding the analysis tree that the paths below are relative to.
 ### Set QUINO_DATA to that folder, or run with it as the working directory.
 DATA <- Sys.getenv("QUINO_DATA", ".")
 setwd(DATA)
 
-### Differentiation along the genome, for the two contrasts that matter: the two
+### Differentiation along the genome, for the two contrasts in the paper: the two
 ### counties, and high against low elevation within Riverside. Rows are the
 ### contrasts and columns are F_ST then d_XY, so reading down a column compares
 ### the contrasts on one statistic and reading across a row compares the two
 ### statistics for one contrast.
 ###
-### F_ST and d_XY answer different questions and disagree for informative
-### reasons. F_ST is relative: it compares variation between groups with
+### F_ST and d_XY answer different questions and can disagree. F_ST is
+### relative: it compares variation between groups with
 ### variation within them, so it rises where diversity within groups is low even
 ### if the groups are not far apart in absolute terms. d_XY is absolute: it is
 ### the proportion of sites at which two sequences drawn from different groups
@@ -43,8 +37,7 @@ WINDOW   <- "10kb"      ### "10kb" or "20kb"
 MIN_SITES <- 1000       ### callable sites a window needs for d_XY
 MIN_SNPS  <- 10         ### SNPs a window needs for F_ST
 
-### the two contrasts, named as the files name them
-### counties written as the rest of the paper writes them
+### the two contrasts: key as in the pixy file names, label as in the paper
 CONTRASTS <- list(
   list(key = "county",         label = "Riverside vs San Diego Co."),
   list(key = "riverside_elev", label = "High vs low elevation, Riverside Co."))
@@ -77,17 +70,11 @@ CEX_TAG   <- CEX_BASE * 1.60    ### panel letters
 MARF <- CEX_BASE
 
 ### A panel's margins and settings. par("cex") is fixed at 1 because R otherwise
-### shrinks it to 0.66 inside a layout with more than two panels, so a combined
-### figure would not match the standalone panels.
+### shrinks it inside a multi-panel layout, so a combined figure would not match
+### the standalone panels.
 panel <- function(mar = c(4.6, 5.4, 2.4, 1.2), mgp = c(3.4, 0.7, 0)) {
   par(mar = mar * MARF, mgp = mgp * MARF, cex = 1, bty = "l", las = 1)
 }
-
-### Ticks and limits that begin and end on a labelled value, but only where
-### rounding outward costs less than a tenth of the range; otherwise the limits
-### follow the data and the ticks sit inside them.
-axis_y <- function(ax, cex = CEX_AXIS, side = 2)
-  axis(side, at = ax$ticks, las = 1, cex.axis = cex)
 
 ### a panel letter in the margin, where it cannot land on a legend
 panel_tag <- function(tag, cex = CEX_TAG)
@@ -95,7 +82,7 @@ panel_tag <- function(tag, cex = CEX_TAG)
 
 
 
-################### Scaffold order and cumulative positions ###################
+### Scaffold order and cumulative positions
 
 key <- read.csv(KEY_CSV, stringsAsFactors = FALSE)
 key <- key[key$analysed %in% c(TRUE, "TRUE"), ]
@@ -107,7 +94,7 @@ GENOME <- sum(as.numeric(key$length_bp))
 cat("chromosomes:", nrow(key), "| genome:", format(GENOME, big.mark = ","), "bp\n")
 
 
-################### Load and recompute the windows ############################
+### Load and recompute the windows
 
 read_stat <- function(contrast, stat) {
   f <- file.path(PAPER, sprintf("pixy_%s_%s_%s.csv", contrast, WINDOW, stat))
@@ -116,12 +103,12 @@ read_stat <- function(contrast, stat) {
   d <- d[d$chromosome %in% key$accession, ]
   
   if (stat == "fst") {
-    ### the sum of the components, not the mean of per-window ratios
-    ### Weir and Cockerham estimates go negative when the between-group
-    ### component is smaller than sampling noise, which is an estimate of zero
-    ### differentiation rather than a meaningful negative value. They are set to
-    ### zero rather than dropped, since dropping them would leave only the upper
-    ### tail and raise the apparent genome-wide level.
+    ### F_ST for each window from that window's Weir and Cockerham components.
+    ### Estimates go negative when the between-group component is smaller than
+    ### sampling noise, which is an estimate of zero differentiation rather than
+    ### a meaningful negative value. They are drawn at zero rather than dropped,
+    ### so the plotted windows are not limited to the upper tail. The
+    ### genome-wide value is computed from the unclipped components.
     den <- d$wc_fst_a + d$wc_fst_b + d$wc_fst_c
     d$value <- ifelse(den > 0 & d$no_snps >= MIN_SNPS, d$wc_fst_a / den, NA)
     d$value <- pmax(d$value, 0)
@@ -161,16 +148,13 @@ for (cn in CONTRASTS) for (st in c("fst", "dxy")) {
 }
 
 
-################### Panels ####################################################
+### Panels
 
 manhattan <- function(d, stat, label, cex_lab = CEX_LAB, cex_axis = CEX_AXIS,
                       show_chr = TRUE) {
   gw <- genome_value(d, stat)
   ax <- nice_axis(c(0, quantile(d$value, 0.9995, na.rm = TRUE)))
   yl <- ax$lim
-  ### R shrinks par("cex") to 0.66 inside a multi-panel layout, so every size
-  ### set below would be multiplied by that in the combined figure and not in
-  ### the standalone panels. Fixing it at 1 makes the sizes mean what they say.
   panel(c(if (show_chr) 4.4 else 2.2, 5.6, 2.2, 3.6), c(3.6, 0.7, 0))
   plot(NA, xlim = c(0, GENOME), ylim = yl, xaxt = "n", las = 1, bty = "l",
        xlab = "", ylab = stat_expr(stat),
@@ -194,7 +178,7 @@ manhattan <- function(d, stat, label, cex_lab = CEX_LAB, cex_axis = CEX_AXIS,
 }
 
 
-################### The figure ################################################
+### The figure
 
 save_fig(file.path(FIG_DIR, sprintf("quino_divergence_manhattan_%s", WINDOW)),
          16.5, 9.4, function() {
@@ -219,15 +203,15 @@ for (cn in CONTRASTS) for (st in c("fst", "dxy")) {
 }
 
 
-################### Numbers behind the figure #################################
+### Numbers behind the figure
 
 cat("\n=== genome-wide values, summed components ===\n")
 for (cn in CONTRASTS) for (st in c("fst", "dxy"))
   cat(sprintf("%-34s %-4s %.5f\n", cn$label, stat_lab(st),
               genome_value(DAT[[paste(cn$key, st)]], st)))
 
-### the most differentiated windows in each contrast, which is what a reader
-### will ask about when they see a peak
+### the most differentiated windows in each contrast, so a peak in the figure
+### can be matched to its window
 cat("\n=== top ten windows by F_ST ===\n")
 for (cn in CONTRASTS) {
   d <- DAT[[paste(cn$key, "fst")]]

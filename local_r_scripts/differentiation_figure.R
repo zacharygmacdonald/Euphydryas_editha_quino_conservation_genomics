@@ -1,10 +1,9 @@
 ### Author: Zachary G. MacDonald (zmacdona@ucr.edu)
-### Claude (Anthropic) was used to standardize and format this script.
 
 ### Results figure for the differentiation analysis: what explains how
 ### genetically different two butterflies are.
 ###
-### Three panels, each answering one question a talk asks in order.
+### Three panels:
 ###
 ###   a  Does difference grow with distance? Every pair of butterflies, with
 ###      the fitted relationship. This is isolation by distance.
@@ -19,8 +18,10 @@
 ### distance first, panel b would mostly redraw panel a.
 ###
 ### Points are pairs of individuals, so they are not independent, and the
-### lines are drawn from the MLPE models rather than fitted here. The
-### statistics come from the MLPE script; this only draws them.
+### lines are drawn from MLPE models rather than from ordinary regressions.
+### The models are refitted here with the same structure as in
+### mlpe_landscape_models.R, and the variance partition is read from that
+### script's output.
 
 required.pkg <- c("lme4", "Matrix")
 pkgs.not.installed <- required.pkg[!sapply(required.pkg, function(p) require(p, character.only=T))]
@@ -33,15 +34,15 @@ DATA <- Sys.getenv("QUINO_DATA", ".")
 setwd(DATA)
 
 PAIRS_CSV <- "Euphydryas/quino/results/quino_MLPE_pairs.csv"
-VP_XLSX   <- "Euphydryas/quino/results/quino_MLPE_tables.xlsx"   ### only for reference
 ### every figure this script writes goes in its own subfolder, so the outputs
 ### of each script stay together
 FIG_DIR   <- "Euphydryas/quino/figures/differentiation"
 PANEL_DIR <- file.path(FIG_DIR, "panels")
 dir.create(FIG_DIR, showWarnings = FALSE, recursive = TRUE)
 
-### The variance partition, read from the CSV the MLPE script writes alongside
-### sheet S9 of the workbook: the two-set partition of distance and environment.
+### The variance partition, read from quino_MLPE_variance_partition.csv,
+### written by mlpe_landscape_models.R: the two-set partition of distance and
+### environment.
 VP_CSV <- "Euphydryas/quino/results/quino_MLPE_variance_partition.csv"
 stopifnot(file.exists(VP_CSV))
 vp_tab <- read.csv(VP_CSV, stringsAsFactors = FALSE)
@@ -53,16 +54,13 @@ VP <- c("Distance"    = vp_get("distance alone"),
         "Shared"      = vp_get("shared by distance and environment"))
 cat("variance partition:", paste(names(VP), round(VP, 4), collapse = ", "), "\n")
 
-### Points are coloured by how different the two sites are in elevation, in
-### four classes. Elevation explained nothing once distance and climate were
-### accounted for, so the colours should show no pattern in either panel:
-### the absence of a gradient is the result. The bars stay grey, since they
-### are shares of one quantity and colour would say nothing about them.
-### The points are coloured by the difference in elevation between two sites,
-### which is a magnitude rather than a position, so the warm to cool ramp used
-### elsewhere for elevation itself would be misleading here: there is no cool
-### end to a difference. A single-hue sequential ramp, pale for small
-### differences and dark for large, reads as "more" without implying direction.
+### Points are coloured by the difference in elevation between the two sites,
+### in four classes, so any pattern by elevation difference is visible in
+### either panel. A difference is a magnitude rather than a position, so the
+### warm to cool ramp used elsewhere for elevation itself would be misleading
+### here; a single-hue sequential ramp, pale for small differences and dark for
+### large, shows magnitude without implying direction. The bars stay grey,
+### since they are shares of one quantity.
 ELEV_BREAKS <- c(0, 200, 500, 1000, Inf)
 ELEV_LABS   <- c("< 200", "200 to 500", "500 to 1000", "> 1000")
 ELEV_COLS   <- c("#D9E3EC", "#9CB7CE", "#5B7C99", "#2C4A63")
@@ -86,7 +84,7 @@ elev_legend <- function(where = "topleft", cex = 1.2) {
 
 
 ################################################################################
-### THE MLPE FITS THE LINES COME FROM
+### The MLPE fits the lines come from
 ###
 ### Same model as the analysis: each individual is a random effect and every
 ### pair carries the random effects of both its members.
@@ -108,14 +106,12 @@ mlpe <- function(X) {
 }
 
 ### the straight-line model, used only for the kilometre equivalence printed in
-### panel b: a fixed number of kilometres per degree needs distance in
-### kilometres, not on the log-like resistance scale
+### panel b: a fixed number of kilometers per degree needs distance in
+### kilometers, not on the log-like resistance scale
 m_km <- mlpe(data.frame(km = pw$geo_km, temp = pw$env_temp_summer))
 cf_km <- lme4::fixef(m_km)
-### both coefficients are per unit here, since this script does not scale its
-### predictors, so the equivalence is the plain ratio. Dividing by the standard
-### deviations as well, which is right when the predictors are standardised,
-### inflates it roughly fiftyfold.
+### the predictors are not standardised here, so both coefficients are per
+### unit and the equivalence is their plain ratio
 KM_PER_DEG <- unname(cf_km["temp"] / cf_km["km"])
 cat(sprintf("1 degree C of summer temperature = %.1f km\n", KM_PER_DEG))
 
@@ -130,20 +126,20 @@ cf_d <- lme4::fixef(m_d); cf_dt <- lme4::fixef(m_dt)
 ### random effects: MLPE gives every butterfly its own offset, so part of any
 ### pair's distance is "these two are generally distant from everyone", which
 ### the fitted temperature slope does not describe. Leaving that in the points
-### while removing it from the slope is what made the cloud look steeper and
-### fatter than the line.
+### while removing it from the slope would make the cloud steeper and wider
+### than the line.
 re_dt <- lme4::ranef(m_dt)$grp[, 1]
 pw$re_pair <- re_dt[pw$i] + re_dt[pw$j]
 pw$resid_d <- pw$gen - cf_dt["distance"] * (pw$cs_flat - mean(pw$cs_flat)) - pw$re_pair
 cat(sprintf("individual random effects span %.4f to %.4f, %.0f%% of the spread in genetic distance\n",
             min(re_dt), max(re_dt), 100 * sd(pw$re_pair) / sd(pw$gen)))
 
-### Panel a draws its line against kilometres while the model is fitted on
+### Panel a draws its line against kilometers while the model is fitted on
 ### resistance, and the two are not perfectly monotone: a slightly more distant
-### pair can have slightly lower resistance, which made a line drawn through
-### ordered pairs zigzag. Resistance on a uniform surface rises with the log of
-### distance, closely enough here to describe the relationship (R2 below), so
-### the curve is drawn through that fit instead.
+### pair can have slightly lower resistance, so a line drawn through ordered
+### pairs would zigzag. Resistance on a uniform surface rises with the log of
+### distance, closely enough to describe the relationship (R2 printed below),
+### so the curve is drawn through that fit instead.
 ### pairs from the same site sit at zero distance, which has no logarithm, so
 ### the fit uses the between-site pairs; the curve is drawn over their range
 btw <- pw[pw$geo_km > 0, ]
@@ -159,7 +155,7 @@ SCRIPT_DIR <- local({
 source(file.path(Sys.getenv("SCRIPT_DIR", SCRIPT_DIR), "figure_common.R"))
 
 ################################################################################
-### PANELS
+### Panels
 ###
 ### Every panel fixes par("cex") at 1, because R drops it to 0.66 inside a
 ### layout with three columns and the sizes below would otherwise render
@@ -176,9 +172,10 @@ XLAB_LINE <- 2.9
 
 ### Panels a and b share one y range so they can be read against each other,
 ### and both run high enough to leave the top left corner clear for the panel
-### letter. Panel c runs to 25% for the same reason.
+### letter.
 YLIM_AB <- c(0.140, 0.175)
 ### panel c runs to the next 5% above the tallest bar plus room for its label
+### and the panel letter
 YLIM_C  <- c(0, 5 * ceiling(max(VP) * 100 * 1.15 / 5))
 
 ### the panel letter, in the top left corner of the plot region, as in the
@@ -205,9 +202,9 @@ panel_a <- function() {
   lines(xs, cf_d["(Intercept)"] + cf_d["distance"] * rs, lwd = 3.4, col = "grey15")
 }
 
-### the residuals in bins of temperature difference, which is where a reader
-### actually reads the trend: 1,711 overlapping points cannot show a slope, and
-### bins expose curvature that a straight line would hide
+### the residuals in bins of temperature difference, which show the trend:
+### the overlapping points of every pair cannot show a slope, and bins expose
+### curvature that a straight line would hide
 NBIN <- 10
 bin_means <- function() {
   br <- quantile(pw$env_temp_summer, seq(0, 1, length.out = NBIN + 1))

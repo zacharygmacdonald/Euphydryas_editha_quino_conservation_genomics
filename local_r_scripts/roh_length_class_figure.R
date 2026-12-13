@@ -1,27 +1,27 @@
 ### Author: Zachary G. MacDonald (zmacdona@ucr.edu)
-### Claude (Anthropic) was used to standardize and format this script.
 
 ### Where the inbreeding sits, by run length.
 ###
 ### The summary F_ROH in the diversity figure is one number per individual and
-### hides the thing that matters for this paper: whether the autozygosity is in
-### long runs, which means recent common ancestry, or short ones, which mean
-### sustained small population size over many generations. Recombination
-### shortens runs each generation, so length dates the ancestry.
+### does not show whether the autozygosity is in long runs, which mean recent
+### common ancestry, or short ones, which mean sustained small population size
+### over many generations. Recombination shortens runs each generation, so
+### length dates the ancestry.
 ###
-### Two panels, because the classes differ by orders of magnitude and one
-### scale cannot show both.
+### Two panels:
 ###
-###   a  The mean genome fraction in runs of each length class, per group.
-###   b  The number of runs of 100 kb or more per individual, which is what
-###      the upper classes amount to once counted rather than summed.
+###   a  The mean genome fraction in runs of each length class, per group, on a
+###      log axis, since the classes differ by orders of magnitude.
+###   b  The number of runs of 100 kb or more per individual.
 ###
-### Runs are classified as 100 to 500 kb, 500 kb to 1 Mb and above 1 Mb, as in
+### Runs are classified as 100 to 500 kb, 500 kb to 1 Mb, and above 1 Mb, as in
 ### the methods. Runs shorter than 100 kb are not ROH under the definition used
-### for F_ROH (MacDonald et al. 2025a) and are dropped before classification.
-
-required.pkg <- c()
-if (length(required.pkg)) lapply(required.pkg, library, character.only = TRUE)
+### for F_ROH (MacDonald et al. 2025a) and are dropped before classification,
+### as are runs of quality below MINQUAL, the cutoff runs_of_homozygosity.sh
+### applies. The F_ROH denominator is the length of the analysed autosomes,
+### read from scaffold_key.csv. The classes sum to the F_ROH column of the
+### metadata, and the script stops if they do not, so this figure and Figure 2d
+### use the same runs.
 
 ### The folder holding the analysis tree that the paths below are relative to.
 ### Set QUINO_DATA to that folder, or run with it as the working directory.
@@ -31,25 +31,24 @@ setwd(DATA)
 PAPER     <- "Euphydryas/quino/data/paper_data"
 IND_CSV   <- file.path(PAPER, "metadata_individuals.csv")
 RUNS_CSV  <- file.path(PAPER, "roh_runs.csv")
+KEY_CSV   <- file.path(PAPER, "scaffold_key.csv")
 FIG_DIR   <- "Euphydryas/quino/figures/diversity"
 PANEL_DIR <- file.path(FIG_DIR, "panels")
 RES_DIR   <- "Euphydryas/quino/results"
 
-### the autosomal span the methods use as the F_ROH denominator
-AUTOSOME_BP <- 576167126
+MINQUAL <- as.numeric(Sys.getenv("MINQUAL", "30"))   ### minimum run quality
 
 GROUPS <- c("Riverside", "San Diego", "Riverside Low", "Riverside High")
 MIN_ROH <- 1e5      ### minimum ROH length, bp
 BREAKS <- c(1e5, 5e5, 1e6, Inf)
 CLASS  <- c("100 to 500 kb", "500 kb to 1 Mb", "> 1 Mb")
-### one ramp, light for the short runs and dark for the long, so the eye reads
-### length as depth of shade rather than as hue
+### light for the short runs and dark for the long
 FILL   <- c("#C9A227", "#B5651D", "#8C3B1E")
 
 RAMP <- colorRampPalette(c("#C57B57", "#E0C097", "#A9B7C0", "#5B7C99"))
 NCOL <- 100
 
-for (f in c(IND_CSV, RUNS_CSV)) if (!file.exists(f)) stop("missing input: ", f)
+for (f in c(IND_CSV, RUNS_CSV, KEY_CSV)) if (!file.exists(f)) stop("missing input: ", f)
 dir.create(FIG_DIR,   showWarnings = FALSE, recursive = TRUE)
 dir.create(PANEL_DIR, showWarnings = FALSE, recursive = TRUE)
 dir.create(RES_DIR,   showWarnings = FALSE, recursive = TRUE)
@@ -63,10 +62,13 @@ SCRIPT_DIR <- local({
 source(file.path(Sys.getenv("SCRIPT_DIR", SCRIPT_DIR), "figure_common.R"))
 
 
-################### Load and classify #########################################
+### Load and classify
 
 ind <- read.csv(IND_CSV,  stringsAsFactors = FALSE)
 run <- read.csv(RUNS_CSV, stringsAsFactors = FALSE)
+key <- read.csv(KEY_CSV, stringsAsFactors = FALSE)
+AUTOSOME_BP <- sum(key$length_bp[key$analysed %in% c(TRUE, "TRUE")])
+if (!AUTOSOME_BP) stop("no analysed scaffolds in ", KEY_CSV)
 if ("location_ID.x" %in% names(ind)) names(ind)[names(ind) == "location_ID.x"] <- "location_ID"
 ind$county <- ifelse(ind$county %in% c("SanDiego", "San Diego"), "San Diego", "Riverside")
 
@@ -77,7 +79,7 @@ members <- list(
   "Riverside High" = ind$sample[ind$county == "Riverside" & ind$elevation_group == "High"])
 cat("group sizes:\n"); print(sapply(members, length))
 
-run <- run[run$sample %in% ind$sample & run$length_bp >= MIN_ROH, ]
+run <- run[run$sample %in% ind$sample & run$length_bp >= MIN_ROH & run$quality >= MINQUAL, ]
 run$class <- cut(run$length_bp, breaks = BREAKS, labels = CLASS, right = FALSE)
 cat("\nROH (>= 100 kb) per length class, all individuals:\n"); print(table(run$class))
 
@@ -90,6 +92,9 @@ frac <- function(samples) {
   })
 }
 M <- sapply(GROUPS, function(g) frac(members[[g]]))
+froh <- sapply(ind$sample, function(s) sum(run$length_bp[run$sample == s])) / AUTOSOME_BP
+if (max(abs(froh - ind$F_ROH)) > 1e-6)
+  stop("runs >= 100 kb do not sum to the F_ROH column of the metadata; check MINQUAL")
 rownames(M) <- CLASS
 
 ### runs of 100 kb or more per individual
@@ -103,9 +108,9 @@ cat("\nruns of 100 kb or more, mean per individual:\n")
 print(round(sapply(LONG, mean), 2))
 
 
-################### Panels ####################################################
+### Panels
 
-### individuals coloured by elevation, as in every other figure
+### individuals coloured by elevation, as in the other figures
 elev_rng <- range(ind$elev_m)
 pal      <- RAMP(NCOL)
 pal_of   <- function(z) pal[pmax(1, pmin(NCOL, ceiling(
@@ -117,11 +122,9 @@ group_axis <- function(x) {
        srt = 30, adj = 1, xpd = TRUE, cex = 1.5)
 }
 
-### Grouped bars on a log axis, not stacked. The classes differ by three
-### orders of magnitude, so a stack shows one colour and hides the other three,
-### which is the opposite of the point: the figure exists to show where the
-### autozygosity sits. Zero values cannot go on a log axis and are drawn as a
-### tick at the axis floor instead.
+### Grouped bars on a log axis, not stacked. The classes can differ by orders
+### of magnitude, so a stack would show one colour and hide the others. Zero
+### values cannot go on a log axis and are drawn at the axis floor instead.
 panel_stack <- function(tag = "") {
   par(mar = c(6.0, 6.6, 2.0, 1.0), mgp = c(4.4, 0.9, 0), cex = 1)
   M2 <- M
@@ -143,8 +146,8 @@ panel_stack <- function(tag = "") {
        cex = 2.4, adj = c(0, 1))
 }
 
-### the long runs counted rather than summed, since at the scale of panel a
-### they cannot be seen at all
+### runs of 100 kb or more counted per individual, one point per individual
+### and a bar at the group mean
 panel_long <- function(tag = "") {
   par(mar = c(6.0, 6.6, 2.0, 1.0), mgp = c(4.4, 0.9, 0), cex = 1)
   x  <- seq_along(GROUPS)
@@ -182,7 +185,7 @@ colour_bar <- function(cex_axis = 1.1, cex_lab = 1.15) {
 }
 
 
-################### The figure ################################################
+### The figure
 
 save_fig(file.path(FIG_DIR, "quino_roh_length"), 13.5, 6.0, function() {
   layout(matrix(c(1, 2, 3), nrow = 1), widths = c(1, 1, 0.22))
@@ -199,7 +202,7 @@ save_fig(file.path(PANEL_DIR, "quino_roh_long"), 7.2, 5.4, function() {
 })
 
 
-################### Numbers behind the figure #################################
+### Numbers behind the figure
 
 out <- data.frame(group = rep(GROUPS, each = length(CLASS)),
                   class = rep(CLASS, times = length(GROUPS)),

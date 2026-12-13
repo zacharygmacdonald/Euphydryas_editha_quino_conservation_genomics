@@ -1,11 +1,5 @@
 ### Author: Zachary G. MacDonald (zmacdona@ucr.edu)
-### Claude (Anthropic) was used to standardize and format this script.
 
-### List of required packages
-required.pkg <- c()
-if (length(required.pkg)) lapply(required.pkg, library, character.only = TRUE)
-
-### Set wd
 ### The folder holding the analysis tree that the paths below are relative to.
 ### Set QUINO_DATA to that folder, or run with it as the working directory.
 DATA <- Sys.getenv("QUINO_DATA", ".")
@@ -49,7 +43,7 @@ pretty_var <- function(x) {
 }
 
 
-################### Load ######################################################
+### Load
 
 st  <- read.csv(SITE_CSV,  stringsAsFactors = FALSE)
 bp  <- read.csv(BIPLOT,    stringsAsFactors = FALSE)
@@ -67,7 +61,7 @@ bp$label  <- pretty_var(bp$variable)
 cat("individuals in the ordination:", nrow(st), "\n")
 
 
-################### Panel #######################################################
+### Panel
 
 panel_a <- function(cex_lab = 1.35, cex_axis = 1.1) {
   par(mar = c(5.0, 5.4, 1.4, 1.2), mgp = c(3.2, 0.8, 0))
@@ -96,7 +90,7 @@ panel_a <- function(cex_lab = 1.35, cex_axis = 1.1) {
        cex = cex_axis * 0.9, col = "grey20")
 }
 
-################### The figure ################################################
+### The figure
 
 save_fig(file.path(FIG_DIR, "quino_gea_rda"), 7.0, 6.6, panel_a)
 

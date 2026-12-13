@@ -1,12 +1,11 @@
 ### Author: Zachary G. MacDonald (zmacdona@ucr.edu)
-### Claude (Anthropic) was used to standardize and format this script.
 
 ### Isolation by distance (IBD), resistance (IBR), and environment (IBE) for
 ### Quino, compared with maximum likelihood population effects (MLPE) models.
 ###
 ### Each model regresses pairwise genetic distance between individuals on one
 ### pairwise predictor. Pairs are not independent, since every individual
-### appears in 58 of them, so MLPE gives each individual a random effect and
+### appears in n - 1 of them, so MLPE gives each individual a random effect and
 ### lets every pair carry the random effects of both its members. This is the
 ### parameterisation of Clarke et al. (2002) as implemented in ResistanceGA's
 ### MLPE.lmm: build the model with lme4, then replace its random-effect design
@@ -15,13 +14,13 @@
 ### since no optimisation is being done and the package's dependencies are
 ### heavy; the fitting is the same.
 ###
-### PREDICTORS
+### Predictors
 ###   IBD  straight-line geographic distance between localities, km
 ###   IBR  Circuitscape resistance distance on each of the 13 surfaces,
 ###        including the flat surface, which is the resistance analogue of IBD
-###   IBE  absolute difference between localities in each of the seven
-###        environmental variables used in the GEA, alone and together with
-###        distance (see THE MODEL SET below for why both)
+###   IBE  absolute difference between localities in each environmental
+###        variable in ENV_VARS (the GEA variables plus elevation), alone and
+###        together with distance
 ### Each predictor is standardised, so its coefficient is the change in
 ### genetic distance per standard deviation and coefficients are comparable
 ### across models.
@@ -31,16 +30,16 @@
 ### effects. Every model uses the same response, the same pairs, and the same
 ### random-effect structure, so AIC compares them directly.
 ###
-### PAIRS WITHIN A SITE ARE KEPT. Individuals at the same site, including the
-### Q12 and Q24 pairs, which fall in the same 300 m cell, have zero distance,
+### Pairs within a site are kept. Individuals at the same site, including
+### those at localities that fall in the same 300 m cell, have zero distance,
 ### zero resistance, and zero environmental difference between them. They are
 ### the pairs that fix the expected genetic distance at separation zero. Every
 ### model uses the same pairs, which is what AIC requires; see WITHIN_SITE
 ### below for dropping them instead.
 ###
-### A LIMITATION. MLPE accounts for pairs sharing an individual, not for
-### individuals sharing a locality. With one to four individuals per locality
-### this is modest, but a locality-level analysis is the check if a result
+### A limitation: MLPE accounts for pairs sharing an individual, not for
+### individuals sharing a locality. With few individuals per locality this
+### is modest, but a locality-level analysis is the check if a result
 ### hinges on it.
 
 required.pkg <- c("lme4", "Matrix", "openxlsx")
@@ -53,15 +52,32 @@ lapply(required.pkg, library, character.only = TRUE)
 DATA <- Sys.getenv("QUINO_DATA", ".")
 setwd(DATA)
 
-IN_DIR   <- "Euphydryas/quino/data/mlpe_inputs"
-CS_DIR   <- "Euphydryas/quino/circuitscape"   ### resistance surfaces and Circuitscape output, from the species distribution modelling
-RES_DIR  <- "Euphydryas/quino/results"
+IN_DIR   <- Sys.getenv("MLPE_IN_DIR", "Euphydryas/quino/data/mlpe_inputs")
+### Resistance surfaces and Circuitscape output from the species distribution
+### modeling: the *_resistances_3columns.out files and site_nodes.csv are read
+### directly.
+CS_DIR  <- Sys.getenv("MLPE_CS_DIR", "Euphydryas/quino/circuitscape")
+RES_DIR  <- Sys.getenv("MLPE_RES_DIR", "Euphydryas/quino/results")
+
+### How many random-effect variances enter the denominator of marginal R2.
+### Each pair carries two individual random effects, one per member, each with
+### variance sigma2, so the variance of a pair's random part is 2 * sigma2.
+### The default, 2, counts both, so the denominator is the total variance of a
+### pairwise distance and R2 is the share of that variance the fixed effects
+### explain. Counting sigma2 once (1), as MuMIn's r.squaredGLMM does when
+### ResistanceGA applies it to MLPE models, leaves half the random-effect
+### variance out of the denominator and overstates R2. Set R2_RE_COUNT=1 to
+### compare with published MLPE studies that used that convention. AIC,
+### log-likelihood, coefficients, and t values do not depend on this setting.
+R2_RE_COUNT <- as.integer(Sys.getenv("R2_RE_COUNT", "2"))
+if (!R2_RE_COUNT %in% 1:2) stop("R2_RE_COUNT must be 1 or 2")
 
 G_CSV    <- file.path(IN_DIR, "quino_ibd_matrix.csv")
 IND_CSV  <- file.path(IN_DIR, "individual_locality.csv")
 ENV_CSV  <- file.path(IN_DIR, "locality_environment.csv")
-ELEV_TSV <- Sys.getenv("QUINO_ELEV", "Euphydryas/quino/data/quino_elevations.tsv")   ### location_ID and elevation in m; the same values as
-   ### inputs/locality_elevations.tsv in this repository
+### location_ID and elevation in m; the same values as
+### inputs/locality_elevations.tsv in this repository
+ELEV_TSV <- Sys.getenv("QUINO_ELEV", "Euphydryas/quino/data/quino_elevations.tsv")
 NODE_CSV <- file.path(CS_DIR, "surfaces", "site_nodes.csv")
 CS_OUT   <- file.path(CS_DIR, "out")
 
@@ -77,7 +93,7 @@ dir.create(RES_DIR, showWarnings = FALSE, recursive = TRUE)
 
 
 ################################################################################
-### LOAD AND CHECK INPUTS
+### Load and check inputs
 ################################################################################
 
 G <- as.matrix(read.csv(G_CSV, row.names = 1, check.names = FALSE))
@@ -89,8 +105,8 @@ N_IND <- nrow(G)
 cat("genetic distance matrix:", N_IND, "individuals, range",
     round(min(G[lower.tri(G)]), 4), "to", round(max(G), 4), "\n")
 
-### individual_locality.csv has a circuitscape_node column left as PENDING;
-### nodes are taken from site_nodes.csv instead
+### The circuitscape_node column of individual_locality.csv is not used;
+### nodes are taken from site_nodes.csv
 ind <- read.csv(IND_CSV, stringsAsFactors = FALSE)
 stopifnot(identical(ind$sample, rownames(G)))
 
@@ -112,7 +128,7 @@ if (any(is.na(m_node)))
 ind$node <- nodes$node[m_node]
 
 ### Geographic distance uses the node coordinates, which are in the same
-### projected coordinate system as the surfaces, in metres
+### projected coordinate system as the surfaces, in meters
 ind$x <- nodes$x[m_node]
 ind$y <- nodes$y[m_node]
 
@@ -129,7 +145,7 @@ if (length(shared)) cat("localities sharing a node:", paste(shared, collapse = "
 
 
 ################################################################################
-### CIRCUITSCAPE RESISTANCE DISTANCES
+### Circuitscape resistance distances
 ###
 ### Each *_resistances_3columns.out lists node, node, resistance for every pair
 ### of nodes. Circuitscape writes -1 for a pair it could not solve, so any
@@ -138,8 +154,7 @@ if (length(shared)) cat("localities sharing a node:", paste(shared, collapse = "
 
 cs_files <- list.files(CS_OUT, pattern = "_resistances_3columns\\.out$", full.names = TRUE)
 if (!length(cs_files))
-  stop("no Circuitscape outputs found in ", CS_OUT,
-       ". If the folder is in iCloud, right-click it and choose Download Now.")
+  stop("no Circuitscape outputs found in ", CS_OUT)
 
 read_cs <- function(f) {
   d <- read.table(f, col.names = c("a", "b", "r"))
@@ -158,7 +173,7 @@ cat("resistance surfaces read:", length(CS), "\n  ", paste(names(CS), collapse =
 
 
 ################################################################################
-### PAIRWISE TABLE
+### Pairwise table
 ################################################################################
 
 lt <- which(lower.tri(G), arr.ind = TRUE)
@@ -170,9 +185,7 @@ pairs$node_j <- ind$node[pairs$j]
 ### zero distance, zero resistance, zero environmental difference. They are
 ### kept, because they carry the expected genetic distance between two
 ### individuals separated by nothing, which is where the fitted line starts.
-### They can be dropped by setting WITHIN_SITE to FALSE; that lowers the
-### marginal R-squared of every model by about 0.06 but leaves the
-### environmental result unchanged, so nothing here depends on the choice.
+### They can be dropped by setting WITHIN_SITE to FALSE.
 WITHIN_SITE <- TRUE
 
 n_all <- nrow(pairs)
@@ -197,7 +210,6 @@ for (v in ENV_VARS) {
   pairs[[paste0("env_", v)]] <- abs(ev[pairs$i] - ev[pairs$j])
 }
 
-write.csv(pairs, file.path(RES_DIR, "quino_MLPE_pairs.csv"), row.names = FALSE)
 
 
 ################################################################################
@@ -247,13 +259,15 @@ mlpe <- function(y, a, b, X = NULL) {
 }
 
 ### Marginal R-squared, the share of variance explained by the fixed effects,
-### in the Nakagawa and Schielzeth form that ResistanceGA reports through MuMIn
+### in the Nakagawa and Schielzeth form, with the individual random-effect
+### variance counted R2_RE_COUNT times (see R2_RE_COUNT above)
 r2m <- function(m) {
   vf <- var(as.vector(lme4::getME(m, "X") %*% lme4::fixef(m)))
   vr <- as.numeric(lme4::VarCorr(m)$grp)
   ve <- sigma(m)^2
-  vf / (vf + vr + ve)
+  vf / (vf + R2_RE_COUNT * vr + ve)
 }
+cat("marginal R2 counts the individual random-effect variance", R2_RE_COUNT, "time(s)\n")
 
 fit_ind <- function(X) mlpe(pairs$gen, pairs$i, pairs$j, X)
 
@@ -276,7 +290,7 @@ cat("\ncounty pairs: ", sum(pairs$diff_county == 0), "within a county,",
 
 
 ################################################################################
-### PART 1. SINGLE HYPOTHESES
+### Single hypotheses
 ###
 ### Each hypothesis alone: IBD, each resistance surface, each environmental
 ### variable. These rank the hypotheses, but a single environment model cannot
@@ -293,7 +307,7 @@ specs <- c(
            paste0("IBE_", ENV_VARS))
 )
 
-cat("\nPART 1: fitting", length(specs), "single-hypothesis models\n")
+cat("\nfitting", length(specs), "single-hypothesis models\n")
 fits <- lapply(specs, fit_ind)
 
 tab <- do.call(rbind, lapply(names(fits), function(nm) {
@@ -325,204 +339,11 @@ write.csv(round(cm, 3), file.path(RES_DIR, "quino_MLPE_predictor_correlations.cs
 
 
 ################################################################################
-### PART 2. THE COUNTY TEST
+### The county test and multivariable environment models
 ###
-### Riverside and San Diego differ in climate and are also genetically
-### distinct, separated by a 75 km gap with no sampled sites. If the genetic
-### break between counties is sharper than distance predicts, any variable that
-### differs between counties will absorb it and look like an environmental
-### effect. So each environmental variable is tested three ways:
-###   a. distance + environment, against distance alone
-###   b. distance + county + environment, against distance + county
-###   c. Riverside pairs only, distance + environment against distance alone,
-###      where the county split cannot contribute at all
-### An environmental effect that holds in b and c is not the county split.
-### Conditioning on county is conservative: where climate genuinely differs
-### between counties, part of a real environmental effect is credited to
-### county instead.
-################################################################################
-
-m_d   <- fit_ind(data.frame(distance = flat))
-m_dc  <- fit_ind(data.frame(distance = flat, county = pairs$diff_county))
-cat("\n=== does the county split add to distance? ===\n")
-cat(sprintf("distance alone         AIC %.1f  R2m %.3f\n", AIC(m_d),  r2m(m_d)))
-cat(sprintf("distance + county      AIC %.1f  R2m %.3f  (dAIC %.2f, county beta %.3g, t %.2f)\n",
-            AIC(m_dc), r2m(m_dc), AIC(m_dc) - AIC(m_d),
-            coef_row(m_dc, "county")[["beta"]], coef_row(m_dc, "county")[["t"]]))
-
-### Riverside only: individuals and pairs within Riverside
-riv <- ind$county[pairs$i] == "Riverside" & ind$county[pairs$j] == "Riverside"
-pr  <- pairs[riv, ]
-fit_riv <- function(X) mlpe(pr$gen, pr$i, pr$j, X)
-m_riv_d <- fit_riv(data.frame(distance = pr$cs_flat))
-cat(sprintf("\nRiverside only: %d pairs among %d individuals\n",
-            nrow(pr), length(unique(c(pr$i, pr$j)))))
-
-county_test <- do.call(rbind, lapply(ENV_VARS, function(v) {
-  e  <- pairs[[paste0("env_", v)]]
-  ma <- fit_ind(data.frame(distance = flat, environment = e))
-  mb <- fit_ind(data.frame(distance = flat, county = pairs$diff_county, environment = e))
-  mc <- fit_riv(data.frame(distance = pr$cs_flat, environment = pr[[paste0("env_", v)]]))
-  data.frame(variable            = v,
-             a_dAIC_vs_distance  = AIC(ma) - AIC(m_d),
-             a_env_t             = coef_row(ma, "environment")[["t"]],
-             b_dAIC_vs_dist_cty  = AIC(mb) - AIC(m_dc),
-             b_env_t             = coef_row(mb, "environment")[["t"]],
-             c_riv_dAIC          = AIC(mc) - AIC(m_riv_d),
-             c_riv_env_t         = coef_row(mc, "environment")[["t"]],
-             stringsAsFactors = FALSE)
-}))
-county_test <- county_test[order(county_test$b_dAIC_vs_dist_cty), ]
-write.csv(county_test, file.path(RES_DIR, "quino_MLPE_county_test.csv"), row.names = FALSE)
-
-cat("\n=== environment beyond distance, without and with the county split ===\n")
-cat("(dAIC below zero favours adding the environmental variable)\n")
-print(transform(county_test,
-                a_dAIC_vs_distance = round(a_dAIC_vs_distance, 1), a_env_t = round(a_env_t, 2),
-                b_dAIC_vs_dist_cty = round(b_dAIC_vs_dist_cty, 1), b_env_t = round(b_env_t, 2),
-                c_riv_dAIC = round(c_riv_dAIC, 1), c_riv_env_t = round(c_riv_env_t, 2)),
-      row.names = FALSE)
-
-
-################################################################################
-### PART 3. WHICH COMBINATION OF ENVIRONMENTAL VARIABLES?
-###
-### Every subset of the seven variables is fitted on top of distance and the
-### county split, and ranked by AIC. Each variable's importance is the summed
-### AIC weight of the models containing it, which does not depend on a single
-### best model being clearly best.
-###
-### COLLINEARITY. Subsets containing any two variables whose pairwise
-### differences correlate beyond COR_MAX are not fitted, since correlated
-### predictors in one model split their effect unstably between them and can
-### reverse sign, as continentality did against distance.
-###
-### A WARNING ABOUT COMPLEXITY. Because the effective sample is smaller than
-### the number of pairs, AIC at the individual level rewards extra variables
-### too generously and will favour large subsets. The same subsets are
-### therefore also fitted at the level of Circuitscape nodes, 24 nodes and 276
-### node pairs, where the sample is closer to the true number of independent
-### units. A variable that matters should rank highly at both levels.
-################################################################################
-
-COR_MAX <- 0.7
-
-env_cor <- cor(pairs[, env_cols])
-dimnames(env_cor) <- list(ENV_VARS, ENV_VARS)
-cat("\n=== correlations among environmental differences ===\n")
-print(round(env_cor, 2))
-write.csv(round(env_cor, 3), file.path(RES_DIR, "quino_MLPE_environment_correlations.csv"))
-
-subsets <- unlist(lapply(0:length(ENV_VARS), function(k)
-  combn(ENV_VARS, k, simplify = FALSE)), recursive = FALSE)
-ok_subset <- sapply(subsets, function(s)
-  length(s) < 2 || max(abs(env_cor[s, s][upper.tri(env_cor[s, s])])) <= COR_MAX)
-cat(sprintf("\nsubsets: %d in total, %d excluded for |r| > %.1f, %d fitted\n",
-            length(subsets), sum(!ok_subset), COR_MAX, sum(ok_subset)))
-subsets <- subsets[ok_subset]
-
-run_subsets <- function(y, a, b, dist, cty, envtab, level) {
-  rows <- lapply(subsets, function(s) {
-    X <- data.frame(distance = dist, county = cty)
-    for (v in s) X[[v]] <- envtab[[v]]
-    m <- mlpe(y, a, b, X)
-    data.frame(level = level,
-               variables = if (length(s)) paste(s, collapse = " + ") else "(none)",
-               n_env = length(s), k = attr(logLik(m), "df"),
-               AIC = AIC(m), R2m = r2m(m), stringsAsFactors = FALSE)
-  })
-  out <- do.call(rbind, rows)
-  out$dAIC   <- out$AIC - min(out$AIC)
-  out$weight <- exp(-out$dAIC / 2) / sum(exp(-out$dAIC / 2))
-  out[order(out$AIC), ]
-}
-
-importance <- function(res) {
-  sapply(ENV_VARS, function(v)
-    sum(res$weight[sapply(strsplit(res$variables, " \\+ "), function(x) v %in% x)]))
-}
-
-### Individual level
-env_ind <- setNames(lapply(env_cols, function(cc) pairs[[cc]]), ENV_VARS)
-cat("\nfitting subsets at the individual level\n")
-sub_ind <- run_subsets(pairs$gen, pairs$i, pairs$j, flat, pairs$diff_county,
-                       env_ind, "individual")
-
-### Node level: genetic distance averaged over all individual pairs between
-### two nodes; predictors taken per node. Localities sharing a node must share
-### environmental values, which is checked.
-node_env <- do.call(rbind, lapply(sort(unique(ind$node)), function(nd) {
-  locs <- unique(ind$location_ID[ind$node == nd])
-  ev   <- env[match(locs, env$location_ID), ENV_VARS, drop = FALSE]
-  if (nrow(unique(ev)) > 1)
-    stop("localities sharing node ", nd, " differ in environment: ",
-         paste(locs, collapse = ", "))
-  data.frame(node = nd, county = unique(ind$county[ind$node == nd]), ev[1, , drop = FALSE])
-}))
-
-pairs$na <- pmin(pairs$node_i, pairs$node_j)
-pairs$nb <- pmax(pairs$node_i, pairs$node_j)
-### At the node level a pair of a node with itself would put the same node on
-### both sides of the random effect, so only distinct node pairs are kept here
-np <- aggregate(gen ~ na + nb, data = pairs[pairs$na != pairs$nb, ], FUN = mean)
-np$flat <- CS[["flat"]][cbind(np$na, np$nb)]
-np$diff_county <- as.numeric(node_env$county[match(np$na, node_env$node)] !=
-                               node_env$county[match(np$nb, node_env$node)])
-env_node <- setNames(lapply(ENV_VARS, function(v) {
-  ev <- node_env[[v]]
-  abs(ev[match(np$na, node_env$node)] - ev[match(np$nb, node_env$node)])
-}), ENV_VARS)
-cat(sprintf("node level: %d nodes, %d node pairs\n",
-            length(unique(c(np$na, np$nb))), nrow(np)))
-
-cat("fitting subsets at the node level\n")
-sub_node <- run_subsets(np$gen, np$na, np$nb, np$flat, np$diff_county,
-                        env_node, "node")
-
-write.csv(rbind(sub_ind, sub_node), file.path(RES_DIR, "quino_MLPE_subsets.csv"),
-          row.names = FALSE)
-
-imp <- data.frame(variable = ENV_VARS,
-                  importance_individual = importance(sub_ind),
-                  importance_node       = importance(sub_node),
-                  row.names = NULL)
-imp <- imp[order(-imp$importance_node), ]
-write.csv(imp, file.path(RES_DIR, "quino_MLPE_variable_importance.csv"), row.names = FALSE)
-
-show_top <- function(res, n = 10) {
-  top <- head(res, n)
-  print(transform(top[, c("variables", "n_env", "AIC", "dAIC", "weight", "R2m")],
-                  AIC = round(AIC, 1), dAIC = round(dAIC, 2),
-                  weight = round(weight, 3), R2m = round(R2m, 3)),
-        row.names = FALSE)
-}
-
-cat("\n=== top subsets, individual level (all include distance + county) ===\n")
-show_top(sub_ind)
-cat("\n=== top subsets, node level (all include distance + county) ===\n")
-show_top(sub_node)
-cat("\n=== variable importance, summed AIC weight (1 = in every supported model) ===\n")
-print(transform(imp, importance_individual = round(importance_individual, 3),
-                importance_node = round(importance_node, 3)), row.names = FALSE)
-
-### Coefficients of the best node-level model, refitted at both levels
-best_vars <- strsplit(sub_node$variables[1], " \\+ ")[[1]]
-if (identical(best_vars, "(none)")) best_vars <- character(0)
-Xi <- data.frame(distance = flat, county = pairs$diff_county)
-Xn <- data.frame(distance = np$flat, county = np$diff_county)
-for (v in best_vars) { Xi[[v]] <- env_ind[[v]]; Xn[[v]] <- env_node[[v]] }
-cat("\n=== best node-level model:", sub_node$variables[1], "===\n")
-cat("individual level:\n"); print(round(summary(mlpe(pairs$gen, pairs$i, pairs$j, Xi))$coefficients, 6))
-cat("node level:\n");       print(round(summary(mlpe(np$gen, np$na, np$nb, Xn))$coefficients, 6))
-
-write.csv(pairs, file.path(RES_DIR, "quino_MLPE_pairs.csv"), row.names = FALSE)
-
-################################################################################
-### THE COUNTY TEST AND MULTIVARIABLE ENVIRONMENT MODELS
-###
-### Riverside and San Diego differ in climate and are also genetically
-### distinct, with no sampled sites in the 75 km between them. If the genetic
-### break between the counties is sharper than distance predicts, any
+### Riverside and San Diego differ in climate, and no sites were sampled in
+### the gap between them. If the genetic break between the counties is
+### sharper than distance predicts, any
 ### environmental variable that differs between counties will absorb it and
 ### look like isolation by environment. Two tests separate the two:
 ###
@@ -532,7 +353,7 @@ write.csv(pairs, file.path(RES_DIR, "quino_MLPE_pairs.csv"), row.names = FALSE)
 ###   2. The same analysis on Riverside pairs only, where county is constant
 ###      and cannot drive anything.
 ###
-### Within each, every combination of the seven environmental variables is
+### Within each, every combination of the environmental variables is
 ### fitted on top of distance (the flat surface), with and without the county
 ### term. Combinations in which any two environmental predictors, or an
 ### environmental predictor and distance, correlate above MAX_R are skipped,
@@ -541,12 +362,10 @@ write.csv(pairs, file.path(RES_DIR, "quino_MLPE_pairs.csv"), row.names = FALSE)
 ### the point of the test; its correlation with distance is reported instead.
 ###
 ### Variable importance is the summed AIC weight of every model containing a
-### variable. It is the more reliable answer to which variables matter, since
-### several combinations often fit almost equally well and the single top
-### model is then an arbitrary pick among them. AIC differences are inflated
-### here for the reason given above, so all-subsets selection will lean toward
-### models with more variables; read importance and the sign of effects, not
-### the exact winner.
+### variable. Several combinations often fit almost equally well, so the
+### single top model is one pick among them. AIC differences are inflated
+### because pairs are not independent (see the permutation test below), so
+### all-subsets selection leans toward models with more variables.
 ################################################################################
 
 MAX_R <- 0.7
@@ -682,6 +501,8 @@ riv_rows <- which(ind$county[pairs$i] == "Riverside" & ind$county[pairs$j] == "R
 riv_res  <- run_subsets(riv_rows, with_county = FALSE, label = "Riverside only")
 show_result(riv_res, "Riverside only", "quino_MLPE_subsets_riverside")
 
+write.csv(pairs, file.path(RES_DIR, "quino_MLPE_pairs.csv"), row.names = FALSE)
+
 r_only <- riv_res$models[riv_res$models$variables == "(distance only)", ]
 cat("\n=== THE COUNTY TEST, Riverside only ===\n")
 cat(sprintf("distance only: AIC %.1f | best model: AIC %.1f  %s  (%+.1f)\n",
@@ -689,17 +510,17 @@ cat(sprintf("distance only: AIC %.1f | best model: AIC %.1f  %s  (%+.1f)\n",
             riv_res$models$AIC[1] - r_only$AIC))
 
 ################################################################################
-### LOCALITY-LEVEL PERMUTATION TEST OF THE ENVIRONMENT EFFECT
+### Locality-level permutation test of the environment effect
 ###
-### AIC treats the 1,654 pairs as if they carried 1,654 pieces of information.
-### They do not: environment is measured at 24 nodes, so there are only 24
-### independent environmental values, and a model with several environmental
-### variables can fit their pairwise pattern well by chance. The test below
-### asks how much improvement chance alone produces with this many variables
-### and this few sites.
+### AIC treats every pair as an independent piece of information. Pairs are
+### not independent: environment is measured once per node, so there are only
+### as many independent environmental values as nodes, and a model with
+### several environmental variables can fit their pairwise pattern well by
+### chance. The test below asks how much improvement chance alone produces
+### with this many variables and this few sites.
 ###
 ### Each permutation shuffles the environmental values among nodes, keeping
-### each node's seven values together so their correlations are preserved, and
+### each node's values together so their correlations are preserved, and
 ### recomputes every pairwise environmental difference. The genetic distances,
 ### the pairs, and distance itself are untouched. The whole selection is then
 ### rerun: every candidate combination is fitted and the best improvement over
@@ -709,7 +530,7 @@ cat(sprintf("distance only: AIC %.1f | best model: AIC %.1f  %s  (%+.1f)\n",
 ###
 ### Two tests, matching the two county tests above:
 ###   all pairs       baseline distance + county; environment shuffled among
-###                   nodes WITHIN each county, so the climatic contrast
+###                   nodes within each county, so the climatic contrast
 ###                   between the counties is kept in every permutation and
 ###                   the test is of environment beyond distance and county
 ###   Riverside only  baseline distance; environment shuffled among Riverside
@@ -719,16 +540,15 @@ cat(sprintf("distance only: AIC %.1f | best model: AIC %.1f  %s  (%+.1f)\n",
 ### the observed data, held fixed across permutations.
 ###
 ### p is the proportion of permutations whose best improvement is at least as
-### large as the observed, counting the observed as one of them. 199
-### permutations are used, which is the number the paper reports, and the run
-### takes roughly ten to thirty minutes.
+### large as the observed, counting the observed as one of them. The default
+### is 199 permutations.
 ################################################################################
 
-NPERM_ENV <- 199
+NPERM_ENV <- as.integer(Sys.getenv("NPERM_ENV", "199"))
 set.seed(20260921)
 
-### one row of environmental values per node; Q12 and Q24 share a node and
-### have identical values, which is checked rather than assumed
+### One row of environmental values per node. Localities sharing a node must
+### have identical values, which is checked rather than assumed.
 node_ids <- sort(unique(ind$node))
 node_env <- t(sapply(node_ids, function(nd) {
   locs <- unique(ind$location_ID[ind$node == nd])
@@ -817,7 +637,8 @@ perm_test <- function(rows, base, strata_county, label) {
        null_median = median(null), null_q05 = as.numeric(quantile(null, 0.05)))
 }
 
-cat("\n=== LOCALITY-LEVEL PERMUTATION TESTS ===\n")
+cat(sprintf("\n=== LOCALITY-LEVEL PERMUTATION TESTS: %d pairs, %d environmental variables ===\n",
+            nrow(pairs), length(ENV_VARS)))
 pt_all <- perm_test(seq_len(nrow(pairs)), base = c("cs_flat", "county_diff"),
                     strata_county = TRUE, label = "all pairs")
 pt_riv <- perm_test(riv_rows, base = "cs_flat",
@@ -844,14 +665,14 @@ cat("If the observed value is below the null 5th percentile, environment explain
     "than chance does with this many variables and sites.\n")
 
 ################################################################################
-### SUMMER TEMPERATURE EXPRESSED AS KILOMETRES OF DISTANCE
+### Summer temperature expressed as kilometers of distance
 ###
-### A fixed exchange rate between degrees and kilometres needs distance in
-### plain kilometres, so this uses straight-line distance plus summer
-### temperature. That model fits worse than the flat-surface version, because
-### the effect of distance is closer to logarithmic, so the rate is an average
-### across the 0.2 to 120 km range. The confidence interval is by the delta
-### method and is too narrow for the same reason the AIC differences are
+### A fixed exchange rate between degrees and kilometers needs distance in
+### plain kilometers, so this uses straight-line distance plus summer
+### temperature. Where the effect of distance is closer to logarithmic, this
+### model fits worse than the flat-surface version, and the rate is an average
+### across the range of distances sampled. The confidence interval is by the
+### delta method and is too narrow for the same reason the AIC differences are
 ### inflated: pairs are treated as more independent than they are.
 ################################################################################
 
@@ -867,7 +688,7 @@ cat(sprintf("\n1 degree C of summer temperature difference = %.1f km (95%% CI %.
 
 
 ################################################################################
-### VARIANCE PARTITIONING
+### Variance partitioning
 ###
 ### The same logic as varpart with dbRDA: fit every combination of the
 ### predictor sets and difference their marginal R-squared to split the
@@ -882,9 +703,9 @@ cat(sprintf("\n1 degree C of summer temperature difference = %.1f km (95%% CI %.
 ###
 ### Two caveats. Marginal R-squared divides by total variance including the
 ### random-effect variance, which shifts slightly between models, so the
-### fractions are approximately rather than exactly additive, and a shared
-### fraction can come out slightly negative; read a small negative value as
-### zero. And these are unadjusted fractions, unlike those from varpart.
+### fractions are only approximately additive, and a shared fraction can come
+### out slightly negative. And these are unadjusted fractions, unlike those
+### from varpart. The fractions depend on R2_RE_COUNT.
 ################################################################################
 
 vp_env <- strsplit(all_res$models$variables[1], " \\+ ")[[1]]
@@ -937,22 +758,21 @@ write.csv(vp_sheet, file.path(RES_DIR, "quino_MLPE_variance_partition.csv"), row
 
 
 ################################################################################
-### MODEL TABLES FOR THE MANUSCRIPT, WRITTEN TO ONE EXCEL WORKBOOK
+### Model tables for the manuscript, written to one Excel workbook
 ###
 ### Every model table, here and in the CSVs above, is sorted by AIC, best
 ### supported first.
 ###
 ### The main table holds one model per hypothesis, every one fitted to the same
-### 1,654 pairs by maximum likelihood, so their AIC values are directly
-### comparable; delta AIC is relative to the best model in that table. Raw AIC
-### is left out, since only differences carry meaning, and AIC weights are
-### left out, since one model takes essentially all of the weight. The
-### supplementary sheets hold the four supplementary tables behind it, named
-### and ordered as in the paper (Tables S2 to S5), with column names matching
-### the table captions. The permutation tests, the kilometre equivalent of
-### summer temperature, and the variance partitioning are reported in the text
-### and in the CSVs above, not as tables. Every sheet is written in 10-point
-### type, with a border above and below the header row and below the last row.
+### pairs by maximum likelihood, so their AIC values are directly comparable;
+### delta AIC is relative to the best model in that table. Raw AIC and AIC
+### weights are left out of it. The supplementary sheets hold the four tables
+### behind it, named and ordered as in Appendix S1 (Tables S5 to S8), with
+### column names matching the table captions. The permutation tests, the
+### kilometre equivalent of summer temperature, and the variance partitioning
+### are reported in the text and in the CSVs above, not as tables. Every
+### sheet is written in 10-point type, with a border above and below the
+### header row and below the last row.
 ################################################################################
 
 ### Readable names for the tables. The stored names are file and column
@@ -1006,7 +826,8 @@ fit_named <- function(cols, county) {
   fit_ind(X)
 }
 
-### distance plus summer temperature, the clearest single climate variable
+### distance plus summer temperature, the climate model drawn in the
+### differentiation figure
 m_dt <- fit_ind(data.frame(distance = pairs$cs_flat, environment = pairs$env_temp_summer))
 
 ibr_names <- names(fits)[grepl("^IBR_suit_", names(fits))]
@@ -1080,23 +901,24 @@ round_df <- function(d) {
   d
 }
 
-### Table S2. Single-predictor models; columns as in the caption. log L is
-### taken from tab, not t2: round_df cuts it to four significant figures,
-### which turns every log L into a whole number; one decimal is wanted, as in Table S4
+### Table S5. Single-predictor models; columns as in the caption. log L is
+### taken from tab, not t2, because round_df keeps four significant figures,
+### which rounds log L to a whole number; it is shown to one decimal, as in
+### Table S7.
 t2 <- round_df(tab)
 table_s2 <- data.frame(Model = pretty_model(t2$model), k = t2$k,
                        `log L` = round(tab$logLik, 1), beta_ = t2$beta, t = round(t2$t, 2),
                        R2m_ = round(t2$R2m, 3), dAIC_ = round(t2$dAIC, 1),
                        check.names = FALSE, stringsAsFactors = FALSE)
 
-### Table S3. Correlations among the single-predictor model predictors
+### Table S6. Correlations among the single-predictor model predictors
 cm_x <- round(cm, 3)
 dimnames(cm_x) <- list(pretty_model(rownames(cm)), pretty_model(colnames(cm)))
 table_s3 <- data.frame(Predictor = rownames(cm_x), cm_x, check.names = FALSE, row.names = NULL)
 
-### Table S4. Ten best combinations for all pairs, then for Riverside County
-### the county split was only tested across all pairs, so it is left blank
-### for Riverside County
+### Table S7. Ten best combinations for all pairs, then for Riverside County.
+### The county split was only tested across all pairs, so it is left blank
+### for Riverside County.
 top10 <- function(res, label, county_tested) {
   d <- head(res$models, 10)
   data.frame(Analysis = label,
@@ -1108,11 +930,11 @@ top10 <- function(res, label, county_tested) {
 }
 table_s4 <- rbind(top10(all_res, "All pairs", TRUE), top10(riv_res, "Riverside County", FALSE))
 
-### Table S5. Predictor importance: summed AIC weights for both analyses, and
+### Table S8. Predictor importance: summed AIC weights for both analyses, and
 ### the change in AIC when each predictor is dropped from the best all-pairs
-### model (blank for predictors not in that model)
-### a predictor excluded from every model by the collinearity rule has no
-### weight to sum, so it is left blank rather than shown as zero
+### model (blank for predictors not in that model). A predictor excluded from
+### every model by the collinearity rule has no weight to sum, so it is left
+### blank rather than shown as zero.
 imp_of <- function(res, v) {
   i <- match(v, res$importance$variable)
   ifelse(is.na(i) | res$importance$n_models[i] == 0, NA, res$importance$importance[i])
@@ -1132,10 +954,10 @@ table_s4 <- caption_names(table_s4)
 table_s5 <- caption_names(table_s5)
 
 sheets <- list("Table 1"  = main_tab,
-               "Table S2" = table_s2,
-               "Table S3" = table_s3,
-               "Table S4" = table_s4,
-               "Table S5" = table_s5)
+               "Table S5" = table_s2,
+               "Table S6" = table_s3,
+               "Table S7" = table_s4,
+               "Table S8" = table_s5)
 
 ### 10-point type throughout; header row bordered above and below, last row
 ### bordered below
@@ -1157,10 +979,10 @@ openxlsx::saveWorkbook(wb, XLSX, overwrite = TRUE)
 cat("\n=== main table ===\n")
 print(main_tab, row.names = FALSE)
 
-cat("\nWrote to", RES_DIR, ":\n  quino_MLPE_tables.xlsx (Table 1 and Tables S2 to S5)\n",
-    " quino_MLPE_models.csv\n  quino_MLPE_coefficients.csv\n",
-    " quino_MLPE_environment_beyond_distance.csv\n  quino_MLPE_pairs.csv\n",
-    " quino_MLPE_predictor_correlations.csv\n",
+cat("\nWrote to", RES_DIR, ":\n  quino_MLPE_tables.xlsx (Table 1 and Tables S5 to S8)\n",
+    " quino_MLPE_models.csv\n  quino_MLPE_predictor_correlations.csv\n",
+    " quino_MLPE_pairs.csv\n",
     " quino_MLPE_subsets_all_{models,importance,top_coefficients}.csv\n",
     " quino_MLPE_subsets_riverside_{models,importance,top_coefficients}.csv\n",
-    " quino_MLPE_permutation_summary.csv\n  quino_MLPE_permutation_null.csv\n")
+    " quino_MLPE_permutation_summary.csv\n  quino_MLPE_permutation_null.csv\n",
+    " quino_MLPE_variance_partition.csv\n")

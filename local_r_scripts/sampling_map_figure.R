@@ -1,8 +1,7 @@
 ### Author: Zachary G. MacDonald (zmacdona@ucr.edu)
-### Claude (Anthropic) was used to standardize and format this script.
 
 ################################################################################
-### EUPHYDRYAS EDITHA QUINO FIGURE 1 MAP
+### Euphydryas editha quino Figure 1 map
 ### Satellite imagery, Euphydryas editha GBIF records, USFWS Quino records,
 ### and the sequenced individuals coloured by elevation as in the PCA figure
 ################################################################################
@@ -15,12 +14,12 @@ library(data.table)
 DATA <- Sys.getenv("QUINO_DATA", ".")
 setwd(DATA)
 
-PCA_CSV   <- "Euphydryas/quino/results/quino_PCA.csv"     ### written by the PCA script
-CLUST_CSV <- "Euphydryas/quino/results/quino_PC_clusters.csv"   ### the five PCA subgroups, same script
+PCA_CSV   <- "Euphydryas/quino/results/quino_PCA.csv"     ### written by pca_and_permutation_test.R
+CLUST_CSV <- "Euphydryas/quino/results/quino_PC_clusters.csv"   ### the PCA subgroups, same script
 USFWS_CSV <- "Euphydryas/quino/USWFS_occurrences_quino.csv"
 GBIF_DIR  <- "Euphydryas/GBIF"
-GBIF_CSV  <- file.path(GBIF_DIR, "Euphydryas_editha_gbif.csv")  ### same file as the SDM script
-SDM_TIF   <- "Euphydryas/quino/full_host_random_present.tif"   ### present-day suitability, from the species distribution modelling
+GBIF_CSV  <- file.path(GBIF_DIR, "Euphydryas_editha_gbif.csv")  ### same file as sdm_scripts/species_distribution_models.R
+SDM_TIF   <- "Euphydryas/quino/full_host_random_present.tif"   ### present-day suitability, from the species distribution modeling
 SPATIAL_DIR <- Sys.getenv("QUINO_SPATIAL", file.path(DATA, "spatial"))   ### state and country outlines, and the cached satellite imagery
 CA_SHP    <- file.path(SPATIAL_DIR, "ca_state_boundary/CA_State_TIGER2016.shp")
 STATES    <- file.path(SPATIAL_DIR, "Natural_Earth_data/ne_10m_admin_1_states_provinces/ne_10m_admin_1_states_provinces.shp")
@@ -29,7 +28,7 @@ dir.create(map_dir, recursive=TRUE, showWarnings=FALSE)
 dir.create(GBIF_DIR, recursive=TRUE, showWarnings=FALSE)
 
 TAXON     <- "Euphydryas editha"
-COORD_UNC <- 300      ### metres, GBIF coordinate uncertainty
+COORD_UNC <- 300      ### meters, GBIF coordinate uncertainty
 
 ### Figure projection: NAD83 / California Albers, the projection of the species distribution model layers
 custom_projection <- "EPSG:3310"
@@ -75,7 +74,7 @@ since_labs  <- c(paste("<=", since_brks[2]),
                  paste0(since_brks[2:(nb - 1)] + 1, "-", since_brks[3:nb]),
                  paste(">", since_brks[nb]))
 since_leg   <- c(list(bquote("" <= .(since_brks[2]))), as.list(since_labs[-1]))
-since_alpha <- 0.7   ### transparency of the year colours, to tone them down
+since_alpha <- 0.7   ### opacity of the year colours
 since_cols  <- adjustcolor(colorRampPalette(c("chartreuse", "red"))(length(since_labs)),
                            alpha.f=since_alpha)   ### newest to oldest
 rec_cex   <- 0.45   ### record points, on the map and in the legend
@@ -105,7 +104,7 @@ save_both <- function(path_no_ext, width, height, draw) {
 
 
 ################################################################################
-### SEQUENCED INDIVIDUALS, COLOURED BY ELEVATION AS IN THE PCA
+### Sequenced individuals, coloured by elevation as in the PCA
 ################################################################################
 
 quino_seq <- fread(PCA_CSV)
@@ -125,7 +124,7 @@ quino_seq_proj <- project(quino_seq.sp, custom_projection)
 
 
 ################################################################################
-### PCA SUBGROUP OUTLINES
+### PCA subgroup outlines
 ################################################################################
 
 quino_clust <- fread(CLUST_CSV)
@@ -143,7 +142,7 @@ clust_hulls <- do.call(rbind, lapply(sort(unique(quino_seq_proj$cluster)), funct
 
 
 ################################################################################
-### FINAL MAP EXTENT = SEQUENCED INDIVIDUALS + 50 KM
+### Final map extent: sequenced individuals plus 50 km
 ################################################################################
 
 map_extent_polygon_proj <- buffer(convHull(quino_seq_proj), extent_buffer_m)
@@ -154,8 +153,8 @@ fact <- (map_extent_proj[4] - map_extent_proj[3]) / (map_extent_proj[2] - map_ex
 
 
 ################################################################################
-### GBIF RECORDS, COORDINATE UNCERTAINTY 300 M OR LESS
-### The same download as the SDM script. occ_download needs GBIF_USER, GBIF_PWD
+### GBIF records, coordinate uncertainty 300 m or less
+### The same download as the SDM script. occ_download needs GBIF_USER, GBIF_PWD,
 ### and GBIF_EMAIL in ~/.Renviron, and is skipped when the file is on disk.
 ################################################################################
 
@@ -203,7 +202,7 @@ cat("GBIF records within the map:", nrow(editha_gbif_proj), "\n")
 
 
 ################################################################################
-### USFWS QUINO RECORDS
+### USFWS Quino records
 ################################################################################
 
 quino_usfws_raw <- fread(USFWS_CSV)
@@ -248,7 +247,7 @@ cat("USFWS locations within the map:", nrow(quino_usfws_proj), "\n")
 
 
 ################################################################################
-### STATE AND COUNTRY BOUNDARIES
+### State and country boundaries
 ################################################################################
 
 states_provinces <- vect(STATES)
@@ -256,7 +255,7 @@ states_proj      <- crop(project(states_provinces, custom_projection), map_exten
 
 
 ################################################################################
-### SATELLITE BACKGROUND  (cached)
+### Satellite background (cached)
 ################################################################################
 
 if (file.exists(satellite_cache)) {
@@ -295,12 +294,12 @@ cat("Imagery credit, for the caption: Tiles (c) Esri - Source: Esri, i-cubed, US
 
 
 ################################################################################
-### THE SUITABILITY SURFACE FROM THE SPECIES DISTRIBUTION MODELLING, PROJECTED TO THE MAP
+### The suitability surface from the species distribution modeling, projected to the map
 ################################################################################
 
 suit      <- rast(SDM_TIF)
-### The suitability surface is already in EPSG:3310, the map's projection, so it is only
-### cropped; it is reprojected only if it ever arrives in another projection
+### The suitability surface is in EPSG:3310, the map's projection, so it is only
+### cropped; it is reprojected if it is in any other projection
 suit_proj <- if (same.crs(suit, custom_projection)) suit else
   project(suit, custom_projection, method="bilinear")
 suit_proj <- crop(suit_proj, map_extent_proj)
@@ -309,7 +308,7 @@ cat("Suitability range within the map:", round(suit_rng, 3), "\n")
 
 
 ################################################################################
-### POINTS, LEGEND AND SCALE BAR, SHARED BY BOTH FIGURES
+### Points, legend, and scale bar, shared by both figures
 ################################################################################
 
 ### 10 km scale bar on the years-since figure
@@ -445,7 +444,7 @@ draw_overlay <- function(by_since = FALSE) {
 
 
 ################################################################################
-### FIGURE 1: SATELLITE
+### Figure 1: satellite
 ################################################################################
 
 draw_map <- function(by_since = FALSE) {
@@ -467,9 +466,9 @@ save_both(file.path(map_dir, "quino_map_satellite_years_since"),
 
 
 ################################################################################
-### FIGURE 2: SUITABILITY
+### Figure 2: suitability
 ### Suitability over the satellite image, so cells outside the suitability surface
-### (ocean, beyond his extent) show the imagery rather than blank page
+### (ocean, beyond its extent) show the imagery rather than blank page
 ################################################################################
 
 draw_suit <- function() {
@@ -506,15 +505,15 @@ cat(sprintf("Wrote quino_map_satellite, quino_map_satellite_years_since and quin
 
 
 ################################################################################
-### EXTENT INDICATOR, AS IN THE HETAERINA MAP
-### Satellite background and state boundaries over California + 200 km, extended
-### 20% farther south, with the Quino map extent outlined. Imagery as in the Hetaerina satellite map:
-### zoom 7, extended 15% north, cached
+### Extent indicator
+### Satellite background and state boundaries over California plus 200 km, extended
+### 20% farther south, with the Quino map extent outlined. Imagery at zoom 7,
+### extended 15% north, cached
 ################################################################################
 
 ### The southern edge is moved down by SOUTH_EXTRA of the extent's height, so the
 ### figure is taller; the imagery is cached under a name carrying that, since the
-### earlier cached image does not reach this far south
+### main map's cached image does not reach this far south
 SOUTH_EXTRA <- 0.20   ### fraction of the extent's height added to the south
 
 study_extent          <- vect(CA_SHP)
@@ -557,7 +556,7 @@ quino_box_proj  <- as.polygons(map_extent_proj, crs=custom_projection)
 ind_sat_plot <- clamp(ind_sat_proj * SAT_BRIGHTEN, lower=0, upper=255, values=TRUE)
 
 ### Scale bar: a single 500 km line with no end ticks, bottom left
-sbar_m     <- 500000   ### scale bar length, metres
+sbar_m     <- 500000   ### scale bar length, meters
 sbar_cex   <- 4.416    ### scale bar text
 sbar_lwd   <- 15       ### scale bar line width
 sbar_halo  <- 6.3      ### white halo: line drawn this much wider in white underneath (sbar's own is 1)
@@ -583,7 +582,7 @@ draw_indicator <- function() {
   ### label halo: white copies of the label shifted around a full circle, then the
   ### black label on top. terra::halo leaves out the first eighth of the circle
   ### (up and to the right), so its halo is thin there; this one is even all round,
-  ### at the same radius terra::halo used
+  ### at the same radius terra::halo uses
   lab <- paste(sbar_m / 1000, "km")
   xo  <- sbar_text_halo * strwidth("A")
   yo  <- sbar_text_halo * strheight("A")

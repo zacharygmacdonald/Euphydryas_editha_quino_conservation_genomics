@@ -1,8 +1,7 @@
 ### Author: Zachary G. MacDonald (zmacdona@ucr.edu)
-### Claude (Anthropic) was used to standardize and format this script.
 
-### Kinship among the 62 Quino, to identify related individuals before any
-### analysis that treats individuals as independent.
+### Kinship among the sequenced Quino individuals, to identify related
+### individuals before any analysis that treats individuals as independent.
 ###
 ### Several localities hold two or three individuals collected together, so
 ### close relatives are plausible. Related individuals are drawn toward each
@@ -10,9 +9,9 @@
 ### so they must be identified before the PCA and the clustering are
 ### interpreted.
 ###
-### Reads the LD-pruned PLINK bed/bim/fam written by the prune and structure
-### job on the cluster. Writes a list of individuals to retain, which the PCA
-### and any rerun of fastSTRUCTURE should use.
+### Reads the LD-pruned PLINK bed/bim/fam written by
+### biallelic_snp_set_and_ld_pruning.sh. Writes a list of individuals to
+### retain, which the PCA and the clustering use.
 
 required.pkg <- c("genio",
                   "popkin")
@@ -27,9 +26,10 @@ setwd(DATA)
 
 BED_PREFIX <- "Euphydryas/quino/data/quino_pruned"
 META_CSV   <- "Euphydryas/Euphydryas_metadata_vcf_order.csv"
-ELEV_TSV   <- Sys.getenv("QUINO_ELEV", "Euphydryas/quino/data/quino_elevations.tsv")   ### location_ID and elevation in m; the same values as
-   ### inputs/locality_elevations.tsv in this repository
-FIG_DIR    <- "Euphydryas/quino/figures"
+### location_ID and elevation in m, the same values as
+### inputs/locality_elevations.tsv in this repository
+ELEV_TSV   <- Sys.getenv("QUINO_ELEV", "Euphydryas/quino/data/quino_elevations.tsv")
+FIG_DIR   <- "Euphydryas/quino/figures"
 RES_DIR    <- "Euphydryas/quino/results" 
 
 ### The two geographic groups, separated by roughly 75 km with no sampled
@@ -47,9 +47,7 @@ K_HALF <- 0.10
 stopifnot(file.exists(paste0(BED_PREFIX, ".bed")))
 
 
-################################################################################
-### LOAD GENOTYPES
-################################################################################
+### Load genotypes
 
 d <- read_plink(BED_PREFIX)
 X <- d$X                                   # loci x individuals, dosages 0/1/2
@@ -62,9 +60,7 @@ X <- X[keep, ]
 cat("after dropping loci with missing data:", nrow(X), "\n")
 
 
-################################################################################
-### METADATA
-################################################################################
+### Metadata
 
 meta <- read.csv(META_CSV, stringsAsFactors = FALSE)
 idx  <- match(colnames(X), meta$sample)
@@ -86,15 +82,13 @@ cat("\nlocalities with more than one individual:\n")
 print(sort(table(loc)[table(loc) > 1], decreasing = TRUE))
 
 
-################################################################################
-### KINSHIP
+### Kinship
 ###
 ### popkin estimates kinship without assuming an outbred reference population,
 ### which matters because methods assuming Hardy-Weinberg in a single panmictic
 ### population misestimate kinship when structure is present. County is passed
-### only to identify the most distant pair, which sets the zero point;
-### fastSTRUCTURE returned K = 1, so this choice should have little effect.
-################################################################################
+### only to identify the most distant pair, which sets the zero point; where
+### structure is weak, this choice has little effect.
 
 kin <- popkin(X, subpops = county, loci_on_cols = FALSE)
 rownames(kin) <- colnames(kin) <- colnames(X)
@@ -105,12 +99,10 @@ print(round(sort(inbr(kin), decreasing = TRUE)[1:10], 4))
 ko <- kin; diag(ko) <- NA
 
 
-################################################################################
-### THE DISTRIBUTION, BEFORE ANY THRESHOLD
+### The distribution, before any threshold
 ### In a panmictic sample most pairs sit near zero and relatives appear as a
 ### separate tail. If the distribution is continuous with no gap, any
 ### threshold is arbitrary and should be reported as such.
-################################################################################
 
 pk <- ko[upper.tri(ko)]
 cat("\n=== pairwise kinship, all", length(pk), "pairs ===\n")
@@ -129,11 +121,9 @@ text(K_SIB,  par("usr")[4]*0.8, " full sib", col = "#8C3B1E", adj = 0, cex = 0.8
 dev.off()
 
 
-################################################################################
-### WITHIN-SITE VERSUS BETWEEN-SITE KINSHIP
+### Within-site versus between-site kinship
 ### If sampling within localities captured families, within-site kinship will
 ### be markedly higher than between-site.
-################################################################################
 
 same <- outer(loc, loc, "==")
 diag(same) <- NA
@@ -149,9 +139,7 @@ cat(sprintf("between site, n = %5d   mean %.4f   max %.4f\n",
             max(kin[which(!same)], na.rm = TRUE)))
 
 
-################################################################################
-### RELATED PAIRS
-################################################################################
+### Related pairs
 
 hits <- which(ko > K_HALF, arr.ind = TRUE)
 hits <- hits[hits[, 1] < hits[, 2], , drop = FALSE]
@@ -177,12 +165,10 @@ if (nrow(hits) > 0) {
 }
 
 
-################################################################################
-### PRUNE TO AN UNRELATED SET
-### Removing one of each related pair. Where an individual appears in several
-### pairs, it is removed first, so the fewest individuals are lost overall.
+### Prune to an unrelated set
+### One of each related pair is removed. The individual in the most pairs is
+### removed first, so that few individuals are lost overall.
 ### Ties are broken by keeping the individual with less missing data.
-################################################################################
 
 miss_ind <- colMeans(is.na(d$X))[colnames(X)]
 
@@ -192,10 +178,9 @@ repeat {
   h <- which(work > K_HALF, arr.ind = TRUE)
   h <- h[h[, 1] < h[, 2], , drop = FALSE]
   if (nrow(h) == 0) break
-  ### count how many related pairs each individual appears in
   tab <- table(c(rownames(work)[h[, 1]], colnames(work)[h[, 2]]))
   worst <- names(tab)[tab == max(tab)]
-  ### among the worst offenders, drop the one with most missing data
+  ### among the individuals in the most pairs, drop the one with most missing data
   worst <- worst[which.max(miss_ind[worst])]
   drop <- c(drop, worst)
   work[worst, ] <- NA
@@ -216,9 +201,7 @@ cat("retained:", length(keep_ind), "individuals from",
 writeLines(keep_ind, file.path(RES_DIR, "quino_keep_unrelated.txt"))
 
 
-################################################################################
-### FIGURE
-################################################################################
+### Figure
 
 ord <- order(county, loc, colnames(X))
 
@@ -234,11 +217,9 @@ dev.off()
 write.csv(round(kin, 5), file.path(RES_DIR, "quino_kinship.csv"))
 
 
-################################################################################
-### DOES KINSHIP EXPLAIN ANYTHING IN THE PCA?
+### Does kinship explain anything in the PCA?
 ### If the extreme PC scores belong to the most related individuals, those
 ### axes are tracking relatedness rather than population structure.
-################################################################################
 
 pcs_file <- file.path(RES_DIR, "quino_PCA.csv")
 if (file.exists(pcs_file)) {

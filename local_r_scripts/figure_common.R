@@ -1,8 +1,7 @@
-###  figure_common.R. Figure helpers shared by the scripts in this folder, kept
+### figure_common.R. Figure helpers shared by the scripts in this folder, kept
 ### in one place so that every figure is written the same way.
 ###
 ### Author: Zachary G. MacDonald (zmacdona@ucr.edu)
-### Claude (Anthropic) was used to standardize and format this script.
 
 ### Every figure is written twice, as a PDF for the manuscript and a JPEG for
 ### slides and email, drawn by the same code so the two cannot drift apart.
@@ -16,7 +15,10 @@ save_fig <- function(path_no_ext, width, height, draw) {
 }
 
 
-### A tick axis that does not crowd its labels.
+### Ticks and limits for one axis. The limits are rounded outward to the
+### nearest labelled values unless that extends the axis by more than `expand`
+### of the data range at either end; then the limits follow the data and the
+### ticks sit inside them.
 nice_axis <- function(lim, n = 5, expand = 0.12) {
   lim <- range(lim, finite = TRUE); span <- diff(lim)
   tk <- pretty(lim, n = n); out <- range(tk)

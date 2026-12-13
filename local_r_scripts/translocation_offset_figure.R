@@ -1,11 +1,5 @@
 ### Author: Zachary G. MacDonald (zmacdona@ucr.edu)
-### Claude (Anthropic) was used to standardize and format this script.
 
-### List of required packages
-required.pkg <- c()
-if (length(required.pkg)) lapply(required.pkg, library, character.only = TRUE)
-
-### Set wd
 ### The folder holding the analysis tree that the paths below are relative to.
 ### Set QUINO_DATA to that folder, or run with it as the working directory.
 DATA <- Sys.getenv("QUINO_DATA", ".")
@@ -19,14 +13,14 @@ setwd(DATA)
 ### Pairs within a county are populations already connected by gene flow, so
 ### their offsets show the environmental differences that natural gene flow
 ### spans. The eight translocations are drawn over it as vertical lines: the
-### pairs within one region dashed, and the pair that crosses between them
-### cross the county division, solid and labelled.
+### pairs within one region dashed, and the pair that crosses the county
+### division solid.
 ###
 ### Offset for a translocation substitutes the recipient site's present
 ### environment for future climate, so it is on the same scale as the offset
-### between two sampled localities. The main figure uses the RDA conditioned on
-### the first three principal components, the model used for the climate
-### offsets. Both are drawn in one two-panel figure, unconditioned first.
+### between two sampled localities. Two panels: the unconditioned RDA, then the
+### RDA conditioned on the first three principal components, which is the
+### model used for the climate offsets.
 
 ### Paths
 PAPER     <- "Euphydryas/quino/data/paper_data"
@@ -40,8 +34,8 @@ YMAX   <- 40          ### y axis cap, shared by both panels
 PANEL_TITLE <- c(unconditioned = "Unconditioned",
                  conditioned   = "Conditioned on PC1 to PC3")
 
-### Pair types, darkest for the pairs that cross the county division
-### San Diego first, as in every other figure; stacked in this order from the bottom
+### Pair types, darkest for the pairs that cross the county division. San Diego
+### first, as in the other figures, and stacked in this order from the bottom.
 TYPES <- c(within_SanDiego  = "Within San Diego Co.",
            within_Riverside = "Within Riverside Co.",
            between          = "Between counties")
@@ -54,8 +48,8 @@ WITHIN_COL    <- "#2C6FA8"          ### pairs within one region
 CROSS_LAB  <- "Translocation between regions"
 WITHIN_LAB <- "Translocations within a region"
 
-### Text sizes. Every panel sets par(cex = 1), since layout() otherwise shrinks
-### it and the sizes below would not mean what they say.
+### Text sizes. Every panel sets par(cex = 1), since a multi-panel layout can
+### otherwise shrink it and the sizes below would not mean what they say.
 CEX_LAB  <- 1.6
 CEX_AXIS <- 1.35
 CEX_LEG  <- 1.25
@@ -72,7 +66,7 @@ SCRIPT_DIR <- local({
 source(file.path(Sys.getenv("SCRIPT_DIR", SCRIPT_DIR), "figure_common.R"))
 
 
-################### Load ######################################################
+### Load
 
 pr <- read.csv(PAIR_CSV,  stringsAsFactors = FALSE)
 tr <- read.csv(TRANS_CSV, stringsAsFactors = FALSE)
@@ -83,7 +77,7 @@ cat("locality pairs by type:\n"); print(table(pr$pair_type))
 cat("translocations per model:\n"); print(table(tr$model))
 
 
-################### Panel #####################################################
+### Panel
 
 draw_hist <- function(model_key, tag = "", show_legend = FALSE) {
   col_off <- paste0("offset_", model_key)
@@ -114,8 +108,8 @@ draw_hist <- function(model_key, tag = "", show_legend = FALSE) {
   }
   
   ### Translocations, split by whether the pair crosses the dividing line that
-  ### separates the two regions, which is the distinction the figure makes.
-  ### The split comes from the table's own column, so no site is named here.
+  ### separates the two regions. The split comes from the table's own column,
+  ### so no site is named here.
   cross  <- tm[isTRUE_col(tm$crosses_county_line), ]
   within <- tm[!isTRUE_col(tm$crosses_county_line), ]
   if (!nrow(cross) || !nrow(within))
@@ -167,7 +161,7 @@ summarise_model <- function(model_key) {
 }
 
 
-################### Figures ###################################################
+### Figures
 
 ### unconditioned first; the legend only on the right panel
 save_fig(file.path(FIG_DIR, "quino_translocation_offset"), 17, 6.6, function() {

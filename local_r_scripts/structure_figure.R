@@ -1,29 +1,29 @@
-###  structure_figure.R. Ancestry proportions from ADMIXTURE and fastSTRUCTURE,
+### structure_figure.R. Ancestry proportions from ADMIXTURE and fastSTRUCTURE,
 ### as stacked bars at each K, with the model selection criteria beside them.
 ###
 ### Author: Zachary G. MacDonald (zmacdona@ucr.edu)
-### Claude (Anthropic) was used to standardize and format this script.
 ###
-### WHY BOTH PROGRAMS. ADMIXTURE and fastSTRUCTURE fit the same model by
-### different means and disagree about how many clusters the data support, so
-### showing one alone would present a choice as a finding. They are drawn on
-### one figure, at the same K values and in the same sample order, so the
-### comparison is the figure rather than a claim made about it.
+### Both programs are shown. ADMIXTURE and fastSTRUCTURE fit the same model
+### by different means and have different model selection criteria, so they
+### are drawn on one figure, at the same K values and in the same sample
+### order, with each program's criterion beside the bars.
 ###
-### WHY THE SELECTION CRITERIA ARE ON THE FIGURE. ADMIXTURE's cross-validation
+### The selection criteria are on the figure. ADMIXTURE's cross-validation
 ### error and fastSTRUCTURE's chooseK are what justify reading any particular
 ### K, and a bar panel on its own invites reading the K the eye prefers.
 ###
-### CLUSTER NUMBERING IS ARBITRARY. Neither program labels clusters
-### consistently across K or across replicates, so the colours are aligned
-### here by the group each cluster is most common in, and that alignment is
-### cosmetic. Nothing below infers anything from a cluster's number.
+### Cluster numbering is arbitrary. Neither program labels clusters
+### consistently across K or across replicates, so clusters are coloured in
+### order of their mean proportion in the first region. The ordering only
+### chooses colours.
 ###
-### SAMPLE ORDER IS THE GROUPING, NOT THE RESULT. Individuals are ordered by
-### region and then by locality, both read from the metadata, so that a block
-### of shared ancestry can be read against geography. Sorting on ancestry
-### proportion instead would manufacture the blocks the figure is meant to
-### show.
+### Individuals are ordered by region and then by locality, both read from the
+### metadata, so that a block of shared ancestry can be read against
+### geography. Sorting on ancestry proportion would create blocks.
+###
+### The output is one stand-alone figure, quino_structure: ADMIXTURE and
+### fastSTRUCTURE bars at each K in K_SHOWN, then the cross-validation error
+### and chooseK panels.
 ###
 ### Usage: Rscript structure_figure.R
 
@@ -38,14 +38,13 @@ SCRIPT_DIR <- local({
 })
 source(file.path(Sys.getenv("SCRIPT_DIR", SCRIPT_DIR), "figure_common.R"))
 
-################### Settings ###################################################
+### Settings
 
 PAPER     <- "Euphydryas/quino/data/paper_data"
 IND_CSV   <- file.path(PAPER, "metadata_individuals.csv")
 CV_CSV    <- file.path(PAPER, "admixture_cv_error.csv")
 CHOOSEK   <- file.path(PAPER, "faststructure_chooseK.csv")
 FIG_DIR   <- "Euphydryas/quino/figures/structure"
-PANEL_DIR <- file.path(FIG_DIR, "panels")
 
 ### The K values drawn as bars. K = 1 carries no structure to show, so it is
 ### read for the selection panels but not plotted.
@@ -61,12 +60,12 @@ CLUSTER_COLS <- c("#2C6FA8", "#C8762B", "#5E9B52", "#8C3B1E", "#7A6FA8", "#B8A33
 CEX_LAB <- 0.8
 CEX_AX  <- 0.7
 
-dir.create(PANEL_DIR, showWarnings = FALSE, recursive = TRUE)
+dir.create(FIG_DIR, showWarnings = FALSE, recursive = TRUE)
 
 for (f in c(IND_CSV, CV_CSV, CHOOSEK))
   if (!file.exists(f)) stop("missing input: ", f)
 
-################### Sample order ###############################################
+### Sample order
 
 ind <- read.csv(IND_CSV, stringsAsFactors = FALSE)
 if (!REGION_COL %in% names(ind))
@@ -88,12 +87,12 @@ N   <- nrow(ind)
 reg_runs <- rle(as.character(ind$region))
 loc_runs <- rle(ind$location_ID)
 
-################### Reading a Q matrix in the figure's order ###################
+### Reading a Q matrix in the figure's order
 
-### Each Q file is a bare matrix whose row order is the sample order file that
-### sits beside it, so the names are attached here before reordering. A file
-### whose row count does not match that list is a mismatch rather than
-### something to plot, so it stops the script.
+### Each packaged Q file carries a sample column, so its rows are matched to
+### the figure's order by name. A file that covers different individuals, holds
+### the wrong number of clusters, or has rows that do not sum to 1 stops the
+### script rather than being plotted.
 read_Q <- function(path, K) {
   f <- file.path(PAPER, sprintf(path, K))
   if (!file.exists(f)) return(NULL)
@@ -116,7 +115,7 @@ align <- function(M) {
   M[, order(-colMeans(M[first, , drop = FALSE])), drop = FALSE]
 }
 
-################### Panels #####################################################
+### Panels
 
 bar_panel <- function(M, label, bottom) {
   par(mar = c(if (bottom) 4.2 else 0.4, 3.4, 1.0, 0.6), cex = 1)
@@ -187,7 +186,7 @@ choosek_panel <- function() {
                 paste(colnames(tb)[tb[cr, ] > 0], collapse = ", ")))
 }
 
-################### The figure #################################################
+### The figure
 
 QA <- lapply(K_SHOWN, function(K) read_Q("admixture_Q_K%d.csv", K))
 QF <- lapply(K_SHOWN, function(K) read_Q("faststructure_Q_K%d.csv", K))

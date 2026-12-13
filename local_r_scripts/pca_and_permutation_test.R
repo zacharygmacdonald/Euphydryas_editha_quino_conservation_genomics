@@ -1,7 +1,6 @@
 ### Author: Zachary G. MacDonald (zmacdona@ucr.edu)
-### Claude (Anthropic) was used to standardize and format this script.
 
-### PCA of Quino, as a check on the fastSTRUCTURE result of K = 1. PCA does
+### PCA of Quino, as a check on the fastSTRUCTURE clustering. PCA does
 ### not collapse weak structure the way a clustering model does, so
 ### differentiation that fails to resolve into discrete ancestry components
 ### can still appear on the leading axes.
@@ -12,20 +11,16 @@
 ### scale. Two versions of the figure are written, one plain and one with the
 ### Riverside clumps labelled by the localities they contain.
 ###
-### Three individuals identified as members of related pairs are dropped here,
-### since related individuals are drawn toward each other on PC axes. The
-### variant set is being regenerated without them on the cluster; until that
-### finishes they are removed from the existing pruned set directly.
+### Related individuals are excluded upstream, in the variant set, since
+### related individuals are drawn toward each other on PC axes.
 ###
-### A CAUTION SPECIFIC TO THIS DATASET. Sequencing depth is correlated with
-### elevation (r = -0.49): the high-elevation individuals were sequenced less
-### deeply and carry more missing genotypes as a result. Any apparent
-### elevational signal on a PC axis is therefore checked against missingness
-### below. Sites with any missing genotype are dropped rather than imputed,
-### since mean imputation would pull the poorly covered individuals toward the
-### origin and manufacture exactly the pattern being tested for. That rule
-### makes the marker set sensitive to the worst-covered individual, so its
-### cost is reported.
+### Sequencing depth is correlated with elevation: the high-elevation
+### individuals were sequenced less deeply and carry more missing genotypes as
+### a result (the correlation of missingness with elevation is printed below).
+### Any apparent elevational signal on a PC axis is therefore checked against
+### missingness. Sites with any missing genotype are dropped rather than
+### imputed, since mean imputation would pull the poorly covered individuals
+### toward the origin and create the pattern being tested for.
 
 required.pkg <- c("genio", "diptest", "cluster")
 pkgs.not.installed <- required.pkg[!sapply(required.pkg, function(p) require(p, character.only=T))]
@@ -44,12 +39,9 @@ ELEV_TSV   <- Sys.getenv("QUINO_ELEV", "Euphydryas/quino/data/quino_elevations.t
 FIG_DIR    <- "Euphydryas/quino/figures/PCA"
 RES_DIR    <- "Euphydryas/quino/results"
 
-### One of each pair with popkin kinship above 0.10, the member with more
-### missing data
-RELATED <- character(0)  ### already excluded upstream in the variant set
-OLD_RELATED <- c("Eupedi_quino_ind_036",
-                 "Eupedi_quino_ind_052",
-                 "Eupedi_quino_ind_062")
+### Individuals to drop here. Empty: one of each pair with popkin kinship
+### above 0.10 is already excluded upstream in the variant set
+RELATED <- character(0)
 
 ### The Quino sites fall into two geographic groups separated by roughly
 ### 75 km with no sampled sites between. The break is at 33.0 degrees:
@@ -86,7 +78,7 @@ source(file.path(Sys.getenv("SCRIPT_DIR", SCRIPT_DIR), "figure_common.R"))
 
 
 ################################################################################
-### LOAD GENOTYPES
+### Load genotypes
 ################################################################################
 
 ### genio returns a loci x individuals matrix of allele dosages (0, 1, 2)
@@ -94,10 +86,6 @@ d <- read_plink(BED_PREFIX)
 dose_all <- d$X
 cat("loaded:", nrow(dose_all), "loci x", ncol(dose_all), "individuals\n")
 
-### What requiring complete cases costs, and how much of that cost is the
-### single worst-covered individual
-n_complete_all <- sum(complete.cases(dose_all))
-cat("complete across all", ncol(dose_all), ":", n_complete_all, "loci\n")
 
 drop <- intersect(RELATED, colnames(dose_all))
 dose_all <- dose_all[, !colnames(dose_all) %in% drop, drop = FALSE]
@@ -119,7 +107,7 @@ cat("after dropping invariant sites:", N_LOCI, "loci\n")
 
 
 ################################################################################
-### METADATA AND GROUPING
+### Metadata and grouping
 ################################################################################
 
 meta <- read.csv(META_CSV, stringsAsFactors = FALSE)
@@ -133,6 +121,7 @@ loc <- meta$location_ID[idx]
 el <- read.table(ELEV_TSV, sep = "\t", col.names = c("location_ID", "elev"),
                  stringsAsFactors = FALSE)
 elev <- el$elev[match(loc, el$location_ID)]
+cat(sprintf("missingness against elevation: r = %+.3f\n", cor(miss[colnames(dose)], elev)))
 
 county <- ifelse(lat >= COUNTY_SPLIT_LAT, "Riverside Co.", "San Diego Co.")
 county <- factor(county, levels = c("Riverside Co.", "San Diego Co."))
@@ -169,7 +158,7 @@ write.csv(pcs, file.path(RES_DIR, "quino_PCA.csv"), row.names = FALSE)
 
 
 ################################################################################
-### EIGENVALUE SPECTRUM AGAINST A PERMUTED NULL
+### Eigenvalue spectrum against a permuted null
 ###
 ### Eigenvalues are sorted and sum to 100, so the mean of 100/n is exceeded by
 ### the leading axis in any dataset and tests nothing. The null used here is a
@@ -228,7 +217,7 @@ for (j in 1:5)
 
 
 ################################################################################
-### CLUSTERING
+### Clustering
 ###
 ### Run before the figure so the clumps can be labelled. The cut height is the
 ### first trough in the distribution of pairwise distances, which separates
@@ -252,7 +241,7 @@ cat(sprintf("\ncut at %.0f gives %d clusters, sizes: %s\n",
 
 
 ################################################################################
-### FIGURE
+### Figure
 ###
 ### Hulls are true geometric buffers: each edge of the convex hull is offset
 ### outward by a fixed distance and the corners joined by circular arcs. This
@@ -308,8 +297,8 @@ buffer_hull <- function(x, y, sel, col, pad = 0.035, narc = 14) {
 }
 
 ### fs scales every font size in the figure, with the margins and the colour
-### bar column grown in step so the larger labels still fit. fs = 1 is the
-### original figure.
+### bar column grown in step so the larger labels still fit. fs = 1 gives
+### the base sizes.
 ### lab_riv places the Riverside label; center_bar centres the colour bar on
 ### the plot boxes rather than on the page
 draw_figure <- function(path_no_ext, label_clusters, fs = 1,
@@ -387,7 +376,7 @@ draw_figure(file.path(FIG_DIR, "quino_PCA_large_text"), label_clusters = FALSE, 
 
 
 ################################################################################
-### WHAT DO THE AXES SEPARATE?
+### What do the axes separate?
 ################################################################################
 
 cat("\n=== county separation ===\n")
@@ -430,7 +419,7 @@ for (j in 1:4) {
 
 
 ################################################################################
-### ARE THE VISIBLE CLUMPS REAL CLUSTERS?
+### Are the visible clumps real clusters?
 ###
 ### Three questions. Whether the distribution of pairwise distances is
 ### multimodal, which it must be if discrete groups exist. Whether the
@@ -536,9 +525,8 @@ write.csv(data.frame(sample = colnames(dose), cluster = g,
                      lat = lat, lon = lon, elev = elev),
           file.path(RES_DIR, "quino_PC_clusters.csv"), row.names = FALSE)
 
-### Real differentiation expresses itself on every informative axis, so a
-### grouping that dissolves as axes are added is a property of those axes
-### rather than of the genotypes
+### Sensitivity of the grouping to the number of axes: the grouping is
+### recomputed from 2 to 20 axes and compared with the NAXIS-axis grouping
 cat("\n=== stability across number of axes ===\n")
 stab_k <- c(2, 3, 4, 5, 10, 20)
 stab_k <- stab_k[stab_k <= ncol(p$x)]
@@ -552,7 +540,7 @@ for (i in seq_along(stab_k))
 
 
 ################################################################################
-### DISTANCE BY LOCALITY, AND ISOLATION BY DISTANCE
+### Distance by locality, and isolation by distance
 ################################################################################
 
 dpcm <- as.matrix(dm)
@@ -572,7 +560,7 @@ cat(sprintf("\nPC distance vs geographic distance: r = %+.3f  p = %.3e\n",
 
 
 ################################################################################
-### SITE MEANS, NORTH TO SOUTH
+### Site means, north to south
 ################################################################################
 
 cat("\n=== site means, north to south ===\n")
@@ -590,7 +578,7 @@ print(head(pcs[order(-pcs$missing), c("sample","location_ID","elev","missing","P
 
 
 ################################################################################
-### SUMMARY FILE
+### Summary file
 ### Everything needed to interpret the analysis, on one page
 ################################################################################
 
@@ -604,7 +592,6 @@ cat("DATASET\n")
 cat(sprintf("  individuals: %d (related individuals excluded upstream)\n", N_IND))
 cat(sprintf("  localities:  %d\n", length(unique(loc))))
 cat(sprintf("  loci: %d after dropping sites with any missing genotype\n", N_LOCI))
-cat(sprintf("  (%d would remain if the 3 related individuals were kept)\n", n_complete_all))
 cat(sprintf("  counties: %d Riverside, %d San Diego\n",
             sum(county == "Riverside Co."), sum(county == "San Diego Co.")))
 
