@@ -1,55 +1,59 @@
 #!/usr/bin/env bash
 # Author: Zachary G. MacDonald (zmacdona@ucr.edu)
-# Claude (Anthropic) was used to standardize and format this script.
 
 # ============================================================
-#  depth_bounds_per_individual.sh. Quino sample list and per-individual depth bounds.
-# First script of the pipeline. Everything downstream reads either the raw
-# all-sites call set or outputs, and writes only to outputs, so the
-# original pipeline and its running jobs are untouched.
-# SAMPLE LIST. Built here from the metadata rather than read from an earlier
-# output: Quino localities (location_ID beginning with Q), excluding rows
-# marked TRUE in the exclude column. Exactly 59 are expected; any other
-# number stops the script. The metadata is quoted CSV with CRLF line endings,
-# and exclude_reason contains commas inside quotes, so it is read with
-# Python's csv module rather than split on commas. Any exclude value other
-# than TRUE or FALSE stops the script, so a typo cannot silently keep an
-# excluded individual.
-# DEPTH BOUNDS. One pair of bounds per individual, genome-wide. Realised depth
+#  depth_bounds_per_individual.sh. Quino sample list and per-individual
+# depth bounds.
+#
+# First script of the pipeline. Every script reads either the raw all-sites
+# call set or earlier outputs, and writes only to outputs.
+#
+# Sample list. Built here from the metadata: Quino localities (location_ID
+# beginning with Q), excluding rows marked TRUE in the exclude column. Exactly
+# 59 are expected; any other number stops the script. The metadata is quoted
+# CSV with CRLF line endings, and exclude_reason contains commas inside
+# quotes, so it is read with Python's csv module rather than split on commas.
+# Any exclude value other than TRUE or FALSE stops the script, so a typo
+# cannot keep an excluded individual.
+#
+# Depth bounds. One pair of bounds per individual, genome-wide. Realised depth
 # varies several fold among individuals, so a pooled bound would mask
 # legitimate calls in poorly covered genomes and admit paralogous ones in
 # well covered genomes. The lower bound is that individual's 1st percentile,
 # floored at 5x, below which a heterozygote is too often called homozygous.
 # The upper bound is its 99th percentile. Percentiles are nearest rank: the
 # smallest depth d such that at least p% of the sampled depths are <= d.
-# Both bounds are inclusive: genotype_and_site_filters.sh keeps a genotype when min_dp <= DP <= max_dp.
-# The bounds are applied genotype by genotype in genotype_and_site_filters.sh, so each individual is
-# masked against its own distribution. FORMAT/DP is used because that is the
-# field genotype_and_site_filters.sh masks on; at invariant records it is the depth GATK carries over
-# from the gVCF block.
-# SAMPLING. Depth is read in 1 kb windows spaced every 50 kb along each
-# autosome, about 2% of the genome, spread evenly rather than concentrated.
-# Windows are read through the index, so only those regions are
-# decompressed. Where a position has more than one record, only the first is
-# used, so no position is counted twice. bcftools also returns records that
-# start before a window but overlap it, such as deletions; those are skipped,
-# so every sampled position lies inside a window. Zero and missing depth are
-# excluded, so unmappable sequence does not drag the distribution down.
-# chrZ is not genotyped and is skipped.
-# Depths are accumulated as per-individual histograms rather than stored and
-# sorted, so memory stays small however many positions are sampled.
-# Sample names are read from the header bcftools writes with -H, so each
-# column is matched to the individual bcftools actually placed there
+# Both bounds are inclusive: genotype_and_site_filters.sh keeps a genotype
+# when min_dp <= DP <= max_dp. The bounds are applied genotype by genotype
+# there, so each individual is masked against its own distribution.
+# FORMAT/DP is used because that is the field genotype_and_site_filters.sh
+# masks on; at invariant records it is the depth GATK carries over from the
+# gVCF block.
+#
+# Sampling. Depth is read in 1 kb windows spaced every 50 kb along each
+# autosome, about 2% of the genome, spread evenly. Windows are read through
+# the index, so only those regions are decompressed. Where a position has
+# more than one record, only the first is used, so no position is counted
+# twice. bcftools also returns records that start before a window but overlap
+# it, such as deletions; those are skipped, so every sampled position lies
+# inside a window. Zero and missing depth are excluded, so unmappable
+# sequence does not drag the distribution down. chrZ is not genotyped and is
+# skipped. Depths are accumulated as per-individual histograms rather than
+# stored and sorted, so memory stays small however many positions are
+# sampled. Sample names are read from the header bcftools writes with -H, so
+# each column is matched to the individual bcftools actually placed there
 # (bcftools query -S returns samples in the order of the list, not the VCF).
-# FAILURE. Every output is first written to a temporary directory and moved
+#
+# Failure. Every output is first written to a temporary directory and moved
 # into place only after all checks pass, so a failed run leaves the previous
 # outputs untouched. bcftools 1.22 query -R treats a corrupt or truncated
 # BGZF block as the end of the file: it prints an error but exits 0, so the
 # script would carry on with part of a chromosome. Its stderr is therefore
 # captured per chromosome, and any message at all stops the script.
-# environment (for example ALLSITES, FAI, META, OUTPUTS, EXPECT, NAUTO, WIN) so the
-# same script can be pointed at a subset. The defaults are the production
-# values.
+#
+# Settings can be overridden from the environment (for example ALLSITES, FAI,
+# META, OUTPUTS, EXPECT, NAUTO, and WIN) so the same script can be pointed at
+# a subset. The defaults are the production values.
 # OUTPUTS
 #   outputs/quino_keep.txt          the 59 individuals, one per line
 #   outputs/depth/sample_regions/   sampled windows, one file per autosome
@@ -167,7 +171,7 @@ echo "all ${NKEEP} individuals present in every autosome VCF"
 [[ "${NCHR}" -eq "${NAUTO}" ]] || { echo "ERROR: expected ${NAUTO} autosomes"; exit 1; }
 
 # ------------------------------------------------------------
-# Depth histograms and bounds. Progress goes to the.err log, since stdout
+# Depth histograms and bounds. Progress goes to the .err log, since stdout
 # of the loop feeds the awk.
 # ------------------------------------------------------------
 
@@ -268,8 +272,8 @@ if [[ "${NINV}" -ne 0 ]]; then
 fi
 
 # ------------------------------------------------------------
-# All checks passed: move outputs into place. The old regions directory is
-# replaced whole, so no windows from an earlier run with other parameters
+# All checks passed: move outputs into place. The regions directory is
+# replaced whole, so no windows from a previous run with other parameters
 # remain beside the new ones.
 # ------------------------------------------------------------
 

@@ -1,27 +1,33 @@
 #!/usr/bin/env bash
 # Author: Zachary G. MacDonald (zmacdona@ucr.edu)
-# Claude (Anthropic) was used to standardize and format this script.
 # ============================================================
-#  psmc_select_individuals.sh. Select individuals for PSMC: at each Quino locality, the
-# individual with the most callable autosomal sequence.
+#  psmc_select_individuals.sh. Select individuals for PSMC: at each Quino
+# locality, the individual with the most callable autosomal sequence.
+#
 # PSMC's resolution depends on how much sequence is callable, so callable
-# span is the criterion rather than raw depth. Callable span is taken from
-# the callable_sites_and_heterozygosity.sh count tables (callable genotypes per individual per autosome),
-# which callable_sites_and_heterozygosity.sh has already checked against its BED spans and against genotype_and_site_filters.sh's own
-# counts, so the BEDs need not be re-read here.
+# span is the criterion, not raw depth. Callable span is taken from the count
+# tables of callable_sites_and_heterozygosity.sh (callable genotypes per
+# individual per autosome), which that script has already checked against its
+# BED spans and against the counts from genotype_and_site_filters.sh, so the
+# BEDs need not be re-read here.
+#
 # Localities come from the metadata (location_ID), read with Python's csv
 # module, since the file is quoted CSV with CRLF endings and commas inside
-# quoted fields. Only individuals in outputs/quino_keep.txt are
-# considered. Ties in callable span are broken by sample name, so the
-# selection is reproducible.
-# Writes outputs/psmc/psmc_samples.txt, read by array index in psmc_consensus_sequences.sh and psmc_demographic_history.sh.
-# Its line count must match the --array range of psmc_demographic_history.sh; this script
-# stops if it does not. Outputs are written to temporary files and moved
-# into place only after all checks pass.
-# Light work (30 small tables and the metadata), so it runs directly:
+# quoted fields. Only individuals in outputs/quino_keep.txt are considered.
+# Ties in callable span are broken by sample name, so the selection is
+# reproducible.
+#
+# Writes outputs/psmc/psmc_samples.txt, read by array index in
+# psmc_consensus_sequences.sh and psmc_demographic_history.sh. The --array
+# range of those two scripts must cover its line count; this script does not
+# check that. Outputs are written to temporary files and moved into place only
+# after all checks pass.
+#
+# Light work (one small table per autosome and the metadata), so it runs
+# directly:
 #   bash psmc_select_individuals.sh
-# Paths can be overridden from the environment for testing (META, KEEP,
-# CHROMS, COUNTS, PSMCDIR, PSMC14, EXPECT_LOC).
+# Paths can be overridden from the environment for testing: META, KEEP,
+# CHROMS, COUNTS, PSMCDIR, and EXPECT_LOC.
 # ============================================================
 
 set -euo pipefail
@@ -31,11 +37,10 @@ KEEP="${KEEP:-${BASE}/outputs/quino_keep.txt}"
 CHROMS="${CHROMS:-${BASE}/all_sites/chromosomes.txt}"
 COUNTS="${COUNTS:-${BASE}/outputs/callable/counts}"
 PSMCDIR="${PSMCDIR:-${BASE}/outputs/psmc}"
-PSMC14="${PSMC14:-${SCRIPTS:-.}/psmc_demographic_history.sh}"
-EXPECT_LOC="${EXPECT_LOC:-25}"   # Quino localities represented among the 59
+EXPECT_LOC="${EXPECT_LOC:-25}"   # Quino localities represented in the keep list
 
 command -v python3 > /dev/null 2>&1 || { echo "ERROR: python3 not on PATH"; exit 1; }
-for F in "${META}" "${KEEP}" "${CHROMS}" "${PSMC14}"; do
+for F in "${META}" "${KEEP}" "${CHROMS}"; do
     [[ -s "$F" ]] || { echo "ERROR: missing $F"; exit 1; }
 done
 

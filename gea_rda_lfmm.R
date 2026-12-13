@@ -1,7 +1,6 @@
 ### Author: Zachary G. MacDonald (zmacdona@ucr.edu)
-### Claude (Anthropic) was used to standardize and format this script.
 
-###  gea_rda_lfmm.R. Genotype-environment association: RDA and LFMM2.
+### gea_rda_lfmm.R. Genotype-environment association: RDA and LFMM2.
 ### RDA     ordination of genotypes constrained by environment. Multivariate,
 ###         so it finds loci responding to combinations of predictors, and it
 ###         is conditioned on genotype PCs so neutral structure that covaries
@@ -10,29 +9,22 @@
 ###         controls structure with latent factors rather than explicit
 ###         covariates, so the two methods fail in different ways and their
 ###         intersection is the conservative answer.
-### ------------------------------------------------------------------
-### FOUR THINGS THAT ARE EASY TO GET WRONG HERE, AND HOW EACH IS HANDLED
-### 1. THE OUTLIER CORRELATIONS MUST USE THE RDA MATRIX. `outl` indexes the
-###    columns of the thinned, pruned RDA matrix Xp_i, so the correlations are
-###    computed as cor(Xp_i[, outl], ei). Indexing the imputed LFMM matrix
-###    Xi_i instead would reach different loci in a different order, and every
-###    predictor assigned to an outlier would be the predictor of an unrelated
-###    locus.
-### 2. THE OVERLAP BETWEEN METHODS MUST USE MATCHING NAMES. It is
-###    intersect(colnames(Xp_i)[outl], loci[hits]): the RDA outliers named
-###    from the RDA matrix, the LFMM hits named from `loci`. Naming both from
-###    `loci` would name the RDA outliers by position in the wrong matrix.
-### 3. THE GENOMIC INFLATION FACTOR IS TAKEN FROM THE TEST, NOT RECOMPUTED.
-###    lfmm2.test calibrates its p-values by default, so recomputing inflation
-###    from them would measure the calibration rather than the data, and with
-###    full = TRUE the test has as many degrees of freedom as there are
-###    predictors, not one, so qchisq(p, df = 1) would be the wrong
-###    distribution. lfmm2.test returns the factor it used, so tst$gif is
-###    reported.
-### 4. LFMM2 RUNS ON THE FILTERED SET. It is given the MAF 0.05, 10%
-###    missingness set that the wrapper builds, not the full imputed matrix,
-###    which is what the methods describe and what keeps the run tractable.
-### ------------------------------------------------------------------
+###
+### Implementation notes:
+### 1. `outl` indexes the columns of the thinned, pruned RDA matrix Xp_i, so
+###    outlier correlations are cor(Xp_i[, outl], ei). The imputed LFMM matrix
+###    Xi_i holds different loci in a different order.
+### 2. The overlap between methods matches loci by name:
+###    intersect(colnames(Xp_i)[outl], loci[hits]).
+###    gea_method_overlap_test.R tests whether that overlap exceeds chance.
+### 3. The genomic inflation factor is median(F) over the median of the null F
+###    distribution with as many numerator degrees of freedom as predictors,
+###    which is the calibration lfmm2.test applies. The test is run in blocks
+###    with genomic.control = FALSE (see below), so the factor is computed once
+###    from the raw F scores of all blocks together, not within each.
+### 4. LFMM2 runs on the set gea_rda_lfmm.sh builds: MAF >= 0.05 and at most
+###    10% missingness per locus.
+###
 ### Usage: Rscript gea_rda_lfmm.R BED_PREFIX PRUNED_PREFIX META_CSV KEEP_FILE OUT_DIR
 
 suppressPackageStartupMessages({
@@ -71,12 +63,14 @@ LFMM_BYVAR  <- Sys.getenv("LFMM_BYVAR", "0") == "1"   # which predictor drives e
 LFMM_UNCOND <- Sys.getenv("LFMM_UNCOND", "0") == "1"  # the same test with no latent factors
 RDA_COUNTY  <- Sys.getenv("RDA_COUNTY", "0") == "1"   # condition the RDA on county, not PCs
 LFMM_K_SWEEP <- Sys.getenv("LFMM_K_SWEEP", "")        # e.g. "1 2 3 4 5"
+### the county population file from population_group_files.sh, for RDA_COUNTY
+POP_COUNTY <- Sys.getenv("POP_COUNTY", file.path(Sys.getenv("BASE", ".."), "outputs/pops/pop_county.txt"))
 set.seed(as.integer(Sys.getenv("SEED", "1")))
 
 dir.create(GEA_DIR, showWarnings = FALSE, recursive = TRUE)
 stopifnot(file.exists(paste0(BED_PREFIX, ".bed")), file.exists(paste0(PRUNED_PREFIX, ".bed")))
 
-### GENOTYPES. The MAF and missingness filtered set, built by the wrapper.
+### Genotypes. The MAF and missingness filtered set built by gea_rda_lfmm.sh.
 
 d <- read_plink(BED_PREFIX)
 X <- t(d$X)
@@ -92,13 +86,14 @@ cat("individuals match the keep list\n")
 
 miss_locus <- colMeans(is.na(X))
 cat("mean missingness per locus:", round(mean(miss_locus), 4), "\n")
-### RDA and LFMM2 cannot take missing genotypes; the locus mean is the
-### standard fill and carries little bias at this missingness.
+### LFMM2 cannot take missing genotypes, so missing calls in its matrix are
+### filled with the locus mean. The RDA does not use these values: it is
+### fitted on complete cases of the pruned set (below).
 X_imp <- X
 for (j in which(miss_locus > 0)) X_imp[is.na(X_imp[, j]), j] <- mean(X_imp[, j], na.rm = TRUE)
 cat("imputed", sum(is.na(X)), "calls (", round(100 * sum(is.na(X)) / length(X), 3), "%)\n")
 
-### METADATA AND ENVIRONMENT
+### Metadata and environment
 
 meta <- read.csv(META_CSV, stringsAsFactors = FALSE)
 meta$sample <- trimws(meta$sample)
@@ -126,7 +121,7 @@ cat("\ncorrelations among predictors:\n"); print(round(cor(env_z), 2))
 write.csv(data.frame(sample = meta$sample, meta[, c("location_ID", "lat", "lon")], env),
           file.path(GEA_DIR, "environment_extracted.csv"), row.names = FALSE)
 
-### STRUCTURE COVARIATES, from the LD-pruned set
+### Structure covariates, from the LD-pruned set
 
 dp <- read_plink(PRUNED_PREFIX)
 Xp <- t(dp$X)[rownames(X), , drop = FALSE]
@@ -153,7 +148,7 @@ cat("and the partial RDA will remove much of the signal.\n")
 saveRDS(list(pc_var = summary(pc)$importance[2, seq_len(min(10, ncol(pc$x)))],
              PCs = PCs, samples = rownames(X)), file.path(GEA_DIR, "genotype_pcs.rds"))
 
-### ANALYSIS
+### Analysis
 
 run_gea <- function(idx, tag) {
   cat("\n########################################\n")
@@ -234,10 +229,10 @@ run_gea <- function(idx, tag) {
   ### Conditioning on county instead of on genotype principal components.
   ### The PCs and elevation lie along the same axis here, so conditioning on
   ### them removes much of the environmental signal along with the structure.
-  ### County is a coarser control: it removes the one division the data
-  ### actually show, and nothing else.
+  ### County is a coarser control: it removes the division between counties
+  ### and nothing else.
   if (RDA_COUNTY) {
-    cty_file <- file.path("../outputs/pops/pop_county.txt")
+    cty_file <- POP_COUNTY
     if (file.exists(cty_file)) {
       cm <- read.delim(cty_file, header = FALSE, col.names = c("s", "c"))
       cc <- factor(cm$c[match(rownames(Xi_i), cm$s)])
@@ -281,27 +276,21 @@ run_gea <- function(idx, tag) {
   cat("\n--- LFMM2, K =", N_PC, ", on", length(loci), "loci ---\n")
   mod <- lfmm2(input = Xi_i, env = as.matrix(ei), K = N_PC)
 
-  ### ------------------------------------------------------------------
-  ### THE TEST IS RUN IN BLOCKS OF LOCI, WHICH IS EXACT, NOT AN APPROXIMATION
-  ### A genome-wide run of this script was killed for memory at 9,849,361
-  ### loci. Measuring the two steps separately shows why: fitting the model
-  ### costs about 2.5 MB per thousand loci, so about 24 GB here, while
-  ### lfmm2.test costs about 10.5 MB per thousand, so about 103 GB. The test
-  ### is the whole problem, and it does not need to see every locus at once.
-  ### With full = TRUE, lfmm2.test regresses the genotypes on the latent
-  ### factors, lm(Y ~ object@U), regresses the predictors on the same factors,
+  ### The test is run in blocks of loci, which is exact. lfmm2.test on every
+  ### locus at once needs far more memory than fitting the model, and it does
+  ### not need to see every locus at once. With full = TRUE, lfmm2.test
+  ### regresses the genotypes on the latent factors, lm(Y ~ object@U), regresses the predictors on the same factors,
   ### which does not involve the genotypes at all, and then regresses one set
   ### of residuals on the other. Every one of those steps works down the
   ### columns of Y independently, and the latent factors are per individual,
   ### so a block of loci gives exactly the statistics it would have given
   ### inside a single call.
-  ### The one quantity that is NOT per locus is the inflation factor, which
+  ### The one quantity that is not per locus is the inflation factor, which
   ### lfmm2.test computes as median(F) over the median of the null F
   ### distribution across whatever loci it was handed. So the blocks are run
   ### with genomic.control = FALSE to get raw F scores, the factor is computed
   ### once from all of them together, and the p-values follow. That reproduces
   ### the single call exactly while holding one block at a time.
-  ### ------------------------------------------------------------------
   nloci <- ncol(Xi_i)
   blocks <- split(seq_len(nloci), ceiling(seq_len(nloci) / LFMM_BLOCK))
   cat("testing in", length(blocks), "block(s) of up to", LFMM_BLOCK, "loci\n")
@@ -323,27 +312,22 @@ run_gea <- function(idx, tag) {
   hits <- which(padj < LFMM_FDR)
   cat("LFMM loci at FDR", LFMM_FDR, ":", length(hits), "\n")
 
-  ### used. Recomputing inflation from calibrated p-values, against a one
-  ### degree of freedom distribution when the full test has as many degrees of
-  ### freedom as predictors, measured nothing real.
   gif <- if (!is.null(tst$gif)) as.numeric(tst$gif) else NA_real_
-  cat("genomic inflation factor reported by lfmm2.test:", round(gif, 3), "\n")
+  cat("genomic inflation factor:", round(gif, 3), "\n")
   if (!is.na(gif) && gif > 1.5) cat("  inflation is high; consider increasing K.\n")
 
-  ### ------------------------------------------------------------------
-  ### WHICH PREDICTOR DRIVES EACH LOCUS
+  ### Which predictor drives each locus
   ### The test above uses full = TRUE, which asks whether a locus responds to
-  ### the seven predictors TAKEN TOGETHER and returns one p-value. That is the
+  ### the seven predictors taken together and returns one p-value. That is the
   ### right question for counting loci, and the wrong one for saying what they
   ### respond to. With full = FALSE the same model gives a z score per
   ### predictor. The fitted model is reused, so the latent factors are
   ### identical and the two tests are the same analysis asked differently.
   ### The calibration differs: with full = FALSE lfmm2.test computes one
-  ### inflation factor PER PREDICTOR, as the median of that predictor's
+  ### inflation factor per predictor, as the median of that predictor's
   ### squared z scores over the null. So the blocks return raw z scores and
   ### the factors are computed once over every locus, exactly as a single
   ### call would.
-  ### ------------------------------------------------------------------
   if (LFMM_BYVAR) {
     cat("\n--- LFMM2 per predictor, full = FALSE ---\n")
     d_env <- ncol(ei); nl <- ncol(Xi_i)
@@ -377,13 +361,11 @@ run_gea <- function(idx, tag) {
     ### The z-scores and the per-predictor p-values are saved, not just the
     ### summaries. Without them a per-predictor Manhattan or QQ plot cannot be
     ### drawn afterwards, because those need the whole distribution and the
-    ### direction of effect, and an earlier version of this block discarded
-    ### both. The matrices are predictors by loci, so they are large; that is
-    ### the price of not having to refit to draw a figure.
-    ### The Benjamini and Hochberg values are NOT saved. They are a
-    ### deterministic function of pv alone, recomputed identically wherever
-    ### they are needed, and storing a third matrix of the same size to hold
-    ### something derivable is not worth the disk.
+    ### direction of effect. The matrices are predictors by loci, so they are
+    ### large, but a figure can be drawn without refitting.
+    ### The Benjamini and Hochberg values are not saved. They are a
+    ### deterministic function of pv alone and are recomputed wherever they
+    ### are needed.
     saveRDS(list(gif = gif_var, hits = hits_var, loci = loci,
                  best_predictor = colnames(ei)[best], any_hit = any_hit,
                  predictors = colnames(ei), zscores = zs, pvalues = pv,
@@ -393,8 +375,8 @@ run_gea <- function(idx, tag) {
   }
 
   ### The same test with no latent factors at all, which is what a plain
-  ### regression of genotype on environment would give. It is not a
-  ### competitor: it shows how much the latent factors were removing.
+  ### regression of genotype on environment would give. It shows how much
+  ### the latent factors remove.
   if (LFMM_UNCOND) {
     cat("\n--- no latent factors (K = 0 equivalent) ---\n")
     d_env <- ncol(ei); n_ind <- nrow(ei); nl <- ncol(Xi_i)

@@ -1,28 +1,35 @@
 #!/usr/bin/env python3
 # Author: Zachary G. MacDonald (zmacdona@ucr.edu)
-# Claude (Anthropic) was used to standardize and format this script.
-# ============================================================
-#  tajima_d_block_bootstrap.py. Group-level diversity with confidence intervals, for plotting.
-# WHY A SEPARATE SCRIPT. pixy_genomewide_summaries.py reports genome-wide point estimates. A figure
+#
+# tajima_d_block_bootstrap.py. Group-level diversity with confidence
+# intervals, for plotting.
+#
+# pixy_genomewide_summaries.py reports genome-wide point estimates. A figure
 # needs an interval around each one, and the interval has to respect the fact
-# that neighbouring windows are not independent: they share ancestry, so
-# treating 10 kb windows as independent draws would give intervals far too
-# narrow. The blocks here are 1 Mb, which is roughly twenty times the distance
-# over which linkage disequilibrium decays to background in this data, 53 kb.
-# THE STATISTICS ARE REBUILT FROM COMPONENTS, NOT AVERAGED. Nucleotide
-# diversity is the total number of differences over the total number of
-# comparisons, and Tajima's D is recomputed from the pooled count of
-# segregating sites and the mean sample size. Averaging per-window values of
-# either would give the wrong answer, and for Tajima's D it would also give a
-# different answer at 10 kb than at 20 kb. This is the same treatment pixy_genomewide_summaries.py
-# applies, for the same reason.
-# TAJIMA'S D DEPENDS ON SAMPLE SIZE through its variance constants, so groups
-# of different size are not directly comparable. Nucleotide diversity does not
-# have that problem: it is unbiased whatever the sample size, and subsampling
-# changes only its precision. Where equal sample size rows are present they
-# come from pixy run on actual subsamples rather than from projection.
+# that neighbouring windows are not independent: treating 10 kb windows as
+# independent draws would give intervals that are too narrow. The blocks here
+# are 1 Mb, longer than the distance over which linkage disequilibrium decays
+# to background (linkage_disequilibrium_decay.sh).
+#
+# The statistics are rebuilt from components. Nucleotide diversity is the
+# total number of differences over the total number of comparisons, and
+# Tajima's D is recomputed from the pooled count of segregating sites and the
+# mean sample size. Averaging per-window values of either would give the wrong
+# answer, and for Tajima's D a different answer at 10 kb than at 20 kb. This is
+# the treatment pixy_genomewide_summaries.py applies.
+#
+# Tajima's D depends on sample size through its variance constants, so groups
+# of different size are not directly comparable. Nucleotide diversity is
+# unbiased whatever the sample size, and subsampling changes only its
+# precision. The equal sample size rows come from pixy run on 20 subsamples of
+# 13 drawn from the 17 low-elevation Riverside individuals.
+#
+# The full Riverside Low group is read from the riverside_elev grouping of
+# population_group_files.sh, which holds RiversideHigh and RiversideLow. A
+# group whose pixy output is missing stops the script, as do missing
+# subsamples unless REQUIRE_EQUAL_N=0, so an incomplete table is never written.
+#
 # Usage: tajima_d_block_bootstrap.py [OUTDIR]
-# ============================================================
 
 import glob
 import math
@@ -36,13 +43,14 @@ OUT = sys.argv[1] if len(sys.argv) > 1 else f"{BASE}/outputs/figure_data"
 BLOCK = int(os.environ.get("BLOCK", "1000000"))
 NBOOT = int(os.environ.get("NBOOT", "1000"))
 SEED = int(os.environ.get("SEED", "1"))
+REQUIRE_EQUAL_N = os.environ.get("REQUIRE_EQUAL_N", "1") == "1"
 
 ### group label -> (pixy directory, population name inside it, n)
 GROUPS = [
     ("Riverside",      "county_10kb",        "Riverside",    30),
     ("San Diego",      "county_10kb",        "SanDiego",     29),
     ("Riverside High", "elevation_10kb",     "high",         13),
-    ("Riverside Low",  "riverside_low_10kb", "RiversideLow", 17),
+    ("Riverside Low",  "riverside_elev_10kb", "RiversideLow", 17),
 ]
 
 
@@ -90,12 +98,10 @@ def load_blocks(d, pop):
                 try:
                     rp = float(p[H["raw_pi"]]); rt = float(p[H["raw_watterson_theta"]])
                     ns = float(comp.get("nsum", 0)); mu = float(comp.get("mut", 0))
-                    ns_sites = float(p[H["no_sites"]])
                 except ValueError:
                     continue
                 key = (p[H["chromosome"]], int(p[H["window_pos_1"]]) // BLOCK)
                 b = blocks[key]; b[2] += rp; b[3] += rt; b[4] += ns; b[5] += mu
-                b.append(ns_sites) if False else None
     return list(blocks.values()), blocks
 
 
@@ -138,9 +144,10 @@ def main():
     rows = []
     for label, d, pop, n in GROUPS:
         if not os.path.isdir(f"{PIXY}/{d}"):
-            print(f"  skipping {label}: {PIXY}/{d} not present")
-            continue
+            sys.exit(f"ERROR: {label} needs {PIXY}/{d}, which is not present; nothing written")
         _, bmap = load_blocks(d, pop)
+        if not bmap:
+            sys.exit(f"ERROR: no rows for population {pop} in {PIXY}/{d}; nothing written")
         smap = load_sites(d, pop)
         keys = sorted(set(bmap) | set(smap))
         bl = [bmap[k] for k in keys]
@@ -161,6 +168,8 @@ def main():
 
     ### ---- equal sample size: Riverside Low cut to 13, 20 subsamples ----
     subs = sorted(glob.glob(f"{PIXY}/rivlow_sub*_10kb"))
+    if not subs and REQUIRE_EQUAL_N:
+        sys.exit(f"ERROR: no {PIXY}/rivlow_sub*_10kb; set REQUIRE_EQUAL_N=0 to skip; nothing written")
     if subs:
         print(f"\n  equal sample size: {len(subs)} subsamples of 13 from Riverside Low")
         per = []

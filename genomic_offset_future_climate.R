@@ -1,36 +1,29 @@
 ### Author: Zachary G. MacDonald (zmacdona@ucr.edu)
-### Claude (Anthropic) was used to standardize and format this script.
 
-###  genomic_offset_future_climate.R. Genomic offset for Quino, from the redundancy analysis fitted
-### in gea_rda_lfmm.R.
+###  genomic_offset_future_climate.R. Genomic offset for Quino, from the
+### redundancy analysis fitted in gea_rda_lfmm.R.
 ### RDA rather than gradient forest, because the offset then derives from the
 ### same model as the association test: an individual's position in the
 ### constrained ordination is its standardised predictor vector times the
 ### canonical coefficients, and substituting future predictors gives where the
 ### same genotype would sit under future climate. The distance between the two
 ### positions is the offset.
-### ------------------------------------------------------------------
-### THE AXIS WEIGHTING. Squared displacements are not summed across
-### constrained axes with equal weight. Each axis is weighted by its share of
-### the constrained variance, after Capblancq and Forester, so an axis that
-### captures most of the genotype-environment relationship counts for more
+### Squared displacements are summed across constrained axes, each weighted
+### by its share of the constrained variance, after Capblancq and Forester
+### (2021), so an axis that captures most of the genotype-environment relationship counts for more
 ### than a trailing axis that captures little. With unequal eigenvalues the
 ### weighted and unweighted sums rank individuals differently, which is what
 ### the offset is read for, so both are computed and their correlation is
-### printed. If they agree, nothing rests on the choice; if they do not, the
-### weighted version is the defensible default and the disagreement belongs in
-### the methods.
-### EACH MODEL USES ITS OWN EIGENVALUES. Two ordinations are fitted, one
+### printed. The weighted version is the default.
+### Each model uses its own eigenvalues. Two ordinations are fitted, one
 ### unconditioned and one conditioned on genetic principal components, and
 ### their eigenvalue proportions differ. The offset of each is weighted by that
 ### model's own proportions, taken from the fit by name. The axis count is
-### shared between the two models and is a choice rather than a derivation;
-### offset_common.R sets out why.
-### ------------------------------------------------------------------
+### shared between the two models; offset_common.R explains the choice.
 ### Scaling note: the RDA was fitted on predictors standardised within the
-### sample, so future values must be standardised on the SAME centre and
-### scale. Restandardising the future layers would erase exactly the shift the
-### offset is meant to measure.
+### sample, so future values must be standardised on the same centre and
+### scale. Restandardising the future layers would erase the shift the offset
+### is meant to measure.
 ### Usage: Rscript genomic_offset_future_climate.R GEA_RDS META_CSV OUT_DIR [PRESENT_TIF] [SCENARIO=FILE...]
 
 suppressPackageStartupMessages({library(terra)})
@@ -66,7 +59,6 @@ CLIMATE_MAP <- c(continentality = "TD", temp_winter = "Tave_wt", temp_summer = "
                  precip_winter = "PPT_wt", precip_summer = "PPT_sm")
 
 dir.create(OUT_DIR, recursive = TRUE, showWarnings = FALSE)
-set.seed(1)
 
 stopifnot(file.exists(RDS))
 gea <- readRDS(RDS)
@@ -80,7 +72,7 @@ if (is.na(gea$part_r2$adj.r.squared) || gea$part_r2$adj.r.squared < 0.005) {
   cat("as a projection of risk.\n")
 }
 
-### PREDICTORS
+### Predictors
 
 stopifnot(file.exists(PRED_PRESENT))
 present <- rast(PRED_PRESENT)[[USE]]
@@ -105,13 +97,14 @@ pts <- terra::project(vect(meta, geom = c("lon", "lat"), crs = "EPSG:4326", keep
                       crs(present))
 
 env_now <- terra::extract(present, pts)[, -1]
-### The centre and scale the RDA was fitted on, recovered from the stored
-### standardised predictors so the future values are put on the same footing.
+### The centre and scale of the present-day predictors at the sampled
+### individuals, which the RDA was fitted on, so the future values are put on
+### the same footing.
 ctr <- colMeans(env_now); sdv <- apply(env_now, 2, sd)
 Z_present <- as.data.frame(scale(env_now, center = ctr, scale = sdv))
 rownames(Z_present) <- gea$samples
 
-### OFFSET
+### Offset
 
 offset_from <- function(B, env_now, env_then, naxes, w) {
   P1 <- rda_position(B, env_now,  naxes)
@@ -159,7 +152,4 @@ cat("\n=== offset by locality, eigenvalue weighted ===\n")
 main <- paste0("offset_", names(SCENARIOS)[1])
 print(loc[order(-loc[[main]]), c("location_ID", num[num %in% paste0("offset_", names(SCENARIOS))])],
       row.names = FALSE)
-cat("\nThe difference between the conditioned and unconditioned offset is the\n")
-cat("portion of the projected change that tracks neutral structure rather than\n")
-cat("the environment.\n")
 cat("\nWrote", file.path(OUT_DIR, "offset_by_individual.csv"), "and offset_by_locality.csv\n")

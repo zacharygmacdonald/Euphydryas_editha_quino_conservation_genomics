@@ -1,35 +1,32 @@
-###  offset_common.R. Shared pieces of the genomic offset calculation, sourced
+### offset_common.R. Shared pieces of the genomic offset calculation, sourced
 ### by every script that computes an offset so that all of them weight, place,
-### and measure in exactly the same way.
+### and measure in the same way.
 ###
 ### Author: Zachary G. MacDonald (zmacdona@ucr.edu)
-### Claude (Anthropic) was used to standardize and format this script.
 ###
-### THE OFFSET. An individual, locality, or site is placed in the constrained
+### An individual, locality, or site is placed in the constrained
 ### ordination by multiplying its standardised predictor vector by the model's
 ### canonical coefficients. Substituting a second set of predictors, future
 ### climate or another place, gives a second position. The offset is the
 ### distance between the two positions, with each constrained axis weighted by
 ### its share of the model's constrained variance, after Capblancq and
-### Forester. An axis that captures most of the genotype-environment
+### Forester (2021). An axis that captures most of the genotype-environment
 ### relationship therefore counts for more than a trailing axis that captures
 ### little.
 ###
-### ONE MODEL, ONE SET OF WEIGHTS. Two ordinations are fitted: an
-### unconditioned model, and a model conditioned on genetic principal
-### components. Their eigenvalues differ, so each model's offset must be
-### weighted by its own eigenvalue proportions. Weighting one model's
-### displacements with the other model's axis variance mixes two fits and is
-### what offset_axis_weights() exists to prevent: it takes the model name and
-### returns that model's weights, and it stops if they were not saved.
+### Two ordinations are fitted: an unconditioned model, and a model
+### conditioned on genetic principal components. Their eigenvalues differ, so
+### each model's offset must be weighted by its own eigenvalue proportions.
+### Weighting one model's displacements with the other model's axis variance
+### would mix two fits. offset_axis_weights() prevents this: it takes the model
+### name and returns that model's weights, and it stops if they were not saved.
 ###
-### THE AXIS COUNT IS A CHOICE, NOT A DERIVATION. The number of axes comes
-### from the conditioned model's by-axis permutation test, and the same count
-### is then applied to the unconditioned model. Testing the unconditioned
-### model's axes separately would need its own permutations, and the two models
-### would then be summed over different numbers of axes, which would make their
-### offsets harder to compare rather than easier. The count is applied to both
-### deliberately, and a different choice is defensible.
+### Axis count. The number of axes comes from the
+### conditioned model's by-axis permutation test, and the same count is then
+### applied to the unconditioned model. Testing the unconditioned model's axes
+### separately would need its own permutations, and the two models would then
+### be summed over different numbers of axes, which would make their offsets
+### harder to compare.
 
 ### Settings
 OFFSET_AXIS_P <- 0.05       # significance cut for the by-axis permutation test
@@ -93,8 +90,8 @@ weighted_offset <- function(p1, p2, w) {
 
 ### Standardise predictors on a stored centre and scale. The ordination was
 ### fitted on predictors standardised within the sample, so anything compared
-### with it must use the SAME centre and scale. Restandardising future layers
-### would erase exactly the shift the offset measures.
+### with it must use the same centre and scale. Restandardising future layers
+### would erase the shift the offset measures.
 standardise_on <- function(x, centre, scale) {
   Z <- scale(as.matrix(x), center = centre, scale = scale)
   attr(Z, "scaled:center") <- NULL; attr(Z, "scaled:scale") <- NULL

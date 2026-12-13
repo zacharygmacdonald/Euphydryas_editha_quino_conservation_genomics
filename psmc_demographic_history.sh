@@ -1,70 +1,66 @@
 #!/usr/bin/env bash
 # Author: Zachary G. MacDonald (zmacdona@ucr.edu)
-# Claude (Anthropic) was used to standardize and format this script.
 
 # ============================================================
-#  psmc_demographic_history.sh. PSMC, one array task per individual: the individual with the
-# most callable sequence at each of the 25 localities (selected in psmc_select_individuals.sh).
-# MORE INDIVIDUALS RATHER THAN BOOTSTRAPS, for the main result. Bootstraps
-# quantify how well a single genome's curve is constrained by its own data;
-# independent genomes show whether the inferred history is shared. The
-# latter is what matters here, since the question concerns the history of a
-# subspecies rather than of an individual. Bootstrapping is not part of this
-# script.
-# PSMC resolves the deep past far better than the recent past, so the
-# colonisation question rests on SMC++ split times and runs of homozygosity
-# rather than on these curves. What PSMC contributes is the long-term
-# trajectory against which any recent event is read.
-# INPUT. The per-autosome consensus sequences from psmc_consensus_sequences.sh, built from the masked
-# Quino call set (genotype_and_site_filters.sh). Uncallable sequence is N, never reference, and
-# heterozygotes at sites multiallelic elsewhere in E. editha are kept (the
-# old consensus lost them; see psmc_consensus_sequences.sh). The consensus is assembled in the
-# chromosome order of all_sites/chromosomes.txt, chrZ excluded.
+#  psmc_demographic_history.sh. PSMC, one array task per individual: the
+# individual with the most callable sequence at each of the 25 localities
+# (selected in psmc_select_individuals.sh).
+#
+# More individuals rather than bootstraps. Bootstraps show how well a single
+# genome's curve is constrained by its own data; independent genomes show
+# whether the inferred history is shared, which is the question for a
+# subspecies. Bootstrapping is not part of this script.
+#
+# PSMC resolves the deep past far better than the recent past. What it
+# contributes is the long-term trajectory against which any recent event is
+# read.
+#
+# Input. The per-autosome consensus sequences from
+# psmc_consensus_sequences.sh, built from the masked Quino call set
+# (genotype_and_site_filters.sh). Uncallable sequence is N, never reference,
+# and heterozygotes at sites that are multiallelic elsewhere in E. editha are
+# kept. The consensus is assembled in the chromosome order of
+# all_sites/chromosomes.txt, chrZ excluded.
+#
 # fq2psmcfa bins the consensus into 100 bp blocks: a block is N if more than
 # 90% of it is N, K if it holds a heterozygous (two-base IUPAC) site, and T
-# otherwise. It also silently drops a whole chromosome with fewer than 20%
-# callable bases or fewer than 10,000. The number of chromosomes in the
-# psmcfa is therefore counted, and any dropped chromosome is named in the
-# log and in <sample>.het.tsv.
-# ON -r, WHICH BROKE THE EQUIVALENT ANALYSIS FOR HETAERINA AMERICANA.
-# -r sets the STARTING value of theta/rho for the EM, not a fixed parameter:
-# psmc re-estimates rho during optimisation. For Hetaerina, starting values
-# of 0.5, 1 and 5 left every lambda at its initial value of 1 while QD
-# returned -1e308 in every round, meaning the objective function overflowed
-# and the optimiser never moved. A clean rebuild of psmc changed nothing, so
-# the fault was numerical rather than a bad binary. Starting at 20 converged
-# immediately, and every configuration that converged landed on a fitted
-# theta/rho between 6 and 8.5 regardless of where it started.
-# The implication is that a starting value derived from biology is not
-# necessarily usable. The paternal linkage map of Melitaea cinxia spans
-# 1,642 cM across 318 Mb (Ahola et al. 2014; Rastas et al. 2013), giving 5.2
-# cM/Mb in males; lepidopteran females are achiasmatic (Suomalainen 1966),
-# so the sex-averaged rate is 2.6e-8 per bp per generation, and with
-# mu = 2.9e-9 (Keightley et al. 2015) the implied ratio is 0.11. That value
-# is far below anything that converged for Hetaerina, and it is the first
-# value tested here rather than the value used.
-# WHICH VALUES CONVERGE DEPENDS ON THETA, so the Hetaerina result does not
-# transfer: Euphydryas has its own diversity and its own overflow threshold.
-# A range spanning the derived estimate to the values that worked for
-# Hetaerina is therefore run for every individual, and each run is checked.
+# otherwise. It also drops, without a message, any chromosome with fewer than
+# 20% callable bases or fewer than 10,000. The number of chromosomes in the
+# psmcfa is therefore counted, and any dropped chromosome is named in the log
+# and in <sample>.het.tsv.
+#
+# On -r. -r sets the starting value of theta/rho for the EM; psmc
+# re-estimates rho during optimisation. Some starting values leave every
+# lambda at its initial value of 1, with QD returning -1e308 in every round,
+# which means the objective function overflowed and the optimiser never
+# moved. Which starting values converge depends on theta, so a range of
+# values is run for every individual and each run is checked. The range
+# starts from a value derived from biology: the paternal linkage map of
+# Melitaea cinxia spans 1,642 cM across 318 Mb (Ahola et al. 2014; Rastas et
+# al. 2013), giving 5.2 cM/Mb in males; lepidopteran females are achiasmatic
+# (Suomalainen 1966), so the sex-averaged rate is 2.6e-8 per bp per
+# generation, and with mu = 2.9e-9 (Keightley et al. 2015) the implied ratio
+# is 0.11.
+#
 # A run in which lambda never moves from 1, or which overflows, is kept as
-# <sample>.r<R>.psmc.unfitted and must not be plotted. The methods should
-# report the FITTED theta/rho, taken from the last TR line, rather than the
-# starting value.
-# The interval pattern is the human default. Li and Durbin recommend
-# checking that each interval contains enough recombination events, which is
-# the sum_A column of the RS lines; that check has not been done for this
-# species.
-# FAILURE. The consensus, psmcfa, and PSMC runs are written to a temporary
+# <sample>.r<R>.psmc.unfitted and must not be plotted. The methods report the
+# fitted theta/rho, taken from the last TR line, not the starting value.
+#
+# The interval pattern is the human default. Li and Durbin recommend checking
+# that each interval holds enough recombination events; the counts are read
+# from the RS lines by psmc_trajectories_and_diagnostics.py, which keeps only
+# parameter blocks where every genome has at least 4,000 events.
+#
+# Failure. The consensus, psmcfa, and PSMC runs are written to a temporary
 # directory and moved into place only when at least one starting value has
 # converged, so a failed task leaves earlier output for that individual
-# untouched. An existing psmcfa is never reused: it is rebuilt from
-# psmc_consensus_sequences.sh every time, so it cannot come from a stale
-# consensus.
-# (CONSENSUS, SAMPLES, CHROMS, OUTDIR, SAMPLE, MIN_CALLABLE, MIN_HETBINS,
-# PSMC_N, R_LIST) so the same script can be pointed at a subset. The defaults
-# are the production values.
-# OUTPUTS, per individual, in outputs/psmc/
+# untouched. An existing psmcfa is never reused: it is rebuilt from the
+# consensus every time.
+#
+# Settings can be overridden from the environment: CONSENSUS, SAMPLES,
+# CHROMS, OUTDIR, SAMPLE, MIN_CALLABLE, MIN_HETBINS, PSMC_N, and R_LIST.
+#
+# Outputs, per individual, in outputs/psmc/
 #   <sample>.consensus.fa.gz, <sample>.psmcfa, <sample>.het.tsv,
 #   <sample>.r<R>.psmc (fitted) and <sample>.r<R>.psmc.unfitted
 # ============================================================
@@ -82,8 +78,8 @@ MIN_CALLABLE="${MIN_CALLABLE:-10000000}"   # fewer callable sites than this mean
 MIN_HETBINS="${MIN_HETBINS:-10000}"        # heterozygous 100 bp bins; without them PSMC has nothing to fit
 PSMC_N="${PSMC_N:-25}"                     # EM iterations
 
-### Spans the value derived from the Melitaea map through to the values that
-### converged for Hetaerina. Which of these fit is an empirical question.
+### From the value derived from the Melitaea map up to values high enough to
+### avoid the overflow described above. Which of these fit is checked per run.
 read -r -a R_VALUES <<< "${R_LIST:-0.1 0.5 1 5 10 20}"
 PATTERN="4+25*2+4+6"
 

@@ -1,33 +1,32 @@
 #!/usr/bin/env python3
 # Author: Zachary G. MacDonald (zmacdona@ucr.edu)
-# Claude (Anthropic) was used to standardize and format this script.
-# ============================================================
-#  runs_of_homozygosity_per_individual.py. Per-individual detail for the runs of homozygosity, and the
-# tests that say whether the pattern is biological or technical.
-# WHY A SEPARATE SCRIPT. runs_of_homozygosity.sh writes one summary row per individual per
-# analysis, with three length classes chosen for the genome-wide picture.
-# Reading the result at the level of an individual needs more: which locality
-# and county each carries its runs in, how long the longest one is, and
-# whether the individuals with long runs are simply the ones sequenced most
-# deeply. None of that changes the calling, so it is a second pass over the
-# runs runs_of_homozygosity.sh already found rather than a rerun.
-# THE RUNS USED ARE THE MASKED ONES, with the same quality cutoff
-# runs_of_homozygosity.sh applies.
-# The unmasked "naive" analysis is a sensitivity check and is not mixed in
-# here. F_ROH is reported against two denominators from that one set of runs:
-# the individual's own callable sequence, which is the honest denominator
-# since a run cannot be found where nothing was called, and the full autosome
-# span, which is the number most papers report and is therefore what a reader
-# will want to compare against.
-# LENGTH CLASSES. 10 to 100 kb, 100 to 500 kb, 500 kb to 1 Mb, and above
+#
+# runs_of_homozygosity_per_individual.py. Per-individual detail for the
+# runs of homozygosity, and tests of whether the pattern is biological or
+# technical.
+#
+# runs_of_homozygosity.sh writes one summary row per individual per analysis,
+# with three length classes chosen for the genome-wide picture. Reading the
+# result at the level of an individual needs more: the locality and county of
+# each, the longest run, and whether the individuals with long runs are the
+# ones sequenced most deeply. None of that changes the calling, so this is a
+# second pass over the runs runs_of_homozygosity.sh found.
+#
+# The runs used are the masked ones, with the same quality cutoff (MINQUAL)
+# runs_of_homozygosity.sh applies. The naive analysis is a sensitivity check
+# and is not mixed in here. F_ROH is reported against two denominators from
+# that one set of runs: the individual's own callable sequence, since a run
+# cannot be found where nothing was called, and the total length of the
+# analysed autosomes, read from the reference index and the chromosome list,
+# which is the denominator most papers use.
+#
+# Length classes: 10 to 100 kb, 100 to 500 kb, 500 kb to 1 Mb, and above
 # 1 Mb. Long runs mean recent shared ancestry, since recombination breaks
-# them up at a rate that depends on how many generations have passed, so the
-# split matters more than the total.
-# THE TESTS ARE PERMUTATION TESTS, not t tests. With 59 individuals, most of
-# them carrying no long run at all, the counts are far from normal and a
-# parametric test would be reporting the shape of its own assumptions.
+# them up at a rate that depends on how many generations have passed.
+#
+# The tests are permutation tests, since counts of long runs per individual
+# need not be normally distributed.
 # Usage: runs_of_homozygosity_per_individual.py [ROHDIR] [OUTFILE]
-# ============================================================
 
 import csv
 import os
@@ -38,7 +37,8 @@ INPUTS = os.environ.get("INPUTS", "inputs")
 ROH = sys.argv[1] if len(sys.argv) > 1 else f"{BASE}/outputs/roh"
 OUT = sys.argv[2] if len(sys.argv) > 2 else f"{ROH}/roh_per_individual.tsv"
 MINQUAL = float(os.environ.get("MINQUAL", "30"))
-GENOME = int(os.environ.get("GENOME", "576167126"))
+CHROMS = os.environ.get("CHROMS", f"{BASE}/all_sites/chromosomes.txt")
+FAI = os.environ.get("FAI", f"{BASE}/reference/ilEupEdit1.0.hap1.fna.fai")
 NPERM = int(os.environ.get("NPERM", "20000"))
 CLASSES = [("10_100kb", 10_000, 100_000), ("100_500kb", 100_000, 500_000),
            ("500kb_1Mb", 500_000, 1_000_000), ("over_1Mb", 1_000_000, float("inf"))]
@@ -62,7 +62,26 @@ def load_runs(sample):
     return runs
 
 
+def autosome_length():
+    """Total length of the analysed autosomes: every chromosome in CHROMS but chrZ."""
+    acc = set()
+    for line in open(CHROMS):
+        p = line.rstrip("\r\n").split("\t")
+        if len(p) >= 2 and p[0] != "chrZ":
+            acc.add(p[1])
+    total = 0
+    for line in open(FAI):
+        p = line.split("\t")
+        if p[0] in acc:
+            total += int(p[1])
+    if not total:
+        sys.exit(f"ERROR: no autosome lengths found in {FAI}")
+    return total
+
+
 def main():
+    GENOME = autosome_length()
+    print(f"analysed autosome length: {GENOME:,} bp")
     with open(f"{BASE}/Euphydryas_metadata_vcf_order.csv", newline="") as f:
         meta = {r["sample"].strip(): r for r in csv.DictReader(f)}
     elev = {}
@@ -123,7 +142,7 @@ def main():
     os.replace(tmp, OUT)
     print(f"Wrote {OUT}: {len(rows)} individuals, {len(hdr)} columns")
 
-    ### ---------------- who carries long runs ----------------
+    ### ---- who carries long runs ----
     longs = [r for r in rows if r["n_100_500kb"] + r["n_500kb_1Mb"] + r["n_over_1Mb"] > 0]
     print(f"\n=== individuals carrying at least one run of 100 kb or more: "
           f"{len(longs)} of {len(rows)} ===")
@@ -136,7 +155,7 @@ def main():
               f"{r['elevation_group']:8s} {float(r['elevation_m']):7.0f} "
               f"{float(r['mean_depth']):6.1f} {n:8d} {bp:10,d} {r['longest_run_bp']:9,d}")
 
-    ### ---------------- tests ----------------
+    ### ---- tests ----
     rng = random.Random(1)
 
     def perm_diff(values, labels, nperm=NPERM):

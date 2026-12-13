@@ -1,16 +1,15 @@
 ### Author: Zachary G. MacDonald (zmacdona@ucr.edu)
-### Claude (Anthropic) was used to standardize and format this script.
 
-###  genomic_offset_locality_pairs.R. Two figure inputs: the offset between
+### genomic_offset_locality_pairs.R. Two figure inputs: the offset between
 ### every pair of sampled localities, and the position of every locality and
 ### translocation site in the constrained ordination.
 ### Positions are built from the canonical coefficients, which is what the
 ### offset calculation itself uses, so no refitting is needed. The script stops
 ### unless it reproduces the climate offsets and the translocation offsets
-### written by the two preceding steps.
-### THE SCALING, which is the thing to get right.
+### written by genomic_offset_future_climate.R and genomic_offset_translocations.R.
+### Scaling.
 ### A site's position on constrained axis j is its standardised predictor
-### vector times the canonical coefficients: P = Z B[, j]. The offset is NOT
+### vector times the canonical coefficients: P = Z B[, j]. The offset is not
 ### the plain distance between two such positions. It is weighted by each
 ### axis's share of the constrained variance:
 ###     offset = sqrt( sum_j w_j (P1_j - P2_j)^2 )
@@ -24,16 +23,15 @@
 ###     sum_j w_j (a_j - b_j)^2 = sum_j (sqrt(w_j) a_j - sqrt(w_j) b_j)^2
 ### Use the raw columns to show the ordination and the scaled columns for any
 ### distance read off it.
-### EACH MODEL IS WEIGHTED BY ITS OWN EIGENVALUES, so the positions and the
+### Each model is weighted by its own eigenvalues, so the positions and the
 ### pair offsets are written once per model and the weights differ between
 ### them. offset_common.R sets out the weighting and why the axis count is
 ### shared.
-### THE TRANSLOCATION SITES AND THE SAMPLED LOCALITIES ARE SEPARATE ROWS. The
+### Translocation sites and sampled localities are separate rows. The
 ### rows named for the source and recipient sites are the sites themselves; the
-### Q-numbered rows are the localities where individuals were sampled. A source
-### site and the locality nearest it are a few hundred metres apart, so they
-### are close but not identical, and the site rows are what the translocation
-### offsets use.
+### rows named by location identifier are the localities where individuals
+### were sampled. A source site and the locality nearest it are close but not
+### identical, and the site rows are what the translocation offsets use.
 ### Usage: Rscript genomic_offset_locality_pairs.R OUT_DIR
 
 suppressPackageStartupMessages({library(terra)})
@@ -96,7 +94,8 @@ for (mn in names(MODELS))
   cat(sprintf("%-18s axes %d, weights %s\n", mn, NAX,
               paste(round(MODELS[[mn]]$W, 6), collapse = ", ")))
 
-### the climate offsets of the preceding step must come back out
+### the climate offsets written by genomic_offset_future_climate.R must be
+### reproduced
 chk <- read.csv(file.path(OUTPUTS, "offset/offset_by_individual.csv"), stringsAsFactors = FALSE)
 chk <- chk[match(gea$samples, chk$sample), ]
 W_COND <- MODELS[[MODEL_NAMES[["conditioned"]]]]$W
@@ -177,8 +176,8 @@ cat(sprintf("locality_pair_offsets.csv: %d rows\n", nrow(PAIRS)))
 cat("  pair types:", paste(sprintf("%s %d", names(table(PAIRS$pair_type)),
                                    as.integer(table(PAIRS$pair_type))), collapse = ", "), "\n")
 
-### THE CHECK. Every translocation offset written by the preceding step must
-### come back out of the position table, in two ways: as the weighted distance
+### Check. Every translocation offset written by genomic_offset_translocations.R
+### must be reproduced from the position table, in two ways: as the weighted distance
 ### between the two sites' raw coordinates, and as plain Euclidean distance
 ### between their scaled coordinates. Both sites of a pair are site rows, since
 ### that is how the offset is defined. A pair of sampled localities is checked
@@ -237,7 +236,7 @@ writeLines(c(
 "## The weights are in the distance, not the coordinates", "",
 "The offset is `sqrt(sum_j w_j (P1_j - P2_j)^2)`, weighted by each axis's share of",
 "constrained variance. Distances measured off a plot of the raw coordinates would",
-"therefore NOT equal the offsets. Both forms are given:", "",
+"therefore not equal the offsets. Both forms are given:", "",
 "- `RDA1` to `RDA4`: positions as the model gives them. Use these to draw the ordination.",
 "- `RDA1_w` to `RDA4_w`: each multiplied by `sqrt(w_j)`. Plain Euclidean distance on",
 "  these is identically the offset, since",
@@ -251,11 +250,12 @@ paste(sprintf("- `%s`: %s", names(MODELS),
 "Rows whose `site_type` is `translocation_site` are the sites themselves. Rows",
 "whose `site_type` is `sampled_locality` are the localities individuals came",
 "from, named by their location identifier. A source site and the locality",
-"nearest it are a few hundred metres apart, so they are close but not the same",
+"nearest it are a few hundred meters apart, so they are close but not the same",
 "row; the translocation offsets use the site rows.", "",
 "## Caveat", "",
-"The conditioned model explains 0.66% of genetic variation and the unconditioned",
-"2.03%. Offset is unvalidated against fitness."),
+sprintf("The conditioned model explains %.2f%% of genetic variation (adjusted R2) and the unconditioned %.2f%%.",
+        100 * gea$part_r2$adj.r.squared, 100 * gea$rda_r2$adj.r.squared),
+"Offset is unvalidated against fitness."),
   file.path(OUT, "rda_figure_inputs_README.md"))
 cat("\nWrote", file.path(OUT, "rda_site_positions.csv"),
     ", locality_pair_offsets.csv and rda_figure_inputs_README.md\n")

@@ -1,38 +1,37 @@
 ### Author: Zachary G. MacDonald (zmacdona@ucr.edu)
-### Claude (Anthropic) was used to standardize and format this script.
 
-###  genomic_offset_translocations.R. Genomic offset for each actual
+### genomic_offset_translocations.R. Genomic offset for each actual
 ### translocation pair, every source and recipient read from the coordinates
 ### file.
-### NOTHING IS REFITTED. The canonical coefficients, axis count, axis weights
+### Nothing is refitted. The canonical coefficients, axis count, axis weights,
 ### and standardisation come from the fit saved by gea_rda_lfmm.R, and each
 ### model is weighted by its own eigenvalues. The script stops unless it
-### reproduces the climate offsets of the preceding step.
-### THE OFFSET, REPURPOSED SPATIALLY. The climate offset measures the distance
-### in the constrained ordination between a locality's position under present
-### climate and under future climate. Here the recipient's PRESENT environment
+### reproduces the climate offsets written by genomic_offset_future_climate.R.
+### The climate offset measures the distance in the constrained ordination
+### between a locality's position under present climate and under future
+### climate. Here the recipient's present environment
 ### replaces future climate, so the quantity is how far a recipient's
 ### environment sits from the source's, in the units the genotype-environment
 ### model says matter. That is the forward offset used for assisted gene flow.
 ### It is symmetric in the two environments.
-### EVERY TRANSLOCATION SITE IS PLACED THE SAME WAY, at the coordinate given
+### Every translocation site is placed the same way, at the coordinate given
 ### for it, source and recipient alike, so that a pair is a distance between
 ### two sites and not between a site and a sampling point. The sources were
-### also sampled genetically, a few hundred metres from the coordinates given
-### for them, and both extractions are written out so the two are comparable.
-### STANDARDISATION IS THE RDA'S OWN, the mean and standard deviation across
+### also sampled genetically, at localities near the coordinates given for
+### them, and both extractions are written out so the two can be compared.
+### Standardisation is the RDA's own: the mean and standard deviation across
 ### the 59 individuals. That weights localities by sample size, which an
 ### unweighted locality mean would not, and restandardising would move every
 ### position.
-### TWO MODELS, AND THE GAP BETWEEN THEM IS THE POINT. One pair crosses the
-### dividing latitude; the rest stay on one side of it. That divide is this
-### dataset's main axis of structure, so the unconditioned model's offset for a
-### crossing pair carries regional ancestry as well as environment. The model
-### conditioned on the leading genotype principal components removes that axis.
-### The difference between the two is the size of the confound, and neither
-### number means much alone.
-### Elevation is not extracted. There is no DEM in this project, and elevation
-### is not one of the seven RDA predictors, so it plays no part in the offset.
+### Two models, as a sensitivity comparison. A pair may cross the dividing
+### latitude, which separates the main axis of genetic structure, so the
+### unconditioned model's offset for a crossing
+### pair can carry regional ancestry as well as environment. The model
+### conditioned on the leading genotype principal components removes that
+### axis. Both offsets are reported for every pair, and comparing them shows
+### how sensitive each pair's offset is to that conditioning.
+### Elevation is not extracted: it is not one of the seven RDA predictors, so
+### it plays no part in the offset.
 ### Usage: Rscript genomic_offset_translocations.R OUT_DIR
 
 suppressPackageStartupMessages({library(terra)})
@@ -141,7 +140,7 @@ for (mn in names(MODELS))
   cat(sprintf("  %-18s weights %s\n", mn, paste(round(MODELS[[mn]]$W, 4), collapse = ", ")))
 W_COND <- MODELS$conditioned_PC1_3$W
 
-### the offsets of the preceding step must come back out
+### the offsets written by genomic_offset_future_climate.R must be reproduced
 chk <- read.csv(file.path(OUTPUTS, "offset/offset_by_individual.csv"), stringsAsFactors = FALSE)
 chk <- chk[match(gea$samples, chk$sample), ]
 P_now_i <- posf(offset_coefficients(gea, "conditioned"), Zi)
@@ -150,7 +149,7 @@ for (S in names(SCEN)) {
   mine <- weighted_offset(P_now_i, posf(offset_coefficients(gea, "conditioned"), Zf), W_COND)
   d <- max(abs(mine - chk[[paste0("offset_", S)]]))
   cat(sprintf("  %s reproduces the climate offsets to %.3e\n", S, d))
-  if (d > 1e-8) stop("the climate offsets of the preceding step are not reproduced")
+  if (d > 1e-8) stop("the climate offsets of genomic_offset_future_climate.R are not reproduced")
 }
 
 ### environments at the translocation sites and the sampled localities
@@ -225,7 +224,8 @@ for (mn in names(MODELS)) {
 }
 OFF <- do.call(rbind, rows)
 
-### the existing climate offsets for the two sources
+### the climate-change offsets of the source localities, from
+### genomic_offset_future_climate.R
 cl <- read.csv(file.path(OUTPUTS, "offset/offset_by_locality.csv"), stringsAsFactors = FALSE)
 cl <- cl[cl$location_ID %in% SOURCE_LOCALITY, ]
 cat("\n=== existing climate-change offsets, for comparison ===\n")
@@ -247,10 +247,10 @@ write.csv(OFF, file.path(OUT, "translocation_offset.csv"), row.names = FALSE)
 ### environmental and genetic distance from each source to the sampled
 ### San Diego localities
 
-sd_loc <- sort(unique(loc[meta$lat < 33.0]))
-### the 1 - IBS matrix as PLINK wrote it, which is the same matrix the
-### packaging script reformats, read here from its own source so that this
-### script does not depend on the packaging step
+sd_loc <- sort(unique(loc[meta$lat < LAT_CUT]))
+### the 1 - IBS matrix as PLINK wrote it, which is the same matrix
+### package_paper_data.R reformats, read here from its own source so that this
+### script does not depend on package_paper_data.R
 G <- as.matrix(read.table(file.path(OUTPUTS, "landscape/quino_ibd.mdist")))
 dimnames(G) <- list(read.table(file.path(OUTPUTS, "landscape/quino_ibd.mdist.id"))[, 2],
                     read.table(file.path(OUTPUTS, "landscape/quino_ibd.mdist.id"))[, 2])

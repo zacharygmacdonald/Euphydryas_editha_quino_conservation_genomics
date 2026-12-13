@@ -1,20 +1,19 @@
 #!/usr/bin/env python3
 # Author: Zachary G. MacDonald (zmacdona@ucr.edu)
-# Claude (Anthropic) was used to standardize and format this script.
-# ============================================================
-#  locality_environmental_values.py. The inputs for the MLPE analysis of isolation by distance,
-# resistance, and environment, which is run separately in R.
-# WHY A SCRIPT. These files leave the cluster and become the basis of a
-# result, so they have to be regenerable rather than assembled by hand. The
-# script also performs the checks that make them safe to use: that the
-# distance matrix covers exactly the 59 Quino, that it is symmetric and zero
-# on the diagonal, and that every individual from a locality shares that
-# locality's coordinates and environment, which is what makes collapsing the
-# environment to one row per locality lossless.
-# The Circuitscape node column is deliberately left unfilled: the node map
-# lives with the local analysis, not here.
+#
+# locality_environmental_values.py. The inputs for the MLPE analysis of
+# isolation by distance, resistance, and environment, which is run separately
+# in R (local_r_scripts/mlpe_landscape_models.R).
+#
+# The script stops if the distance matrix does not cover exactly the 59 Quino
+# individuals or is not symmetric and zero on the diagonal. It warns, without
+# stopping, if individuals from one locality differ in coordinates or
+# environment, since collapsing the environment to one row per locality is
+# lossless only when they do not.
+# The Circuitscape node column is left unfilled: the node map is assigned in
+# the MLPE analysis.
+#
 # Usage: locality_environmental_values.py [OUTDIR]
-# ============================================================
 
 import csv
 import os

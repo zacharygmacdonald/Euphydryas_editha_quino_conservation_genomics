@@ -1,31 +1,29 @@
 #!/usr/bin/env python3
 # Author: Zachary G. MacDonald (zmacdona@ucr.edu)
-# Claude (Anthropic) was used to standardize and format this script.
 """
-fst_windows_and_chromosome_divergence.py. The highest-F_ST 10 kb windows in each contrast, the overlap
-between the two contrasts, and whether per-chromosome divergence scales with
-chromosome length.
+fst_windows_and_chromosome_divergence.py. The highest-F_ST 10 kb windows in
+each contrast, the overlap between the two contrasts, and whether
+per-chromosome divergence scales with chromosome length.
 
-ON no_snps. pixy miscounted its no_snps column before version 2.2.4;
-pixy_diversity_divergence.sh refuses to run on anything older, so the column is
-trustworthy here and is reported.
+The no_snps column. pixy versions before 2.2.4 miscount the no_snps column of
+the F_ST output; pixy_diversity_divergence.sh stops on older versions, so the
+column is reported here.
 
-WHY THE SNP COUNT IS REPORTED NEXT TO EVERY WINDOW, AND NOT AS AN AFTERTHOUGHT.
-Weir and Cockerham F_ST in a single 10 kb window is estimated from however many
-variable sites fall in it. With few sites the estimator has enormous variance
-and its extreme values are noise, so a ranking by F_ST with no regard to the
+SNP counts are reported next to every window. Weir and Cockerham F_ST in a
+single 10 kb window is estimated from however many variable sites fall in it.
+With few sites the estimator has high variance and its extreme values are
+noise, so a ranking by F_ST with no regard to the
 SNP count will tend to return the windows with the least data rather than the
 most differentiated regions. The top twenty are therefore reported with their
 SNP counts beside them, the genome-wide distribution of SNP counts is reported
 for comparison, and the same ranking is repeated over windows carrying at least
-a median number of SNPs so the difference is visible.
+a median number of SNPs.
 
-PER-CHROMOSOME dXY IS SUMMED, NOT AVERAGED, as in
+Per-chromosome dXY is computed from sums, as in
 pixy_genomewide_summaries.py: sum count_diffs and
 sum count_comparisons across a chromosome's windows and divide. Averaging
 per-window dXY values weights a window with ten comparable sites the same as
-one with ten thousand. The averaged version is computed too, so the choice is
-visible rather than assumed.
+one with ten thousand. The averaged version is computed too, for comparison.
 
 Reads the windowed pixy tables and writes its own files. Nothing is
 recomputed from the variant calls.
@@ -133,7 +131,7 @@ for c, label in CONTRASTS.items():
           f"{all_top[-1]['avg_wc_fst']:.4f}, SNPs per window {min(ts)} to {max(ts)} "
           f"(median {median(ts):.0f})")
     if median(ts) < med:
-        print(f"  NOTE: the top windows carry FEWER SNPs than the genome-wide median "
+        print(f"  NOTE: the top windows carry fewer SNPs than the genome-wide median "
               f"({median(ts):.0f} against {med:.0f}); this ranking is selecting thin windows")
     ts2 = [r["no_snps"] for r in med_top]
     print(f"  top {TOPN} among windows at or above the median SNP count: F_ST "

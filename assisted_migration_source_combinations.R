@@ -1,42 +1,36 @@
 ### Author: Zachary G. MacDonald (zmacdona@ucr.edu)
-### Claude (Anthropic) was used to standardize and format this script.
 
-###  assisted_migration_source_combinations.R. Donor localities for the projected refuge south of the San
+### assisted_migration_source_combinations.R. Source localities, singly and
+### in combinations of two and three, for the projected refuge south of the San
 ### Francisco Bay Area.
-### NOTHING IS REFITTED. The canonical coefficients and each model's own axis
-### weights come from the fit saved by gea_rda_lfmm.R, and each model is
-### weighted by its own eigenvalues. The script stops unless it reproduces the
-### climate offsets written by genomic_offset_future_climate.R.
-### THE PATCH IS ONE ENVIRONMENT PER SCENARIO: the mean of each of the seven
+###
+### Nothing is refitted. The canonical coefficients and each model's own axis
+### weights come from the fit saved by gea_rda_lfmm.R. The script stops unless
+### it reproduces the climate offsets written by genomic_offset_future_climate.R.
+###
+### The patch is one environment per scenario: the mean of each of the seven
 ### predictors across the patch cells, assembled as build_future() does, with
 ### the five climate variables from that scenario and EVI_median and heatload
-### from the present-day raster. That matches how Table S6 treats a recipient
-### site, a single point rather than a distribution.
-### ONLY THE FIVE CLIMATE VARIABLES DIFFER. The patch's EVI_median and
-### heatload lie outside the range spanned by the 25 sampled localities, and
-### neither is projected: build_future() carries both forward from the present
-### day. Including them would add a large displacement that is identical under
-### all three scenarios and that rests on extrapolating the model well beyond
-### the environment it was fitted on. The patch's EVI_median and heatload are
-### therefore set equal to each source locality's own present values, so those
-### two contribute nothing and the comparison is on climate alone. The patch
-### values and the sampled range are reported, as the reason for doing so.
-### THE CLIMATE-ONLY TREATMENT AFFECTS NOTHING ELSE, which the script checks
-### rather than assumes. In the future climate offsets the held predictors are
-### identical between the present and every future scenario, so their
-### contribution is exactly zero, and recomputing those offsets from the five
-### climate predictors alone returns the same values to within 1e-16. A
-### comparison between two present-day sites is different: there the two held
-### predictors do differ between source and recipient, so such a comparison
-### keeps all seven.
-### BOOTSTRAP NOT RUN, by instruction. The top-ranked localities already share
-### nothing between SSP2-4.5 and SSP5-8.5, so the cross-scenario condition in
-### the verdict fails before any resampling, and bootstrap intervals cannot
-### change that. Condition c is reported as not assessed rather than guessed.
-### A MIXTURE is the average position of its member localities. Because the
-### projection from environment to ordination is linear, that is the same as
-### the position of the average environment, so mixtures are handled by
-### averaging the standardised predictors.
+### from the present-day raster. That matches how Table S10 treats a recipient
+### site, as a single point.
+###
+### Only the five climate variables differ. EVI_median and heatload are not
+### projected: build_future() carries both forward from the present day.
+### Including them would add a displacement that is identical under all three
+### scenarios and, where the patch lies outside the range spanned by the
+### sampled localities, rests on extrapolating the model beyond the environment
+### it was fitted on. The patch's EVI_median and heatload are therefore set
+### equal to each source locality's own present values, so those two
+### contribute nothing and the comparison is on climate alone. The patch values
+### and the sampled range are written to donor_patch_environment.csv. A comparison between
+### two present-day sites is different: there the two held predictors differ
+### between source and recipient, so such a comparison keeps all seven.
+###
+### A combination is the average position of its member localities. Because
+### the projection from environment to ordination is linear, that is the same
+### as the position of the average environment, so combinations are handled by
+### averaging the standardised predictors. The TOPN_MIX best combinations of
+### each size are saved, so the permutation null always finds both sizes.
 ### Usage: Rscript assisted_migration_source_combinations.R OUT_DIR
 
 suppressPackageStartupMessages({library(terra)})
@@ -58,7 +52,7 @@ PRESENT <- file.path(SDM, "ccgp/predictors/final_predictors/climatena_300m_reduc
 SCEN <- c(ssp245 = file.path(SDM, "climatena_data/ssp245_2071-2100.tif"),
           ssp370 = file.path(SDM, "climatena_data/ssp370_2071-2100.tif"),
           ssp585 = file.path(SDM, "climatena_data/ssp585_2071-2100.tif"))
-### The projected refuge raster, from the distribution modelling. It is not in
+### The projected refuge raster, from the distribution modeling. It is not in
 ### this repository; point REFUGIA_TIF at it.
 REFUGIA <- Sys.getenv("REFUGIA_TIF",
                       file.path(BASE, "data/future_refugia/refugia_TSS_futures_mess0.tif"))
@@ -70,7 +64,8 @@ CMAP <- c(continentality = "TD", temp_winter = "Tave_wt", temp_summer = "Tave_sm
           precip_winter = "PPT_wt", precip_summer = "PPT_sm")
 HELD <- c("EVI_median", "heatload")      # carried from the present, not projected
 NAX <- 4; MINCELL <- 3; TOPN <- 3
-VERSIONS <- "climate_only"      # the only analysis; see the header
+TOPN_MIX <- 10                  # best combinations saved per size
+VERSIONS <- "climate_only"      # see the header
 
 ### the fits, and genomic_offset_future_climate.R's standardisation
 
@@ -102,7 +97,7 @@ colnames(Zl) <- names(USE); LOCS <- rownames(Zl)
 posf <- function(B, Z) rda_position(B, Z, NAX)
 wd <- function(a, b, W) weighted_offset(a, b, W)
 
-### the offsets of the preceding step must come back out
+### the offsets written by genomic_offset_future_climate.R must be reproduced
 chk <- read.csv(file.path(OUTPUTS, "offset/offset_by_individual.csv"),
                 stringsAsFactors = FALSE)
 chk <- chk[match(gea$samples, chk$sample), ]
@@ -175,11 +170,11 @@ for (i in seq_len(nrow(e1))) {
               if (any(g$patch_mean_outside_locality_range)) "   OUTSIDE" else ""))
 }
 
-### 3. donor offsets, both versions, both models, all scenarios
+### 3. source offsets, both models, all scenarios
 
 ### target(source, scenario, version): the patch environment a given source is
-### compared against. In the climate-only version the two held predictors are
-### set to the source's own values, so they cancel.
+### compared against, with the two held predictors set to the source's own
+### values so they cancel.
 target <- function(zsrc, S, version) {
   z <- Zp[[S]]
   if (version == "climate_only") z[HELD] <- zsrc[HELD]
@@ -208,7 +203,7 @@ for (ver in VERSIONS) { cat(sprintf("-- %s\n", ver))
   for (mn in names(MODELS)) for (S in names(SCEN))
     cat(sprintf("   %-18s %-7s %s\n", mn, S, paste(top(S, mn, ver), collapse = ", "))) }
 
-### 4. robustness: a, b, d, and the two-version comparison
+### 4. how stable the rankings are
 
 sp <- function(a, b) cor(a, b, method = "spearman")
 rb <- list()
@@ -216,22 +211,22 @@ add <- function(what, comparison, ver, mn, rho)
   rb[[length(rb) + 1]] <<- data.frame(test = what, comparison = comparison,
     version = ver, model = mn, spearman_rho = rho, stringsAsFactors = FALSE)
 
-### a. between scenarios
+### between scenarios
 for (ver in VERSIONS) for (mn in names(MODELS)) {
   sc <- names(SCEN)
   for (i in 1:(length(sc) - 1)) for (j in (i + 1):length(sc))
     add("4a scenario pair", paste(sc[i], "vs", sc[j]), ver, mn,
         sp(rankmat[[paste(sc[i], mn, ver, sep = "|")]], rankmat[[paste(sc[j], mn, ver, sep = "|")]]))
 }
-### b. conditioned against unconditioned
+### conditioned against unconditioned
 for (ver in VERSIONS) for (S in names(SCEN))
   add("4b model pair", paste("conditioned vs unconditioned,", S), ver, "both",
       sp(rankmat[[paste(S, "conditioned_PC1_3", ver, sep = "|")]],
          rankmat[[paste(S, "unconditioned", ver, sep = "|")]]))
-### d. offset against plain environmental distance
+### offset against plain environmental distance
 for (ver in VERSIONS) for (mn in names(MODELS)) for (S in names(SCEN)) {
   g <- RANK[RANK$scenario == S & RANK$model == mn & RANK$version == ver, ]
-  add("4d offset vs env distance", S, ver, mn, sp(g$offset, g$env_distance))
+  add("4c offset vs env distance", S, ver, mn, sp(g$offset, g$env_distance))
 }
 RB <- do.call(rbind, rb)
 write.csv(RB, file.path(OUT, "donor_ranking_robustness.csv"), row.names = FALSE)
@@ -240,7 +235,7 @@ for (i in seq_len(nrow(RB)))
   cat(sprintf("  %-26s %-38s %-13s %-18s %+0.3f\n", RB$test[i], RB$comparison[i],
               RB$version[i], RB$model[i], RB$spearman_rho[i]))
 
-### 5. mixtures
+### 5. combinations of two and three sources
 
 mixrows <- list()
 for (S in names(SCEN)) for (mn in names(MODELS)) for (ver in VERSIONS) {
@@ -255,8 +250,10 @@ for (S in names(SCEN)) for (mn in names(MODELS)) for (ver in VERSIONS) {
       cand[[length(cand) + 1]] <- list(k = k, m = cm, o = o)
     }
   }
-  os <- sapply(cand, function(x) x$o)
-  for (i in order(os)[1:10]) {
+  os <- sapply(cand, function(x) x$o); ks <- sapply(cand, function(x) x$k)
+  ### the best TOPN_MIX of each size, so both sizes are always present
+  sel <- unlist(lapply(2:3, function(k) { i <- which(ks == k); i[order(os[i])][seq_len(min(TOPN_MIX, length(i)))] }))
+  for (i in sel) {
     x <- cand[[i]]
     mixrows[[length(mixrows) + 1]] <- data.frame(
       scenario = S, model = mn, version = ver, n_localities = x$k,
@@ -266,6 +263,10 @@ for (S in names(SCEN)) for (mn in names(MODELS)) for (ver in VERSIONS) {
   }
 }
 MIX <- do.call(rbind, mixrows)
+MIX <- MIX[order(MIX$scenario, MIX$model, MIX$version, MIX$offset), ]
+for (S in names(SCEN)) for (mn in names(MODELS)) for (k in 2:3)
+  if (!any(MIX$scenario == S & MIX$model == mn & MIX$n_localities == k))
+    stop("no size-", k, " combination saved for ", mn, " ", S)
 write.csv(MIX, file.path(OUT, "donor_mixtures.csv"), row.names = FALSE)
 cat("\n=== best mixtures, conditioned model ===\n")
 for (ver in VERSIONS) for (S in names(SCEN)) {
@@ -275,36 +276,4 @@ for (ver in VERSIONS) for (S in names(SCEN)) {
             collapse = "   ")))
 }
 
-### 6. the verdict
-
-vr <- list()
-for (ver in VERSIONS) {
-  t_by_s <- lapply(names(SCEN), function(S) top(S, "conditioned_PC1_3", ver))
-  cond_a <- length(Reduce(intersect, t_by_s)) == TOPN
-  shared_a <- length(Reduce(intersect, t_by_s))
-  cond_b <- all(sapply(names(SCEN), function(S)
-    setequal(top(S, "conditioned_PC1_3", ver), top(S, "unconditioned", ver))))
-  dmin <- min(RB$spearman_rho[RB$test == "4d offset vs env distance" & RB$version == ver])
-  dmax <- max(RB$spearman_rho[RB$test == "4d offset vs env distance" & RB$version == ver])
-  cond_d <- dmax < 0.95
-  vr[[length(vr) + 1]] <- data.frame(version = ver,
-    a_same_top3_across_scenarios = cond_a, a_shared_of_3 = shared_a,
-    b_same_top3_both_models = cond_b,
-    c_bootstrap_intervals_separate = NA,
-    d_offset_differs_from_env_distance = cond_d,
-    d_spearman_min = dmin, d_spearman_max = dmax,
-    donors_justified = FALSE, stringsAsFactors = FALSE)
-}
-VR <- do.call(rbind, vr)
-write.csv(VR, file.path(OUT, "donor_verdict.csv"), row.names = FALSE)
-cat("\n=== verdict ===\n")
-for (i in seq_len(nrow(VR))) {
-  cat(sprintf("-- %s\n", VR$version[i]))
-  cat(sprintf("   a same top 3 across scenarios      %s (%d of 3 shared)\n",
-              VR$a_same_top3_across_scenarios[i], VR$a_shared_of_3[i]))
-  cat(sprintf("   b same top 3 in both models        %s\n", VR$b_same_top3_both_models[i]))
-  cat(sprintf("   c bootstrap intervals separate     NOT ASSESSED, 4c not run\n"))
-  cat(sprintf("   d offset differs from env distance %s (Spearman %.3f to %.3f)\n",
-              VR$d_offset_differs_from_env_distance[i], VR$d_spearman_min[i], VR$d_spearman_max[i]))
-}
 cat("\nWrote", OUT, "\n")

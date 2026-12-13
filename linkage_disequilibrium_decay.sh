@@ -1,31 +1,34 @@
 #!/usr/bin/env bash
 # Author: Zachary G. MacDonald (zmacdona@ucr.edu)
-# Claude (Anthropic) was used to standardize and format this script.
 
 # ============================================================
-#  linkage_disequilibrium_decay.sh. How far linkage disequilibrium extends, from the variant set.
-# WHY IT MATTERS. Structure, principal components, and kinship assume markers
-# are close to independent. Pruning removes correlated pairs, but only pairs
-# that fall inside the search window are ever tested, so the window must be
-# wider than the distance over which LD persists. That distance is not known
-# for this species, so it is measured rather than assumed. The answer feeds
-# back into the pruning window used in biallelic_snp_set_and_ld_pruning.sh.
-# r2 is computed between pairs of SNPs within 200 kb on the largest autosome,
-# binned by distance. One chromosome suffices, since LD decay reflects
-# recombination rate and effective size, both genome-wide properties.
-# THE MARKERS ARE THINNED FIRST. Asking for every pair within 200 kb is not
-# feasible on this call set: it holds 24 million SNPs, about 42 per kb, so each
-# SNP has roughly 8,000 partners within 200 kb and the genome-wide total runs
-# to billions of pairs and tens of gigabytes of text. Thinning to a fixed number
-# of markers, with a fixed seed so the result is reproducible, leaves r2
-# against distance unbiased: it reduces how many pairs fall in each distance
-# bin, not the value of r2 within a bin. NTHIN markers still give thousands of
-# pairs per bin, which the reported counts confirm.
-# MAF 0.05 is applied before thinning. Low-frequency
-# variants have near-zero r2 with everything and would drag the curve toward
-# background.
-# CHROMS, FAI, OUTDIR, MAXKB, BIN_BP, NTHIN, MINMAF, SCAF) so the same script
-# runs on small inputs.
+#  linkage_disequilibrium_decay.sh. How far linkage disequilibrium extends,
+# from the variant set.
+#
+# Structure, principal components, and kinship assume markers are close to
+# independent. Pruning removes correlated pairs, but only pairs that fall
+# inside the search window are tested, so the distance over which LD persists
+# is useful context for the pruning window. That distance is not known for
+# this species, so it is measured here. The pruning window used in
+# biallelic_snp_set_and_ld_pruning.sh is set there and does not read this
+# result.
+#
+# r2 is computed between pairs of SNPs within MAXKB (200 kb) on one autosome,
+# the largest by default (SCAF selects another), binned by distance. Whether
+# other chromosomes decay at the same rate is not tested here.
+#
+# The markers are thinned first. At whole-genome SNP density the number of
+# pairs within 200 kb is too large to compute. Thinning to
+# a fixed number of markers, with a fixed seed so the result is reproducible,
+# leaves r2 against distance unbiased: it reduces how many pairs fall in each
+# distance bin, not the value of r2 within a bin. The pair count per bin is
+# written with the curve.
+#
+# MAF 0.05 is applied before thinning. Low-frequency variants have near-zero
+# r2 with everything and would drag the curve toward background.
+#
+# Settings can be overridden from the environment: VCF, CHROMS, FAI, OUTDIR,
+# MAXKB, BIN_BP, NTHIN, MINMAF, and SCAF.
 # OUTPUTS
 #   outputs/ld_decay/ld_decay_<chr>.tsv   distance, mean r2, pairs
 #   outputs/ld_decay/ld_summary.txt       half-decay and background distances
@@ -102,7 +105,7 @@ NPAIR=$(( $(wc -l < ld.ld) - 1 ))
 echo "pairs within ${MAXKB} kb: ${NPAIR}"
 [[ "${NPAIR}" -gt 1000 ]] || { echo "ERROR: only ${NPAIR} pairs"; exit 1; }
 
-### Mean r2 by distance bin. The.ld columns are CHR_A BP_A SNP_A CHR_B BP_B SNP_B R2
+### Mean r2 by distance bin. The .ld columns are CHR_A BP_A SNP_A CHR_B BP_B SNP_B R2
 awk -v b="${BIN_BP}" 'NR > 1 {
         d = $5 - $2; if (d < 0) d = -d
         k = int(d / b); s[k] += $7; n[k]++ }

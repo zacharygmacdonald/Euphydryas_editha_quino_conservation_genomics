@@ -1,18 +1,19 @@
 ### Author: Zachary G. MacDonald (zmacdona@ucr.edu)
-### Claude (Anthropic) was used to standardize and format this script.
 
-### ============================================================
-###  offset_elevation_and_climate_checks.R. Is the genomic offset telling us about genetics, or about
-### how much the climate changes at each site?
-### WHY. The offset is the distance between where an individual's genotype
-### sits in the constrained ordination now and where the same genotype would
-### sit under future climate. It therefore has two ingredients: how much the
-### environment moves, and how strongly the genotypes respond to it. If the
-### first dominates, the offset is a map of climate exposure wearing genetic
-### clothing, and should not be read as a statement about adaptation. This
-### measures both, and how the result relates to elevation and county.
+### offset_elevation_and_climate_checks.R. How much of the genomic offset
+### reflects the amount of climate change at each site?
+###
+### The offset is the distance between where an individual's genotype sits in
+### the constrained ordination now and where the same genotype would sit under
+### future climate. It therefore has two ingredients: how much the environment
+### moves, and how strongly the genotypes respond to it. If the first
+### dominates, the offset mainly measures climate exposure. This measures
+### both, and how the result relates to elevation and county.
+###
+### Permutation p-values count the observed statistic as one of the
+### permutations: (number at least as extreme + 1) / (NPERM + 1).
+###
 ### Usage: Rscript offset_elevation_and_climate_checks.R [OUTDIR]
-### ============================================================
 
 suppressPackageStartupMessages(library(terra))
 BASE <- Sys.getenv("BASE", "..")
@@ -20,7 +21,7 @@ INPUTS <- Sys.getenv("INPUTS", "inputs")
 args <- commandArgs(trailingOnly = TRUE)
 OUT  <- if (length(args) >= 1) args[1] else file.path(BASE, "outputs/checks")
 dir.create(OUT, recursive = TRUE, showWarnings = FALSE)
-SD <- Sys.getenv("SDM_DIR", Sys.getenv("SDM_DIR", "../sdm"))
+SD <- Sys.getenv("SDM_DIR", "../sdm")
 NPERM <- as.integer(Sys.getenv("NPERM", "20000"))
 
 USE <- c(continentality="Normal_1991_2020_TD", temp_winter="Normal_1991_2020_Tave_wt",
@@ -52,7 +53,7 @@ now <- terra::extract(pres, pts)[, -1]
 
 perm_p <- function(x, y) {
   set.seed(1); obs <- abs(cor(x, y))
-  mean(replicate(NPERM, abs(cor(x, sample(y))) >= obs))
+  (sum(replicate(NPERM, abs(cor(x, sample(y))) >= obs)) + 1) / (NPERM + 1)
 }
 
 res <- NULL
@@ -76,7 +77,8 @@ for (S in c("ssp245","ssp370","ssp585")) {
 }
 write.table(res, file.path(OUT, "offset_checks.tsv"), sep = "\t", quote = FALSE, row.names = FALSE)
 
-### how much of the elevation pattern in the conditioning is structure
+### How much of the elevation pattern is captured by the genetic PCs the
+### conditioned model uses
 g <- readRDS(file.path(BASE, "outputs/GEA/quino_gea.rds"))
 pcs <- as.matrix(g$pcs)
 meta <- read.csv(file.path(BASE, "Euphydryas_metadata_vcf_order.csv"), stringsAsFactors = FALSE)

@@ -1,39 +1,43 @@
 #!/usr/bin/env bash
 # Author: Zachary G. MacDonald (zmacdona@ucr.edu)
-# Claude (Anthropic) was used to standardize and format this script.
 
 # ============================================================
-#  clustering_admixture.sh. ADMIXTURE on the same LD-pruned set as clustering_faststructure.sh.
-# WHY BOTH METHODS. fastSTRUCTURE and ADMIXTURE fit the same model, individual
+#  clustering_admixture.sh. ADMIXTURE on the same LD-pruned set as
+# clustering_faststructure.sh.
+#
+# Two methods. fastSTRUCTURE and ADMIXTURE fit the same model, individual
 # ancestry as a mixture of K sources, but differ in how: variational inference
 # with a prior on ancestry proportions against maximum likelihood with none. A
 # prior can pull weak structure toward a single component, so agreement
 # between them is evidence the result is not an artefact of either method.
-# ONE ARRAY TASK PER K. Every K and seed in one job takes 17 hours and 50
-# minutes for 3.5 million SNPs, and the pruned set is 4.8 million, which would
-# not fit a one-day limit. Each K is a task running its own seeds, and
-# MODE=combine assembles the tables afterwards.
-# CHOOSING K. ADMIXTURE selects K by cross-validation: the data are split into
+#
+# One array task per K, each running its own seeds, and MODE=combine
+# assembles the tables afterwards.
+#
+# Choosing K. ADMIXTURE selects K by cross-validation: the data are split into
 # folds, each masked in turn, and the model scored on its ability to predict
 # the masked genotypes. The K with the lowest error is preferred. A curve that
 # is flat or rises from K = 1 indicates no structure to partition.
-# REPLICATES. Maximum likelihood can converge to different optima from
+#
+# Replicates. Maximum likelihood can converge to different optima from
 # different seeds, so each K is run several times and the run with the highest
 # likelihood is kept. The number of distinct optima is reported, since
 # disagreement means the likelihood surface is flat and K poorly determined.
-# CHROMOSOME NAMES. ADMIXTURE requires an integer in the first column of the
-#.bim and rejects scaffold accessions. A copy is made with each accession
+#
+# Chromosome names. ADMIXTURE requires an integer in the first column of the
+# .bim and rejects scaffold accessions. A copy is made with each accession
 # replaced by its index, which affects nothing else, since ADMIXTURE ignores
 # position. The mapping is written out so the copy can be traced back.
-# EACH TASK WORKS IN ITS OWN DIRECTORY, because ADMIXTURE names its output
+# Each task works in its own directory, because ADMIXTURE names its output
 # after the input and K alone, so concurrent tasks sharing a directory would
-# overwrite each other. One shared work directory would be safe only if every
-# K ran in series.
-# OUTPUT NAMES, which the plotting code reads:
-# quino.K<K>.Q, quino.K<K>.P, perK/K<K>.seed<S>.Q, cv_error.tsv, loglikelihood.tsv, and
-# sample_order.txt.
-# OUTDIR, KMAX, NREP, CV, KVAL, MODE, EXPECT, THREADS) so the same script runs
-# on a small fileset.
+# overwrite each other.
+#
+# Output names (package_paper_data.R reads the Q matrices, cv_error.tsv, and
+# sample_order.txt): quino.K<K>.Q, quino.K<K>.P, perK/K<K>.seed<S>.Q,
+# cv_error.tsv, loglikelihood.tsv, and sample_order.txt.
+#
+# Settings can be overridden from the environment: PRUNED, OUTDIR, KMAX,
+# NREP, CV, KVAL, MODE, EXPECT, and THREADS.
 # ============================================================
 
 
@@ -119,13 +123,13 @@ if [[ "${MODE}" == "combine" ]]; then
     done
     echo
     echo "=== how stable is the grouping across seeds? ==="
-    ### The Rand index: the fraction of individual PAIRS that two seeds agree
+    ### The Rand index: the fraction of individual pairs that two seeds agree
     ### about, counting a pair as together or apart. It needs no matching of
-    ### cluster labels between runs, which is what makes it the right measure
-    ### here, since ADMIXTURE numbers its clusters arbitrarily.
+    ### cluster labels between runs, which suits ADMIXTURE, since it numbers
+    ### its clusters arbitrarily.
     for K in $(seq 2 "${KMAX}"); do
         ls "${OUTDIR}/perK/K${K}.seed"*.Q > /dev/null 2>&1 || {
-            echo "  K=${K}: per-seed Q files not kept by this run"; continue; }
+            echo "  K=${K}: no per-seed Q files found"; continue; }
         awk -v k="${K}" '
             FNR == 1 { f++; n = 0 }
             { mx = 0; w = 1
@@ -210,11 +214,9 @@ awk -v k="${K}" -v n="${NIND}" '
       if (s < 0.999 || s > 1.001) {print "ERROR: Q row " NR " sums to " s; exit 1} }
     END { if (NR != n) {print "ERROR: Q has " NR " rows, expected " n; exit 1} }' "seed${BEST_SEED}.Q" || exit 1
 
-### Every seed's Q is kept, not only the winner's. The best-likelihood
-### solution says nothing about whether the other seeds found the SAME
-### grouping of individuals, and that is the question a reader asks of any
-### clustering result. Keeping them costs a few kilobytes per seed and means
-### the stability can be measured later without repeating a six-hour run.
+### Every seed's Q is kept, not only the best-likelihood one, since that one
+### says nothing about whether the other seeds found the same grouping of
+### individuals. MODE=combine measures that agreement from these files.
 for S in $(seq 1 "${NREP}"); do
     [[ -s "seed${S}.Q" ]] || continue
     cp "seed${S}.Q" "${OUTDIR}/perK/K${K}.seed${S}.Q.tmp" \

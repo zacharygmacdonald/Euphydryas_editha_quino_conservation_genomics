@@ -1,45 +1,42 @@
 #!/usr/bin/env python3
 # Author: Zachary G. MacDonald (zmacdona@ucr.edu)
-# Claude (Anthropic) was used to standardize and format this script.
-# ============================================================
-#  variant_sharing_between_groups.py. Sharing of polymorphic sites between groups, for a Venn-style
-# figure.
-# WHAT IS COUNTED. A SITE, not an allele. A site is polymorphic in a group
+#
+# variant_sharing_between_groups.py. Sharing of polymorphic sites between
+# groups, for a Venn-style figure.
+#
+# What is counted is a site, not an allele. A site is polymorphic in a group
 # when both alleles are present among that group's called genotypes: at least
 # one individual carries the reference and at least one carries the
 # alternate. Shared sites are polymorphic in both groups, and private sites
-# are polymorphic in one and not the other.
-# ONE FIXED SET OF SITES FOR EVERYTHING. The sites are those where all 59
-# individuals have a genotype, chosen once, before any group is formed and
-# before any subsampling. Every count in the table is over that same set, and
-# its size is written into the table so the denominator is on the record.
-# WHY IT HAS TO BE FIXED. 10 uses a different rule: the sites called in
-# everybody being compared at that moment. That is right for one comparison
-# and wrong for a figure showing two side by side, because the two
-# comparisons then rest on different numbers of sites, and circles drawn to
-# scale invite a reader to compare them. Worse, the rule makes counts rise
-# when individuals are REMOVED, since dropping an individual removes a chance
-# for a genotype to be missing and lets more sites in. With the set fixed in
-# advance, subsampling can only lower a count, which is what a reader
-# expects.
-# A site fixed for the alternate allele in a group is NOT polymorphic there,
-# so it is not counted, even though the group carries an allele the other may
-# lack. That is the difference between counting sites and counting alleles,
-# and it is the reason the two give different pictures.
-# SHARING ITSELF DEPENDS ON SAMPLE SIZE, which is the trap this script is
-# built around. A site counts as shared only when BOTH groups show both
-# alleles, and a group of 29 shows both alleles far more often than a group of
-# 13. So a comparison of two large groups will always look more shared than a
-# comparison of two small ones, whatever the biology. Two comparisons drawn
-# side by side with areas to scale cannot be read against each other unless
-# every group is the same size.
-# LOCALITY STRUCTURE IS A SECOND TRAP. Individuals from one locality are more
-# alike than individuals from different ones, and the groups are not spread
-# alike: Riverside High holds 13 individuals from 5 localities, San Diego 29
-# from psmc_select_individuals.sh. Matching the number of individuals does not match the number of
-# independent places they came from.
-# FIVE SCHEMES ARE THEREFORE REPORTED, and which one to plot depends on the
-# claim being made:
+# are polymorphic in one and not the other. A site fixed for the alternate
+# allele in a group is not polymorphic there, so it is not counted, even
+# though the group carries an allele the other may lack.
+#
+# One fixed set of sites. The sites are those where all 59 individuals have a
+# genotype, chosen once, before any group is formed and before any
+# subsampling. Every count in the table is over that same set, and its size is
+# written into the table. A rule that took the sites called in everybody being
+# compared at that moment would give two side-by-side comparisons different
+# numbers of sites, and would make counts rise when individuals are removed,
+# since dropping an individual removes a chance for a genotype to be missing.
+# With the set fixed in advance, subsampling can only lower a count.
+#
+# Sharing depends on sample size. A site counts as shared only when both
+# groups show both alleles, and a group of 29 shows both alleles far more often
+# than a group of 13. So a comparison of two large groups looks more shared
+# than a comparison of two small ones, and two comparisons drawn side by side
+# with areas to scale can be read against each other only if every group is
+# the same size. A larger group also finds more alleles by looking harder, so
+# it appears to hold more private sites. Both the subsampled and the
+# unsubsampled counts are written, marked by the subsampled column.
+#
+# Locality structure. Individuals from one locality are more alike than
+# individuals from different ones, and the groups differ in how many
+# localities they span.
+# Matching the number of individuals does not match the number of independent
+# places they came from; the localities in each group are written to LOCOUT.
+#
+# Five schemes are reported:
 #   all               every individual, for reference
 #   equal_n           both groups of a comparison cut to the smaller
 #   n13               every group cut to 13, the largest size all four groups
@@ -49,28 +46,17 @@
 #                     the groups unequal in size
 #   equal_localities  the same number of localities in both groups, one
 #                     individual from each, so size and spread both match
-# THE SPREAD MATTERS AS MUCH AS THE MEAN. Every scheme is drawn 100 times and
-# the 5th and 95th percentiles are reported beside the mean, along with the
-# proportion of draws in which the first group holds more private sites than
-# the second. A difference that holds in 55 draws of 100 is not a finding.
-# WHY THE SUBSAMPLED COUNTS ARE THE ONES TO PLOT. All three counts depend on
-# how many individuals were sampled, and not gently. A larger group finds more
-# alleles simply by looking harder, so it appears to hold more private alleles
-# and to contain more of the smaller group's variation. In this dataset the
-# effect is large enough to reverse the direction of the answer: comparing 13
-# high-elevation individuals with 46 low-elevation ones, low appears to hold
-# thirteen times more private alleles, while at 13 against 13 the two are
-# close and the sign flips. A Venn diagram drawn from unequal samples would
-# be a picture of the sampling.
-# Both versions are written, marked by the subsampled column, so the
-# unsubsampled counts remain available and the difference is visible.
-# THE GENOTYPES COME FROM THE PLINK VARIANT SET rather than the VCF that 10
-# reads. Every locus there is a single-base biallelic SNP, checked in the
-# audit, so the two encodings carry the same alleles, and the script confirms
-# it by reproducing 10's published elevation counts exactly before doing
-# anything else.
+# Every subsampled scheme is drawn NDRAW times (100), and the 5th and 95th
+# percentiles are reported beside the mean, along with the proportion of
+# draws in which the first group holds more private sites than the second.
+#
+# The genotypes come from the PLINK variant set, in which every locus is a
+# single-base biallelic SNP. REFCHECK=1 runs a reference-data test of the
+# genotype decoding: it compares allele counts for the full elevation
+# comparison with six counts obtained from the VCF on the full 59-individual
+# dataset. It is off by default, since the six counts apply only to that
+# dataset.
 # Usage: variant_sharing_between_groups.py [OUTFILE]
-# ============================================================
 
 import csv
 import os
@@ -89,13 +75,13 @@ META = os.environ.get("META", f"{BASE}/Euphydryas_metadata_vcf_order.csv")
 DIROUT = os.environ.get("DIROUT", f"{BASE}/outputs/figure_data/variant_sharing_direction.csv")
 LOCOUT = os.environ.get("LOCOUT", f"{BASE}/outputs/figure_data/group_localities.csv")
 SEED = int(os.environ.get("SEED", "20260922"))
-SELFCHECK = os.environ.get("SELFCHECK", "1") == "1"
+REFCHECK = os.environ.get("REFCHECK", "0") == "1"
 
 
 def load_bitmasks(prefix):
     """One bit per individual: who carries the alternate allele, who carries
     the reference, and who has no genotype. Sixty-four individuals at most,
-    because membership is held in a 64-bit word, as in 10."""
+    because membership is held in a 64-bit word."""
     fam = [l.split()[1] for l in open(prefix + ".fam")]
     n = len(fam)
     if n == 0 or n > 64:
@@ -131,8 +117,7 @@ def mask_of(members, fam):
 
 
 def compare_alleles(alt, ref, miss, mask_a, mask_b):
-    """Allele counts in the form the published elevation comparison reports them.
-    Kept only to check the genotype decoding against those published counts."""
+    """Allele counts for two groups, used only by the reference-data test."""
     both = np.uint64(mask_a | mask_b)
     complete = (miss & both) == np.uint64(0)
     a_alt = (alt & mask_a) != np.uint64(0); b_alt = (alt & mask_b) != np.uint64(0)
@@ -175,7 +160,7 @@ def draw(scheme, members, localities, rng, k=None, nloc=None):
 
 def fmt(x):
     """Whole numbers stay whole. A mean over draws keeps one decimal, but a
-    count from a single draw is exact and should not be written as 1761.0."""
+    count from a single draw is exact and is written without a decimal."""
     x = float(x)
     return int(x) if x.is_integer() else round(x, 1)
 
@@ -240,7 +225,7 @@ def main():
         sys.exit(f"ERROR: {len(unknown)} individuals named in the population files are not "
                  f"in {PLINK}, e.g. {unknown[0]}")
 
-    if SELFCHECK:
+    if REFCHECK:
         hi = sorted(s for s in keep if elv.get(s) == "high")
         lo = sorted(s for s in keep if elv.get(s) == "low")
         r = compare_alleles(alt, ref, miss, mask_of(hi, fam), mask_of(lo, fam))
@@ -249,9 +234,9 @@ def main():
         bad = {k: (r[k], v) for k, v in want.items() if r[k] != v}
         if bad:
             for k, (got, exp) in bad.items():
-                print(f"  ERROR: {k} is {got:,}, the published count is {exp:,}")
-            sys.exit("ERROR: does not reproduce the published elevation counts")
-        print("  genotype decoding reproduces the published allele counts exactly")
+                print(f"  ERROR: {k} is {got:,}, the reference count is {exp:,}")
+            sys.exit("ERROR: the reference-data test failed")
+        print("  reference-data test: genotype decoding reproduces the six reference counts")
 
     fixed = (miss == np.uint64(0))
     NFIX = int(fixed.sum())

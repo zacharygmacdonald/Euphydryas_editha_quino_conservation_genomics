@@ -1,9 +1,8 @@
 ### Author: Zachary G. MacDonald (zmacdona@ucr.edu)
-### Claude (Anthropic) was used to standardize and format this script.
 
-### List of required packages
-### data.table, because the full-resolution table runs to tens of millions of
-### rows compressed and read.csv would take hours on it.
+### Packages
+### data.table, because the full-resolution table holds every tested locus
+### and read.csv is far slower on a table that size.
 required.pkg <- c("data.table")
 if (length(required.pkg)) lapply(required.pkg, library, character.only = TRUE)
 
@@ -16,12 +15,11 @@ setwd(Sys.getenv("BASE", ".."))
 ### dropped, or thinned here. All loci are the same size and shaded by
 ### chromosome; the dashed line is the p-value at which the false discovery
 ### rate reaches 0.05 for that test, so the loci called significant are those
-### above it. The predictors differ only in their results, not in what was
-### tested: each is fitted to the same loci.
+### above it. Every predictor is fitted to the same loci.
 ### p is the genomic-control-adjusted p-value, which is what the fits store and
 ### what the thresholds are set on, and p_adjusted the Benjamini and Hochberg
 ### value.
-### TWO RESOLUTIONS, ONE SCRIPT. The table of every tested locus gives the
+### Two resolutions. The table of every tested locus gives the
 ### full-resolution figures and needs a raster device and a machine that can
 ### hold it. The thinned table, a background sample along the genome plus every
 ### significant locus, gives the same panels from a small file and can be drawn
@@ -57,10 +55,9 @@ for (f in c(PVAL_CSV, GIF_CSV, KEY_CSV)) if (!file.exists(f)) stop("missing inpu
 dir.create(FIG_DIR,   showWarnings = FALSE, recursive = TRUE)
 dir.create(PANEL_DIR, showWarnings = FALSE, recursive = TRUE)
 
-### At full resolution each panel draws millions of points, so a vector format
-### is not an option: a PDF would carry a path object per locus and no reader
-### would open it. PNG at 600 dpi makes a 13 inch panel 7,800 pixels across,
-### which resolves the point cloud and is more than any journal asks for. The
+### At full resolution each panel draws every tested locus, so a vector format
+### is impractical: a PDF would carry a path object per locus. PNG at 600 dpi
+### makes a 13 inch panel 7,800 pixels across, which resolves the point cloud. The
 ### thinned table is small enough to draw as a vector, so it is written as a
 ### PDF with a JPEG beside it.
 save_fig <- function(path_no_ext, width, height, draw) {
@@ -105,7 +102,7 @@ nice_axis <- function(lim, n = 5, expand = 0.12) {
 }
 
 
-################### Scaffold order ############################################
+### Scaffold order
 
 key <- read.csv(KEY_CSV, stringsAsFactors = FALSE)
 key <- key[key$analysed %in% c(TRUE, "TRUE"), ]
@@ -116,7 +113,7 @@ key$band   <- BAND[1 + seq_len(nrow(key)) %% 2]
 GENOME <- sum(as.numeric(key$length_bp))
 
 
-################### Load ######################################################
+### Load
 
 ### fread rather than read.csv, converted to a plain data.frame so that the
 ### base-R idioms below behave as they would on any data.frame.
@@ -149,7 +146,7 @@ line_of <- function(a, pred = "") {
 }
 
 
-################### Panels ####################################################
+### Panels
 
 manhattan <- function(a, pred = "", show_chr = TRUE, title = NULL,
                       mar = NULL) {
@@ -175,7 +172,7 @@ manhattan <- function(a, pred = "", show_chr = TRUE, title = NULL,
     mtext("Chromosome", side = 1, line = 2.6 * MARF, cex = CEX_LAB)
   }
   ttl <- if (!is.null(title)) title else lab_of(a, pred)
-  ### the title reports every significant locus, not the thinned subset drawn
+  ### the title counts significant loci; both tables hold every significant locus
   mtext(sprintf("%s, %s significant", ttl,
                 format(n_sig_all, big.mark = ",")),
         side = 3, line = 0.4 * MARF, adj = 0, cex = CEX_TITLE)
@@ -188,7 +185,7 @@ PREDS <- names(sort(tapply(pv$sig[pv$predictor != ""],
 cat("predictors:", paste(PRED_LAB[PREDS], collapse = ", "), "\n")
 
 
-################### The figures ###############################################
+### The figures
 
 ### the joint test and the Riverside run
 save_fig(file.path(FIG_DIR, paste0("lfmm_manhattan", SUFFIX)), 13, 7.2, function() {
@@ -222,7 +219,7 @@ for (p in PREDS) local({
 })
 
 
-################### Numbers behind the figures ################################
+### Numbers behind the figures
 
 cat("\n=== significant loci and the FDR line ===\n")
 for (a in ANALYSES)

@@ -1,25 +1,23 @@
 #!/usr/bin/env bash
 # Author: Zachary G. MacDonald (zmacdona@ucr.edu)
-# Claude (Anthropic) was used to standardize and format this script.
 # ============================================================
 #  population_group_files.sh. Population files for pixy.
 # Each file is headerless and tab separated, sample then population, which
 # is the format pixy expects. Membership comes from outputs/quino_keep.txt
-# (the 59 individuals defined in depth_bounds_per_individual.sh) and from the metadata, read with
+# (the Quino individuals defined in
+# depth_bounds_per_individual.sh) and from the metadata, read with
 # Python's csv module because the file is quoted, has CRLF endings, and
-# contains commas inside quoted fields. Splitting on commas instead would
-# misread any field that contains one.
-# FOUR GROUPINGS
+# contains commas inside quoted fields.
+# Five groupings:
 #   elevation   localities at or above 1,100 m against the rest. Those above
 #               are the high-elevation sites identified by Parmesan et al. (2015)
 #               as the region of recent upslope expansion, and this is the
 #               comparison the colonisation test turns on. The groups are
-#               unequal: 13 individuals high, 46 low.
+#               unequal in size.
 #   county      split at 33.0 degrees latitude, corresponding to the 75 km
 #               gap between the Riverside and San Diego groups.
 #   riverside_elev
-#               the elevation contrast restricted to Riverside, 13 against 17.
-#               Every high-elevation individual is in Riverside, so the
+#               the elevation contrast restricted to Riverside. Every high-elevation individual is in Riverside, so the
 #               elevation grouping above also carries the county contrast;
 #               this one does not, and the two together separate elevation
 #               from county.
@@ -28,13 +26,14 @@
 #               Localities with one individual are dropped rather than
 #               merged, since pi from a single genome estimates nothing.
 #   elev_equal  the elevation comparison at equal sample size. Tajima's D
-#               depends on the number of sequences sampled, so a value from
-#               13 individuals is not comparable with one from 46, and the
+#               depends on the number of sequences sampled, so values from
+#               groups of different size are not comparable, and the
 #               difference between groups would partly measure sample size.
-#               Each replicate pairs all 13 high-elevation individuals with
-#               13 drawn without replacement from the 46 low-elevation ones.
-#               Replicates use fixed seeds, so the files are reproducible,
-#               and the spread across replicates shows how much the answer
+#               Each replicate pairs all high-elevation individuals with an
+#               equal number drawn without replacement from the low-elevation
+#               ones.
+#               Replicates use fixed seeds, 1001 to 1000 + NREP (1001 to
+#               1005 by default), so the files are reproducible, and the spread across replicates shows how much the answer
 #               depends on which individuals were drawn.
 # Every individual in the keep list must be present in the metadata and must
 # have an elevation for its locality, or the script stops. Files are written
@@ -53,7 +52,7 @@ KEEP="${KEEP:-${BASE}/outputs/quino_keep.txt}"
 ELEV="${ELEV:-${INPUTS}/locality_elevations.tsv}"
 OUTDIR="${OUTDIR:-${BASE}/outputs/pops}"
 
-ELEV_CUT="${ELEV_CUT:-1100}"   # metres; separates the high-elevation localities from the rest
+ELEV_CUT="${ELEV_CUT:-1100}"   # meters; separates the high-elevation localities from the rest
 LAT_CUT="${LAT_CUT:-33.0}"     # degrees; the Riverside and San Diego split
 MIN_N="${MIN_N:-2}"            # fewest individuals for a locality to be its own population
 NREP="${NREP:-5}"              # equal-sample-size replicates
@@ -129,11 +128,11 @@ if not riv or not sd:
 
 # riverside_elev: the elevation contrast with the county contrast removed.
 # Every high-elevation individual is in Riverside, so the genome-wide
-# elevation grouping compares 13 Riverside individuals against 46 that are
+# elevation grouping compares Riverside individuals against a group that is
 # mostly in San Diego, and any difference confounds elevation with county.
-# Restricting the low group to Riverside leaves 13 against 17 and asks the
-# elevation question on its own. It is defined from the two cuts already
-# above rather than from a new rule, so it cannot drift away from them.
+# Restricting the low group to Riverside asks the elevation question on its
+# own. It is defined from the two cuts above rather than from a new rule, so
+# it cannot drift away from them.
 riv_set = set(riv)
 rh = [s for s in high if s in riv_set]
 rl = [s for s in low if s in riv_set]

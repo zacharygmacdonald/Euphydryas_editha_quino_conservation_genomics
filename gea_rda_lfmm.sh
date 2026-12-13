@@ -1,23 +1,24 @@
 #!/usr/bin/env bash
 # Author: Zachary G. MacDonald (zmacdona@ucr.edu)
-# Claude (Anthropic) was used to standardize and format this script.
 
 # ============================================================
-#  gea_rda_lfmm.R. Builds the genotype sets the association analysis needs, then
-# runs gea_rda_lfmm.R. The reasoning is documented at the top of that file.
-# TWO SETS ARE BUILT from the variant set:
+#  gea_rda_lfmm.sh. Builds the genotype sets the association analysis needs,
+# then runs gea_rda_lfmm.R. The reasoning is documented at the top of that
+# file.
+#
+# Two sets are built from the variant set:
 #   full    MAF >= 0.05 and no more than 10% missing per locus. LFMM2 tests
-#           each locus individually and runs on this set, which is what the
-#           methods describe, rather than the full imputed matrix.
+#           each locus individually and runs on this set.
 #   pruned  the same set, LD pruned, for the RDA and for the genotype PCs
 #           that condition it.
-# THE PRUNING WINDOW IS THE SAME AS biallelic_snp_set_and_ld_pruning.sh's, 50 markers, deliberately, so the two
-# pruned sets mean the same thing. linkage_disequilibrium_decay.sh finds that LD reaches background at
-# about 53 kb, which is much further than 50 markers span at this SNP density,
-# so both windows may be too narrow. That is a decision to take once, for 04
-# and here together, rather than silently in this script.
-# KEEP, META, OUTDIR, MAF, GENO, WINDOW, STEP, R2, PRED, and the R script's
-# own N_PC, THIN_BP, RDA_SD, LFMM_FDR, N_PERM, SEED).
+#
+# The pruning window is the same as in biallelic_snp_set_and_ld_pruning.sh,
+# 50 markers with a step of 5 and r2 0.2, so the two pruned sets are built by
+# the same rule.
+#
+# Settings can be overridden from the environment: KEEP, META, OUTDIR, MAF,
+# GENO, WINDOW, STEP, R2, PRED, and the R script's own N_PC, THIN_BP, RDA_SD,
+# LFMM_FDR, N_PERM, and SEED.
 # ============================================================
 
 
@@ -54,10 +55,10 @@ trap 'rm -rf "${WORK}"' EXIT
 FULL="${WORK}/quino_gea"
 PRUNED="${WORK}/quino_gea_pruned"
 
-# The VCF holds all 59 Quino individuals, so a KEEP list smaller than that has
-# to be applied HERE, before the filters. It cannot be left to the R script:
-# MAF and the missingness threshold are properties of the set of individuals
-# being analysed, and applying them to all 59 and then dropping individuals
+# The VCF holds all Quino individuals, so a smaller KEEP list has to be
+# applied here, before the filters. It cannot be left to the R script: MAF
+# and the missingness threshold are properties of the set of individuals
+# being analysed, and applying them to all individuals and then dropping some
 # afterwards would select loci on a sample that is not the one tested. A
 # Riverside-only run must be filtered on Riverside individuals.
 # plink wants a family and an individual ID. The fileset is built with

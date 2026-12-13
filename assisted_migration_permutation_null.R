@@ -1,38 +1,54 @@
 ### Author: Zachary G. MacDonald (zmacdona@ucr.edu)
-### Claude (Anthropic) was used to standardize and format this script.
 
-###  assisted_migration_permutation_null.R. Null test for the donor-mixing result in Table S12.
-### THE QUESTION. A combination's offset is the offset of its mean climate,
+### assisted_migration_permutation_null.R. Null test for the source-mixing
+### result in Table S12.
+###
+### The question. A combination's offset is the offset of its mean climate,
 ### because the predicted position is linear in the environment. Whenever the
 ### sources bracket the target, averaging reduces the distance for geometric
-### reasons that have nothing to do with genomics. So: is the observed
-### reduction larger than a random genotype-environment association would give?
-### THE NULL. Environmental rows are permuted among the 25 localities as whole
-### blocks, every individual keeping its locality's assigned environment, and
-### both RDAs are refitted: the unconditioned one, and the one conditioned on
-### the UNCHANGED PC1 to PC3, since the genotype principal components are a
-### property of the genotypes and are not permuted. Each permuted fit is then
-### evaluated with the TRUE present climates of the 25 sources and the TRUE
-### patch targets, so the only thing the permutation changes is the
-### coefficients and axis weights, which is exactly the genomic weighting whose
-### contribution is in question.
-### THE OFFSET IS assisted_migration_source_combinations.R's, UNCHANGED. Its construction is reused: the same thinned
-### pruned SNP set, the same standardisation, PC1 to PC3 conditioning, the first
-### four constrained axes weighted by each model's own share of constrained
-### variance, and the climate-only treatment of EVI_median and heatload. One
-### algebraic simplification is used and verified rather than assumed: because
-### the climate-only target replaces the patch's held predictors with the
-### source's own, their difference is zero, so
+### reasons unrelated to the genotypes. The test is whether the observed
+### reduction is larger than a random genotype-environment association gives.
+###
+### The null. Environments are permuted among the 25 localities as whole
+### blocks: every individual takes the environment of the locality its own
+### locality is mapped to, and both RDAs are refitted, the unconditioned one
+### and the one conditioned on the unchanged PC1 to PC3 (the genotype
+### principal components belong to the genotypes and are not permuted). Each
+### permuted fit is evaluated with the true present climates of the 25 sources
+### and the true patch targets, so the permutation changes only the
+### coefficients and axis weights.
+###
+### Units. The observed fit is made on the individual environments
+### standardised with the sample centre and scale (ctr and sdv), and deltas()
+### and Zpatch are in those same units. The permuted environments are built
+### from the locality means of those standardised values and are not
+### restandardised, so the permuted coefficients apply to deltas() and Zpatch
+### exactly as the observed ones do. Individuals at one locality share its
+### coordinates and therefore its environment, so the identity permutation
+### reproduces the observed fit; the script checks this before running the
+### null.
+###
+### The offset. The construction of assisted_migration_source_combinations.R
+### is reused: the same thinned pruned SNP set, the same standardisation, PC1
+### to PC3 conditioning, the first four constrained axes weighted by each
+### model's own share of constrained variance, and the climate-only treatment
+### of EVI_median and heatload. Because the climate-only target replaces the
+### patch's held predictors with the source's own, their difference is zero, so
 ###     offset(source) = || (z_source[climate] - z_patch[climate]) B[climate, 1:4] ||_W
 ### which depends on the five climate columns alone and lets a combination be
-### evaluated by averaging its members' climate deltas. The script checks this
-### reproduces Table S12 exactly before using it.
-### THE COMBINATIONS TABLE IS WRITTEN HERE, COMPLETE. The best combination of
-### each size, its offset, its reduction against the best single source, the
-### null distribution, and the founder-level offset go into one table in one
-### pass, so no later step has to fill columns into a table already on disk.
-### IT STOPS IF THE SEARCH DOES NOT REPRODUCE THE SAVED COMBINATIONS, writing
-### nothing.
+### evaluated by averaging its members' climate deltas.
+###
+### Checks before the null is run, each of which stops the script and writes
+### nothing: the search reproduces the combinations
+### assisted_migration_source_combinations.R saved; the observed reductions
+### reproduce the published Table S12 (TABLE_S12; the null columns are not
+### compared, since they depend on the null); and the identity permutation
+### reproduces the observed reductions.
+###
+### Outputs include the combinations table: the best combination of each
+### size, its offset, its reduction against the best single source, the null
+### distribution, and the founder-level offset.
+###
 ### Usage: Rscript assisted_migration_permutation_null.R OUT_DIR [NPERM]
 
 suppressPackageStartupMessages({library(terra); library(vegan); library(genio); library(quadprog)})
@@ -46,6 +62,8 @@ SEED  <- 20261204L
 ### Where assisted_migration_source_combinations.R put its results. The same
 ### directory by default, so the two steps chain without configuration.
 DONOR <- Sys.getenv("DONOR_DIR", OUT)
+### The published Table S12, for the check on the observed reductions
+TABLE_S12 <- Sys.getenv("TABLE_S12", file.path(OUTPUTS, "donor_matching/donor_mixing_null_test.csv"))
 dir.create(OUT, recursive = TRUE, showWarnings = FALSE)
 
 SDM <- Sys.getenv("SDM_DIR", "../sdm")
@@ -53,7 +71,7 @@ PRESENT <- file.path(SDM, "ccgp/predictors/final_predictors/climatena_300m_reduc
 SCEN <- c(ssp245 = file.path(SDM, "climatena_data/ssp245_2071-2100.tif"),
           ssp370 = file.path(SDM, "climatena_data/ssp370_2071-2100.tif"),
           ssp585 = file.path(SDM, "climatena_data/ssp585_2071-2100.tif"))
-### The projected refuge raster, from the distribution modelling. It is not in
+### The projected refuge raster, from the distribution modeling. It is not in
 ### this repository; point REFUGIA_TIF at it.
 REFUGIA <- Sys.getenv("REFUGIA_TIF",
                       file.path(BASE, "data/future_refugia/refugia_TSS_futures_mess0.tif"))
@@ -67,8 +85,7 @@ NAX <- 4; MINCELL <- 3; N_PC <- 3; THIN_BP <- 6000
 MODS <- c("conditioned_PC1_3","unconditioned")
 TAG <- c(ssp245="SSP245", ssp370="SSP370", ssp585="SSP585")
 
-### inputs, built exactly as gea_rda_lfmm.R and
-### assisted_migration_source_combinations.R build them
+### inputs, built as gea_rda_lfmm.R and assisted_migration_source_combinations.R build them
 
 gea <- readRDS(file.path(OUTPUTS, "GEA/quino_gea.rds"))
 present <- rast(PRESENT)[[USE]]; names(present) <- names(USE)
@@ -100,7 +117,8 @@ for (k in ord) if (!identical(bim$chr[k], lc) || bim$pos[k]-lp >= THIN_BP) {
   kt[k] <- TRUE; lc <- bim$chr[k]; lp <- bim$pos[k] }
 Y <- Y[, kt, drop=FALSE]
 if (ncol(Y) != length(gea$rda_loci)) stop("rebuilt RDA locus set does not match the saved one")
-ei <- as.data.frame(scale(as.data.frame(Zi)))
+### Zi is already centred and scaled, so this leaves it unchanged
+ei <- as.data.frame(Zi)
 cat(sprintf("inputs: %d individuals, %d loci, %d localities\n", nrow(Y), ncol(Y), NL))
 
 ### the patch, as assisted_migration_source_combinations.R finds it
@@ -142,7 +160,7 @@ coefW <- function(fit) {
   list(B=B[intersect(rownames(B), CLIM), seq_len(NAX), drop=FALSE], W=as.numeric(W/sum(W)))
 }
 
-### 1. observed, and the gate against Table S12
+### 1. observed fits, and the checks against the saved results
 
 fit_obs <- list(
   unconditioned = rda(Y ~ ., data = ei),
@@ -153,12 +171,11 @@ obs <- list()
 for (M in MODS) for (S in names(SCEN))
   obs[[paste(M,S)]] <- search_one(deltas(S), cw_obs[[M]]$B, cw_obs[[M]]$W)
 
-### The search above is repeated from assisted_migration_source_combinations.R
-### so that the null is evaluated with exactly the observed machinery. It must
-### therefore return the same best combination of each size as that script
-### saved, and the run stops if it does not.
+### The search is repeated from assisted_migration_source_combinations.R so
+### that the null is evaluated with the observed machinery. It must return the
+### same best combination of each size as that script saved.
 mixt <- read.csv(file.path(DONOR, "donor_mixtures.csv"), stringsAsFactors = FALSE)
-cat("\n=== gate: the search reproduces the saved combinations ===\n")
+cat("\n=== check: the search reproduces the saved combinations ===\n")
 bad <- 0
 for (M in MODS) for (S in names(SCEN)) {
   o <- obs[[paste(M,S)]]
@@ -182,7 +199,24 @@ for (M in MODS) for (S in names(SCEN)) {
 if (bad) stop(bad, " saved values do not reproduce; nothing written")
 cat("  every offset and reduction reproduces exactly\n")
 
-### 4. climate-only analogue: standardised Euclidean over the five climate vars
+### The observed reductions against the published Table S12. Only the observed
+### column is compared; the null columns depend on the null construction.
+cat("\n=== check: the observed reductions reproduce Table S12 ===\n")
+if (!file.exists(TABLE_S12)) stop("missing ", TABLE_S12, "; set TABLE_S12")
+s12 <- read.csv(TABLE_S12, stringsAsFactors = FALSE)
+bad <- 0
+for (M in MODS) for (S in names(SCEN)) for (k in 2:3) {
+  w <- s12[s12$model == M & s12$scenario == TAG[[S]] & s12$combination_size == k, ]
+  if (nrow(w) != 1) stop("Table S12 has no single row for ", M, " ", TAG[[S]], " size ", k)
+  got <- if (k == 2) obs[[paste(M, S)]]$red2 else obs[[paste(M, S)]]$red3
+  if (abs(got - w$observed_reduction_pct) > 1e-6) { bad <- bad + 1
+    cat(sprintf("  MISMATCH %s %s size %d: %.6f vs %.6f\n", M, TAG[[S]], k, got,
+                w$observed_reduction_pct)) }
+}
+if (bad) stop(bad, " observed reductions do not reproduce Table S12; nothing written")
+cat("  all 12 observed reductions reproduce Table S12\n")
+
+### 2. climate-only analogue: standardised Euclidean over the five climate variables
 
 clim_only <- list()
 for (S in names(SCEN)) {
@@ -197,7 +231,7 @@ for (S in names(SCEN)) {
                          red2=100*(e1[i1]-e2[j2])/e1[i1], red3=100*(e1[i1]-e3[j3])/e1[i1])
 }
 
-### 5. diagnostics on the observed fits
+### 3. diagnostics on the observed fits
 
 hull <- list(); founder <- list()
 for (M in MODS) for (S in names(SCEN)) {
@@ -230,35 +264,63 @@ for (M in MODS) for (S in names(SCEN)) {
 }
 HULL <- do.call(rbind, hull); FOUND <- do.call(rbind, founder)
 
-### 2. the permutation null
-
-cat(sprintf("\n=== %d permutations, seed %d ===\n", NPERM, SEED))
+### 4. the permuted environments, and the identity check
 fm_cond <- as.formula(paste("Y ~", paste(names(ei), collapse=" + "),
                             "+ Condition(", paste(names(pci), collapse=" + "), ")"))
+### Each individual takes the standardised environment of the locality its own
+### locality is mapped to, in the units of the observed fit, with no
+### restandardisation.
+permuted_env <- function(map) {
+  e <- as.data.frame(Zl[map[loc], , drop = FALSE])
+  names(e) <- names(ei); rownames(e) <- rownames(ei)
+  e
+}
+refit_reductions <- function(eip) {
+  fp <- list(unconditioned = rda(Y ~ ., data = eip),
+             conditioned_PC1_3 = rda(fm_cond, data = cbind(eip, pci)))
+  out <- list()
+  for (M in MODS) {
+    cw <- coefW(fp[[M]])
+    for (S in names(SCEN)) out[[paste(M, S)]] <- search_one(deltas(S), cw$B, cw$W)
+  }
+  out
+}
+
+cat("\n=== check: the identity permutation reproduces the observed reductions ===\n")
+id_env <- permuted_env(setNames(LOCS, LOCS))
+cat(sprintf("  largest difference between the identity environments and the observed ones: %.3g\n",
+            max(abs(as.matrix(id_env) - as.matrix(ei)))))
+idr <- refit_reductions(id_env)
+IDCHK <- do.call(rbind, lapply(MODS, function(M) do.call(rbind, lapply(names(SCEN), function(S)
+  data.frame(model = M, scenario = TAG[[S]], combination_size = 2:3,
+             observed = c(obs[[paste(M, S)]]$red2, obs[[paste(M, S)]]$red3),
+             identity = c(idr[[paste(M, S)]]$red2, idr[[paste(M, S)]]$red3))))))
+IDCHK$difference <- IDCHK$identity - IDCHK$observed
+cat(sprintf("  largest absolute difference in reduction: %.3g percentage points\n", max(abs(IDCHK$difference))))
+if (max(abs(IDCHK$difference)) > 1e-8) {
+  print(IDCHK, row.names = FALSE)
+  stop("the identity permutation does not reproduce the observed reductions; nothing written")
+}
+
+### 5. the permutation null
+cat(sprintf("\n=== %d permutations, seed %d ===\n", NPERM, SEED))
 null <- array(NA_real_, dim=c(NPERM, length(MODS), length(SCEN), 2),
               dimnames=list(NULL, MODS, names(SCEN), c("red2","red3")))
 t0 <- Sys.time()
 for (p in seq_len(NPERM)) {
   set.seed(SEED + p)
   pm <- sample(NL)                      # permute environments among localities
-  map <- setNames(LOCS[pm], LOCS)       # locality -> locality whose env it takes
-  eip <- as.data.frame(scale(as.data.frame(Zi[ , , drop=FALSE])))
-  eip[] <- as.data.frame(Zl[map[loc], , drop=FALSE])   # whole-locality blocks
-  eip <- as.data.frame(scale(eip)); names(eip) <- names(ei)
-  fp <- list(unconditioned = rda(Y ~ ., data = eip),
-             conditioned_PC1_3 = rda(fm_cond, data = cbind(eip, pci)))
-  for (M in MODS) {
-    cw <- coefW(fp[[M]])
-    for (S in names(SCEN)) {
-      s <- search_one(deltas(S), cw$B, cw$W)
-      null[p, M, S, "red2"] <- s$red2; null[p, M, S, "red3"] <- s$red3
-    }
+  map <- setNames(LOCS[pm], LOCS)       # locality -> locality whose environment it takes
+  s <- refit_reductions(permuted_env(map))
+  for (M in MODS) for (S in names(SCEN)) {
+    null[p, M, S, "red2"] <- s[[paste(M, S)]]$red2
+    null[p, M, S, "red3"] <- s[[paste(M, S)]]$red3
   }
   if (p %% 100 == 0) cat(sprintf("  %d of %d, %.1f min elapsed\n", p, NPERM,
       as.numeric(difftime(Sys.time(), t0, units="mins"))))
 }
 
-### 3. assemble
+### 6. assemble and write
 
 rows <- list()
 for (M in MODS) for (S in names(SCEN)) for (k in 2:3) {
@@ -282,11 +344,11 @@ CLIMTAB <- do.call(rbind, lapply(names(SCEN), function(S) data.frame(
   best_triple=paste(clim_only[[S]]$who3, collapse="+"), offset_triple=clim_only[[S]]$best3,
   reduction_triple_pct=clim_only[[S]]$red3, stringsAsFactors=FALSE)))
 
-### The combinations table, complete. One row per scenario, model, and
+### The combinations table. One row per scenario, model, and
 ### combination size, carrying the offset and the reduction from the search
-### together with the null distribution and the founder-level offset, so the
-### table needs no later pass to fill columns in. Size 1 is a single source,
-### which has no mixture and therefore no null and no founder-level value.
+### together with the null distribution and the founder-level offset. Size 1
+### is a single source, which has no mixture and therefore no null and no
+### founder-level value.
 crows <- list()
 for (M in MODS) for (S in names(SCEN)) for (k in 1:3) {
   o <- obs[[paste(M,S)]]
@@ -315,6 +377,7 @@ write.csv(CLIMTAB, file.path(OUT, "donor_mixing_climate_only.csv"), row.names=FA
 write.csv(HULL,    file.path(OUT, "donor_target_hull.csv"), row.names=FALSE)
 write.csv(FOUND,   file.path(OUT, "donor_founder_level_offset.csv"), row.names=FALSE)
 saveRDS(null, file.path(OUT, "donor_mixing_null_draws.rds"))
+write.csv(IDCHK,   file.path(OUT, "donor_mixing_identity_check.csv"), row.names=FALSE)
 
 cat("\n=== null test ===\n")
 cat(sprintf("%-18s %-7s %4s %9s %9s %18s %8s %9s\n",

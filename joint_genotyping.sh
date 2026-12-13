@@ -1,20 +1,20 @@
 #!/usr/bin/env bash
 # Author: Zachary G. MacDonald (zmacdona@ucr.edu)
-# Claude (Anthropic) was used to standardize and format this script.
 
 # ============================================================
 # Joint all-sites genotyping, parallelised by chromosome.
 # One array task per chromosome, all 311 individuals together.
-# ORDERING: module purge clears the environment, so all
-# variables are defined AFTER the module block.
-# BUFFER SIZE: with 311 samples, some gVCF records exceed the
-# default 16 MB GenomicsDB read buffer and abort the import with
-# File2TileDBBinaryException. Raised to 64 MB. The buffer is
-# allocated per reader thread, so 256 MB caused OOM kills.
-# RESUMABILITY: scratch is keyed to the chromosome and is NOT
-# deleted on exit, so a failed or timed-out task can reuse a
-# completed GenomicsDB workspace instead of re-importing 311
-# gVCFs. Clean up ${SCRATCH} manually once the array finishes.
+#
+# Buffer size. With 311 samples, some gVCF records exceed GATK's default
+# GenomicsDB read buffer (16 KiB) and abort the import with
+# File2TileDBBinaryException, so it is raised to 16 MiB (16777216 bytes). The
+# buffer is allocated per reader thread, so much larger values risk running
+# out of memory.
+#
+# Resumability. Scratch is keyed to the chromosome and is not deleted on exit,
+# so a failed or timed-out task can reuse a completed GenomicsDB workspace
+# instead of re-importing 311 gVCFs. Clean up ${SCRATCH} manually once the
+# array finishes.
 # ============================================================
 
 
@@ -26,6 +26,7 @@ CHROMS=${OUTDIR}/chromosomes.txt
 SAMPLEMAP=${OUTDIR}/sample_map.txt
 SCRATCH=${BASE}/tmp
 
+### heterozygosity estimated from the reference assembly, passed to GenotypeGVCFs as the prior
 HET=0.0221
 
 echo "Started: $(date)"

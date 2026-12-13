@@ -1,86 +1,95 @@
 #!/usr/bin/env bash
 # Author: Zachary G. MacDonald (zmacdona@ucr.edu)
-# Claude (Anthropic) was used to standardize and format this script.
 
 # ============================================================
-#  runs_of_homozygosity.sh. Runs of homozygosity from the variant set (biallelic_snp_set_and_ld_pruning.sh) and the
-# callable intervals (callable_sites_and_heterozygosity.sh).
-# BCFtools/RoH rather than PLINK. It is a hidden Markov model on genotype
-# likelihoods rather than a sliding window, so it accommodates variable
-# marker density and missing data without the window size, threshold and
-# gap parameters PLINK requires, all of which materially change the answer
-# (Silva et al. 2024).
-# TWO ANALYSES PER INDIVIDUAL, differing in which sites the HMM sees and in
+#  runs_of_homozygosity.sh. Runs of homozygosity from the variant set
+# (biallelic_snp_set_and_ld_pruning.sh) and the callable intervals
+# (callable_sites_and_heterozygosity.sh).
+#
+# BCFtools/RoH rather than PLINK. It is a hidden Markov model rather than a
+# sliding window, so it accommodates variable marker density and missing data
+# without the window size, threshold, and gap parameters PLINK requires, all
+# of which materially change the answer (Silva et al. 2024).
+#
+# Genotype likelihoods by default, as bcftools roh reads them (PL). These are
+# the runs the paper reports. genotype_and_site_filters.sh sets a masked
+# genotype to ./. but leaves its PL values in place, so masked genotypes still
+# contribute likelihoods. GT_ONLY=1 adds -G30, which makes bcftools roh use the
+# genotype calls alone, assuming a phred-scaled likelihood of 30 for the
+# genotypes not called, so a missing genotype contributes nothing. That
+# version is reported as a sensitivity analysis.
+#
+# Two analyses per individual, differing in which sites the HMM sees and in
 # the denominator of F_ROH:
 #   naive   run on the whole variant call set, with F_ROH computed against
 #           the total length of the analysed autosomes.
 #   masked  run only within that individual's callable intervals, with
 #           F_ROH computed against that individual's callable span.
-# THESE ARE NOT UPPER AND LOWER BOUNDS. Calling them that would assume the
-# naive run stitches runs through
-# uncovered sequence because it saw reference calls there. It cannot here:
-# genotype_and_site_filters.sh sets every uncallable genotype to missing, so both analyses see almost
-# the same informative markers. Measured over all 59 individuals, the summed
-# run length differs between the two by under 1%, and masked F_ROH is a
-# near-constant 1.69 times the naive value, which is just the mean ratio of
-# autosome length to callable span (1.71). The two therefore differ in
-# denominator, not in biology.
-# WHICH DENOMINATOR. The callable span is the better estimate, and is
-# reported first: F_ROH was defined against the autosomal length actually
-# surveyed (McQuillan et al. 2008), and runs cannot be found in sequence
-# that was never genotyped. The autosome-length version is kept beside it
-# because much of the literature uses assembly length, and because it is one
-# common yardstick for every individual, whereas callable span varies from
-# 253 to 364 Mb here and correlates with sequencing depth (r = +0.89).
-# Neither F_ROH correlates appreciably with depth (r = -0.14 and -0.07),
-# so that variation does not appear to drive the estimates.
-# RUN LENGTH IS THE PHYSICAL LENGTH OF THE SEGMENT, gaps included, since
-# autozygosity is a property of the segment rather than of the subset of it
-# that could be genotyped. Counting only callable base pairs inside a run
-# would not be comparable with published F_ROH values.
-# F_ROH IS ALSO REPORTED FOR RUNS OF AT LEAST 100 KB. Short runs reflect
+# These are two denominators rather than upper and lower bounds: because
+# genotype_and_site_filters.sh sets every uncallable genotype to missing, both
+# analyses see almost the same informative markers. MODE=combine prints the
+# summed run length of the two analyses and the ratio of their F_ROH values,
+# beside the ratio of autosome length to callable span, so that this can be
+# checked on each run.
+#
+# Which denominator. The callable span is reported first: F_ROH was defined
+# against the autosomal length actually surveyed (McQuillan et al. 2008), and
+# runs cannot be found in sequence that was never genotyped. The
+# autosome-length version is kept beside it because much of the literature
+# uses assembly length, and because it is one common yardstick for every
+# individual, whereas callable span varies between individuals with
+# sequencing depth. runs_of_homozygosity_per_individual.py tests whether
+# F_ROH tracks depth.
+#
+# Run length is the physical length of the segment, gaps included, since
+# autozygosity is a property of the segment. Counting only callable base pairs
+# inside a run would not be comparable with published F_ROH values.
+#
+# F_ROH is also reported for runs of at least 100 kb. Short runs reflect
 # background linkage disequilibrium rather than recent common ancestry, and
 # their detection is the most sensitive to marker density, so most studies
-# apply a minimum length. Both totals are given: all runs, and runs of at
-# least 100 kb.
-# THREE MODES, because the two analyses cost very different amounts.
-#   MODE=naive   one job. bcftools roh processes every sample in a single
-#                pass, so the whole call set is read once rather than once
-#                per individual.
-#   MODE=masked  one array task per individual, since each mask differs.
-#   MODE=combine one job, after the other two, writing the summary table.
-#   MODE=resummarise rebuilds every summary from the bcftools output already
-#                written, without rerunning the HMM, for when only the
-#                summary definitions change.
-# THE MASK IS APPLIED WITH -T, NOT -R. The callable intervals are
-# genotype-level, so they are highly fragmented: about 15 million intervals
-# per individual, against a few hundred thousand under a shared mask.
-# -R seeks to each interval through the index, which at that count is far
-# slower than one streaming pass with -T. bcftools reads a file whose name
-# ends in.bed as 0-based and half-open, which is how callable_sites_and_heterozygosity.sh writes them; the
-# concatenated mask therefore keeps the.bed suffix.
-# ALLELE FREQUENCIES ARE ESTIMATED FROM ALL 59 INDIVIDUALS, NAMED IN A FILE.
-# Passing "--estimate-AF -", meaning all samples, together with
-# "-s <one individual>" does not do this. bcftools then reads only
-# that one sample, so "all samples" becomes one individual, and the log reports
-# "Number of --estimate-AF samples: 1", and 9.6 million of 13.1 million
-# sites were skipped for having no allele frequency, in both the naive and
-# the masked analysis. Passing the keep list to --estimate-AF instead gives
-# 59 samples and no skipped sites. The script checks both numbers in the
-# bcftools log and stops if either is wrong.
-# Estimating frequencies from the sample is mildly circular; supplying
-# external frequencies would require a source that does not exist for this
-# subspecies. Under MODE=masked the estimate uses only the sites inside that
-# individual's mask, so the two analyses do not share an estimate.
-# FAILURE. bcftools stderr is captured, since bcftools 1.22 can report a
-# read error and exit 0 (found in depth_bounds_per_individual.sh). Outputs are written to a temporary
-# directory and moved into place only after all checks pass.
-# (VCF, KEEP, BEDDIR, CHROMS, FAI, OUTDIR, SAMPLE, MODE, MIN_CALLABLE) so
-# the same script can be pointed at one chromosome.
-# OUTPUTS
+# apply a minimum length. Both totals are given.
+#
+# Run quality. Only runs with phred-scaled quality of at least MINQUAL (30)
+# are counted, here and in every script that reads the runs.
+#
+# Four modes, because the two analyses cost very different amounts.
+#   MODE=naive        one job. bcftools roh processes every sample in a
+#                     single pass, so the call set is read once.
+#   MODE=masked       one array task per individual, since each mask differs.
+#   MODE=combine      one job, after the other two, writing the summary table.
+#   MODE=resummarise  rebuilds every summary from the bcftools output already
+#                     written, without rerunning the HMM.
+#
+# The mask is applied with -T, not -R. The callable intervals are
+# genotype-level and highly fragmented, so each individual has millions of
+# them. -R seeks to each interval through the index, which at that count is
+# far slower than one streaming pass with -T. bcftools reads a file whose
+# name ends in .bed as 0-based and half-open, which is how
+# callable_sites_and_heterozygosity.sh writes them, so the concatenated mask
+# keeps the .bed suffix.
+#
+# Allele frequencies are estimated from all individuals in the keep list,
+# which is passed to --estimate-AF by name. Passing "-" (all samples) together
+# with "-s <one individual>" makes bcftools estimate from that one sample
+# only, so the script checks the bcftools log for the number of samples used
+# and for sites skipped for want of a frequency, and stops if either is wrong.
+# Estimating frequencies from the sample is mildly circular; external
+# frequencies do not exist for this subspecies. Under MODE=masked the estimate
+# uses only the sites inside that individual's mask.
+#
+# Failure. bcftools stderr is captured, since bcftools 1.22 can report a read
+# error and exit 0. Outputs are written to a temporary directory and moved
+# into place only after all checks pass.
+#
+# Settings can be overridden from the environment: VCF, KEEP, BEDDIR, CHROMS,
+# FAI, OUTDIR, SAMPLE, MODE, MIN_CALLABLE, MINQUAL, and GT_ONLY.
+# Outputs:
 #   outputs/roh/naive.txt                 bcftools roh output, all samples
+#   outputs/roh/naive_summary.tsv         summary of the naive analysis
 #   outputs/roh/<sample>.masked.txt       bcftools roh output, one sample
 #   outputs/roh/<sample>.callable.bed     the concatenated mask
+#   outputs/roh/<sample>.masked_summary.tsv  summary of the masked analysis
 #   outputs/roh/roh_summary.tsv           one row per sample and analysis
 # ============================================================
 
@@ -95,11 +104,19 @@ FAI="${FAI:-${BASE}/reference/ilEupEdit1.0.hap1.fna.fai}"
 OUTDIR="${OUTDIR:-${BASE}/outputs/roh}"
 MODE="${MODE:-masked}"
 
-### Minimum phred-scaled quality for a run to be retained. The BCFtools
-### documentation suggests filtering the raw output; 30 is conventional.
+### Minimum phred-scaled quality for a run to be retained.
 MINQUAL="${MINQUAL:-30}"
 
-### Length classes. Long runs reflect recent common ancestry, short runs
+### 0 (default): genotype likelihoods. 1: genotype calls only (-G30), the
+### sensitivity analysis.
+GT_ONLY="${GT_ONLY:-0}"
+case "${GT_ONLY}" in
+    0) ROH_OPTS=() ;;
+    1) ROH_OPTS=(-G30) ;;
+    *) echo "ERROR: GT_ONLY must be 0 or 1"; exit 1 ;;
+esac
+
+### Length classes. Long runs reflect recent common ancestry and short runs
 ### accumulate over many generations, so the distribution distinguishes a
 ### recent founding event from sustained small population size.
 CLASS1=100000     # 100 kb
@@ -111,6 +128,7 @@ MIN_CALLABLE="${MIN_CALLABLE:-10000000}"
 echo "Started: $(date)"
 echo "Host:    $(hostname)"
 echo "mode:    ${MODE}"
+echo "GT_ONLY: ${GT_ONLY}"
 
 command -v bcftools > /dev/null 2>&1 || { echo "ERROR: bcftools not on PATH"; exit 1; }
 for F in "${VCF}" "${KEEP}" "${CHROMS}" "${FAI}"; do
@@ -163,7 +181,7 @@ summarise () {
 HEADER=$'sample\tanalysis\tdenominator\tn_runs\ttotal_roh\tF_roh\tn_runs_ge100kb\troh_ge100kb\tF_roh_ge100kb\tn_c1\tn_c2\tn_c3\tlen_c1\tlen_c2\tlen_c3'
 
 # This individual's callable intervals, concatenated in chromosome order.
-# The name ends in.bed so bcftools reads them as 0-based and half-open.
+# The name ends in .bed so bcftools reads them as 0-based and half-open.
 build_mask () {
     local S=$1 OUT=$2 C B
     : > "${OUT}"
@@ -181,7 +199,7 @@ build_mask () {
 
 if [[ "${MODE}" == "naive" ]]; then
     echo "running bcftools roh on all ${NKEEP} samples, one pass"
-    bcftools roh --estimate-AF "${KEEP}" -O r -o "${WORK}/naive.txt" "${VCF}" 2> "${WORK}/e.roh" \
+    bcftools roh ${ROH_OPTS[@]+"${ROH_OPTS[@]}"} --estimate-AF "${KEEP}" -O r -o "${WORK}/naive.txt" "${VCF}" 2> "${WORK}/e.roh" \
         || { echo "ERROR: bcftools roh failed:"; cat "${WORK}/e.roh"; exit 1; }
     grep -vE '^(Number of |The --AF-tag|Estimating |Reading |Writing |[0-9]+ .*(sites|samples))' "${WORK}/e.roh" > "${WORK}/e.other" || true
     [[ -s "${WORK}/e.other" ]] && { echo "ERROR: bcftools roh reported:"; cat "${WORK}/e.other"; exit 1; }
@@ -208,9 +226,9 @@ fi
 
 # ============================================================
 # MODE=resummarise: rebuild every summary from the bcftools output already
-# written. Used when only the summary definitions change, so the HMM does
-# not have to run again. The masked denominators are recomputed from each
-# individual's callable intervals, not read back from an existing summary.
+# written, without running the HMM again. The masked denominators are
+# recomputed from each individual's callable intervals, not read back from an
+# existing summary.
 # ============================================================
 
 if [[ "${MODE}" == "resummarise" ]]; then
@@ -259,6 +277,16 @@ if [[ "${MODE}" == "combine" ]]; then
     echo
     awk -F'\t' 'NR > 1 {n[$2]++; f[$2] += $6; if (n[$2] == 1 || $6 > mx[$2]) mx[$2] = $6}
          END {for (a in n) printf "%-7s individuals %d; mean F_ROH %.4f; highest %.4f\n", a, n[a], f[a]/n[a], mx[a]}' "${OUTDIR}/roh_summary.tsv"
+    ### The two analyses compared: summed run length, the ratio of masked to
+    ### naive F_ROH, and the ratio of autosome length to callable span, which
+    ### the F_ROH ratio equals if both analyses find the same runs.
+    awk -F'\t' 'NR > 1 {L[$1, $2] = $5; F[$1, $2] = $6; D[$1, $2] = $3; s[$1]}
+         END {for (i in s) { n++; tn += L[i, "naive"]; tm += L[i, "masked"]
+                 if (F[i, "naive"] > 0) { k++; rf += F[i, "masked"] / F[i, "naive"] }
+                 rd += D[i, "naive"] / D[i, "masked"] }
+              printf "summed run length, masked against naive: %+.2f%%\n", 100 * (tm - tn) / tn
+              printf "mean ratio of masked to naive F_ROH: %.3f (over %d individuals with naive runs)\n", rf / k, k
+              printf "mean ratio of autosome length to callable span: %.3f\n", rd / n }' "${OUTDIR}/roh_summary.tsv"
     echo "Wrote ${OUTDIR}/roh_summary.tsv"
     echo "Finished: $(date)"
     exit 0
@@ -287,7 +315,7 @@ echo "callable span: ${CALLABLE} bp in ${NINT} intervals ($(awk -v c="${CALLABLE
 [[ "${CALLABLE}" -ge "${MIN_CALLABLE}" ]] || { echo "ERROR: only ${CALLABLE} bp callable, which is implausible"; exit 1; }
 
 echo "running bcftools roh, mask applied with -T"
-bcftools roh -s "${SAMPLE}" --estimate-AF "${KEEP}" -T "${MASK}" -O r -o "${WORK}/masked.txt" "${VCF}" 2> "${WORK}/e.roh" \
+bcftools roh ${ROH_OPTS[@]+"${ROH_OPTS[@]}"} -s "${SAMPLE}" --estimate-AF "${KEEP}" -T "${MASK}" -O r -o "${WORK}/masked.txt" "${VCF}" 2> "${WORK}/e.roh" \
     || { echo "ERROR: bcftools roh failed:"; cat "${WORK}/e.roh"; exit 1; }
 grep -vE '^(Number of |The --AF-tag|Estimating |Reading |Writing |[0-9]+ .*(sites|samples))' "${WORK}/e.roh" > "${WORK}/e.other" || true
 [[ -s "${WORK}/e.other" ]] && { echo "ERROR: bcftools roh reported:"; cat "${WORK}/e.other"; exit 1; }

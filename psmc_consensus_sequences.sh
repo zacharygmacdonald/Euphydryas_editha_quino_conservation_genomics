@@ -1,42 +1,46 @@
 #!/usr/bin/env bash
 # Author: Zachary G. MacDonald (zmacdona@ucr.edu)
-# Claude (Anthropic) was used to standardize and format this script.
 
 # ============================================================
-#  psmc_consensus_sequences.sh. Diploid consensus sequences for the PSMC individuals, one
-# array task per autosome, all selected individuals in one pass.
-# WHY THE CONSENSUS IS BUILT HERE AND NOT FROM THE RAW CALL SET. Extracting
-# per-individual BCFs from the raw 311-sample call set and building the
-# consensus from those goes wrong at a
-# record multiallelic anywhere in E. editha (ALT such as "T,*"): such a
-# consensus writes N for every heterozygote and alternative homozygote but the
-# reference base for 0/0, so heterozygous sites are lost exactly where
-# reference calls are kept. Heterozygosity is biased down, and PSMC reads
+#  psmc_consensus_sequences.sh. Diploid consensus sequences for the PSMC
+# individuals, one array task per autosome, all selected individuals in one
+# pass.
+#
+# The consensus is built from the masked Quino call set
+# (genotype_and_site_filters.sh), where ALT lists hold only SNP alleles carried
+# by unmasked Quino genotypes and every genotype outside the individual's
+# depth bounds or below GQ 20 is already missing. Nothing is re-filtered. A
+# call set spanning all of E. editha holds records that are multiallelic only
+# because of other taxa (ALT such as "T,*"). A consensus built through such
+# records writes N for every heterozygote and alternative homozygote but the
+# reference base for 0/0, which biases heterozygosity down, and PSMC reads
 # missing heterozygosity as smaller population sizes.
-# Here the consensus is built from the masked Quino call set (genotype_and_site_filters.sh), where
-# ALT lists hold only SNP alleles carried by unmasked Quino genotypes and
-# every genotype outside the individual's depth bounds or below GQ 20 is
-# already missing. Nothing is re-filtered.
-# CODING, per position of the autosome
-#   position absent from genotype_and_site_filters.sh (dropped there, or never called)   N
-#   genotype missing (./.)                                       N
-#   homozygote a/a                                               that base
-#   heterozygote a/b, including 0/2 and 1/2                      IUPAC code of the two bases
+#
+# Coding, per position of the autosome:
+#   position absent from the masked call set (dropped, or never called)
+#                                                 N
+#   genotype missing (./.)                        N
+#   homozygote a/a                                that base
+#   heterozygote a/b, including 0/2 and 1/2       IUPAC code of the two bases
 # Uncallable sequence is N and never the reference base: a run without
 # heterozygous sites is read by PSMC as recent coalescence, so reference in
-# place of N would manufacture bottlenecks.
-# One pass over each autosome serves all selected individuals, so the genotype_and_site_filters.sh
-# files are read once in total rather than once per individual.
-# CHECKS. Each sequence must be exactly the autosome length from the.fai.
-# For each individual, the callable and heterozygous counts written here
-# must equal those callable_sites_and_heterozygosity.sh wrote for the same autosome, because both are counts
-# of the same unmasked genotypes. bcftools stderr is captured, since
-# bcftools 1.22 can report a read error and exit 0 (found in depth_bounds_per_individual.sh). Outputs go
-# to a temporary directory and are moved into place only after all checks
-# pass.
-# SAMPLES, FAI, CHROMS, OUTDIR, CHRNAME) so the same script can be pointed at
-# a subset.
-# OUTPUTS
+# place of N would produce spurious bottlenecks.
+#
+# One pass over each autosome serves all selected individuals, so the
+# genotype_and_site_filters.sh files are read once in total rather than once
+# per individual.
+#
+# Checks. Each sequence must be exactly the autosome length from the .fai.
+# For each individual, the callable and heterozygous counts written here must
+# equal those callable_sites_and_heterozygosity.sh wrote for the same
+# autosome, because both are counts of the same unmasked genotypes. bcftools
+# stderr is captured, since bcftools 1.22 can report a read error and exit 0.
+# Outputs go to a temporary directory and are moved into place only after all
+# checks pass.
+#
+# Settings can be overridden from the environment: CHROMS, FAI, MASKED,
+# COUNTS, SAMPLES, OUTDIR, and CHRNAME.
+# Outputs:
 #   outputs/psmc/consensus/<sample>/<chr>.fa    per individual, per autosome
 #   outputs/psmc/consensus/counts/<chr>.tsv     callable, het, and N per individual
 # ============================================================
@@ -177,7 +181,8 @@ done < "${SAMPLES}"
 NBAD=$(awk -F'\t' 'NR > 1 && $2 + $4 != $5' "${WORK}/counts.tsv" | wc -l)
 [[ "${NBAD}" -eq 0 ]] || { echo "ERROR: callable + N differs from the length for ${NBAD} individuals"; exit 1; }
 
-# Callable and het must equal callable_sites_and_heterozygosity.sh's counts for the same autosome
+# Callable and het must equal the counts callable_sites_and_heterozygosity.sh
+# wrote for the same autosome
 NDIFF=$(awk -F'\t' 'NR == FNR {if (FNR > 1) {c[$1] = $2; h[$1] = $3}; next}
                     FNR > 1 && (!($1 in c) || c[$1] != $2 || h[$1] != $3)' "${CC}" "${WORK}/counts.tsv" | wc -l)
 if [[ "${NDIFF}" -ne 0 ]]; then

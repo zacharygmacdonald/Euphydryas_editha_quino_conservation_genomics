@@ -1,49 +1,41 @@
 #!/usr/bin/env bash
 # Author: Zachary G. MacDonald (zmacdona@ucr.edu)
-# Claude (Anthropic) was used to standardize and format this script.
 
 # ============================================================
-#  genetic_distance_ibs.sh. Pairwise genetic distance between individuals, for the
-# isolation-by-distance and isolation-by-environment analysis.
-# INDIVIDUAL-BASED rather than locality-based. Most Quino localities hold one
-# to four individuals, so locality allele frequencies would be poorly
-# estimated, and a minimum-n filter would discard most localities. Individual
-# pairs give 1,711 comparisons rather than a couple of dozen, and the
-# resulting non-independence is what MLPE is built to handle.
-# The keep list is the Quino list. It is outputs/quino_keep.txt, the 59
-# individuals, and the script stops unless exactly those individuals are
-# present. Deriving the list from the metadata instead, as every individual
-# with coordinates that is not excluded, would give the statewide set of about
-# 296 and rely on PLINK silently dropping whatever is not in the call set.
-# THE PLINK FILESET FROM 04 IS REUSED rather than rebuilt. biallelic_snp_set_and_ld_pruning.sh already wrote
-# the full 24 million SNP set in PLINK format from the same VCF, so
-# converting it again would take an hour to produce an identical file.
-# NOT LD PRUNED. Pruning is for analyses that need independent markers; a
+#  genetic_distance_ibs.sh. Pairwise genetic distance between individuals,
+# for the isolation-by-distance and isolation-by-environment analysis.
+# Individual-based rather than locality-based. Most Quino localities hold few
+# individuals, so locality allele frequencies would be poorly estimated, and
+# a minimum-n filter would discard most localities. Individual pairs give far
+# more comparisons, and the resulting non-independence is what MLPE is built
+# to handle.
+# The keep list is outputs/quino_keep.txt, and the script stops unless
+# exactly those individuals are present.
+# The PLINK fileset from biallelic_snp_set_and_ld_pruning.sh is reused, since
+# it already holds the full SNP set in PLINK format from the same VCF.
+# Not LD pruned. Pruning is for analyses that need independent markers; a
 # distance matrix is a summary across markers and benefits from all of them.
 # Related individuals are kept here and dealt with in R, where the kinship
 # matrix lives.
 # PLINK's 1-IBS distance is the primary metric, with the IBS matrix written
 # beside it. A thinned subset is also written so that alternative metrics
 # (proportion of shared alleles, Euclidean distance on allele dosages,
-# Rousset's a) can be compared in R and the choice of metric shown not to
-# drive the result.
-# ------------------------------------------------------------------
+# Rousset's a) can be compared in R, to test whether the choice of metric
+# affects the result.
 # flat-missing
 # PLINK's default handling of missing calls rescales each pair's distance
 # using overall missingness rather than the markers that pair actually
 # shares, so an individual with a lower call rate shifts every distance it
 # takes part in. Under this masking the depth bounds are per individual, so
 # call rates differ between individuals by design, and that shift would
-# enter a matrix that is then regressed on geography and environment: a
-# coverage artefact reported as isolation by distance.
+# enter a matrix that is then regressed on geography and environment, where
+# a coverage effect could appear as isolation by distance.
 # With flat-missing each pair's distance is the plain mean over the markers
 # both individuals were called at, which is the quantity the methods
-# describe and the one an independent recomputation can confirm. On the
-# mock set the two differ by up to 1.9e-4 per pair, and flat-missing
-# matches a direct recomputation from the.bed to 5e-7, which is the
-# precision PLINK prints.
-# ------------------------------------------------------------------
-# KEEP, OUTDIR, THIN_N, EXPECT) so the same script runs on a small fileset.
+# describe and the one an independent recomputation from the .bed can
+# confirm.
+# Settings can be overridden from the environment: PLINKSET, KEEP, OUTDIR,
+# THIN_N, THIN_SEED, EXPECT, and THREADS.
 # OUTPUTS
 #   outputs/landscape/quino_ibd.mdist      1-IBS distance, square matrix
 #   outputs/landscape/quino_ibd.mdist.id   row order
@@ -77,7 +69,7 @@ NKEEP=$(wc -l < "${KEEP}")
 echo "variant set: ${NSNP} SNPs, ${NIND} individuals; keep list: ${NKEEP}"
 [[ "${NKEEP}" -eq "${EXPECT}" ]] || { echo "ERROR: keep list holds ${NKEEP} individuals, expected ${EXPECT}"; exit 1; }
 [[ "${NIND}" -eq "${NKEEP}" ]] || { echo "ERROR: fileset holds ${NIND} individuals, keep list ${NKEEP}"; exit 1; }
-### Every individual in the fileset must be one of the 59, and the reverse
+### Every individual in the fileset must be in the keep list, and the reverse
 if ! diff <(awk '{print $2}' "${PLINKSET}.fam" | sort) <(sort "${KEEP}") > /dev/null; then
     echo "ERROR: the fileset and the keep list name different individuals"; exit 1
 fi

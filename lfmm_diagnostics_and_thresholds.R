@@ -1,41 +1,39 @@
 ### Author: Zachary G. MacDonald (zmacdona@ucr.edu)
-### Claude (Anthropic) was used to standardize and format this script.
 
-### ============================================================
-###  lfmm_diagnostics_and_thresholds.R. Diagnostics for the latent-factor association analyses, in a
-### form a figure script can read without being handed every locus.
-### WHY IT IS NEEDED. The packaged hit lists hold only the significant loci, so
-### a p-value histogram or a QQ plot cannot be drawn from them: both need the
-### whole distribution, and the whole distribution is 9.8 million rows per
-### analysis. This reduces each one to 100 histogram bins and 5,000 QQ points,
-### which is what a figure actually consumes.
-### RAW AGAINST CONTROLLED P-VALUES. The saved fits hold the p-values AFTER
+### lfmm_diagnostics_and_thresholds.R. Diagnostics for the latent-factor
+### association analyses, in a form a figure script can read without being
+### handed every locus.
+###
+### The packaged hit lists hold only the significant loci, so a p-value
+### histogram or a QQ plot cannot be drawn from them: both need the whole
+### distribution, one row per tested locus. This reduces each one to NBIN
+### histogram bins and NQQ QQ points.
+###
+### Raw and controlled p-values. The saved fits hold the p-values after
 ### genomic control, p_gc = pf(F / gif, d, n - d - 1). The uncontrolled values
-### are not stored, but they are recoverable exactly rather than approximately,
-### because the transform is invertible and gif, d and n are all recorded:
+### are not stored, but they are recoverable exactly, because the transform is
+### invertible and gif, d, and n are all recorded:
 ###     F     = qf(p_gc, d, n - d - 1, lower.tail = FALSE) * gif
 ###     p_raw = pf(F,    d, n - d - 1, lower.tail = FALSE)
-### That is arithmetic on stored numbers, not a refit, so both scales are
-### reported. Where p_gc underflows to zero the F statistic cannot be recovered
-### and those loci are counted separately rather than silently dropped.
-### THE FDR LINE. A Manhattan plot needs the threshold on the -log10 p scale.
-### Benjamini and Hochberg does not have a fixed critical value, so the line is
-### taken as the largest p-value whose adjusted value still clears the rate,
-### which is the step-up boundary actually used.
-### THE PER-PREDICTOR FIT. gea_rda_lfmm.R now saves the z-score and p-value matrices
-### from the LFMM_BYVAR run, so per-predictor histograms, QQ curves, p-values
-### and directions of effect are all produced here. An older run of that fit
-### saved only the summaries; if the matrices are absent this script falls back
-### to reporting the inflation factors and hit counts alone and says so, rather
-### than failing or silently omitting the analysis.
-### Benjamini and Hochberg values are recomputed here from the saved p-values
-### rather than stored, which is exact: they are a deterministic function of
-### the p-value vector.
-### STILL NOT AVAILABLE: the K sweep kept gif and hit counts only, so its
-### distributions at K = 2, 4 and 5 do not exist. K = 1 and K = 3 are covered
-### because they were fitted as complete runs.
+### Both scales are reported. Where p_gc underflows to zero the F statistic
+### cannot be recovered, and those loci are counted separately.
+###
+### The FDR line. A Manhattan plot needs the threshold on the -log10 p scale.
+### Benjamini and Hochberg has no fixed critical value, so the line is the
+### largest p-value whose adjusted value still clears the rate, which is the
+### step-up boundary.
+###
+### The per-predictor fit is read from GEA_byvar2, the LFMM_BYVAR run of
+### gea_rda_lfmm.R that saved the z-score and p-value matrices, so
+### per-predictor histograms, QQ curves, p-values, and directions of effect
+### are all produced here. Benjamini and Hochberg values are recomputed from
+### the saved p-values; they are a deterministic function of them.
+###
+### The K sweep records only the inflation factor and hit count per K, so it
+### provides no p-value distributions. K = 1 and K = 3 are covered by complete
+### fits at those values.
 ### Usage: Rscript lfmm_diagnostics_and_thresholds.R [OUTDIR]
-### ============================================================
+
 BASE <- Sys.getenv("BASE", "..")
 OUTPUTS   <- file.path(BASE, "outputs")
 args <- commandArgs(trailingOnly = TRUE)
@@ -96,7 +94,7 @@ for (f in FITS) {
       bin_upper = seq_len(NBIN) / NBIN, count = cnt, n_loci = length(p),
       stringsAsFactors = FALSE)
 
-    ### QQ points, thinned evenly in log space over the RANK, so the tail that
+    ### QQ points, thinned evenly in log space over the rank, so the tail that
     ### a QQ plot is read for keeps its resolution while the bulk is summarised
     o <- sort(p, decreasing = FALSE)
     mm <- length(o)
@@ -129,19 +127,14 @@ for (f in FITS) {
   rm(g, p_gc, padj, fstat, p_raw); gc(full = TRUE)
 }
 
-### ---- per predictor ----
-### The newer fit directory is preferred; the older one is the fallback, and it
-### holds only summaries.
-BYVAR <- NULL
-for (cand in c("GEA_byvar2/quino_lfmm_byvar.rds", "GEA_byvar/quino_lfmm_byvar.rds")) {
-  if (file.exists(file.path(OUTPUTS, cand))) { BYVAR <- cand; break }
-}
-byvar_full <- FALSE
+### per predictor
+BYVAR <- Sys.getenv("BYVAR", "GEA_byvar2/quino_lfmm_byvar.rds")
 byvar_padj <- NULL; byvar_obj <- NULL
-if (!is.null(BYVAR)) {
+if (file.exists(file.path(OUTPUTS, BYVAR))) {
   b <- readRDS(file.path(OUTPUTS, BYVAR))
-  byvar_full <- !is.null(b$zscores) && !is.null(b$pvalues)
-  if (byvar_full) {
+  if (is.null(b$zscores) || is.null(b$pvalues))
+    stop(BYVAR, " holds no z-score or p-value matrix; rerun gea_rda_lfmm.R with LFMM_BYVAR=1")
+  {
     preds <- b$predictors
     byvar_padj <- t(apply(b$pvalues, 1, p.adjust, method = "BH"))
     for (i in seq_along(preds)) {
@@ -192,37 +185,25 @@ if (!is.null(BYVAR)) {
     byvar_obj <- b
     notes <- c(notes, sprintf(
       "full_per_predictor: full distributions, p-values and z-scores read from %s.", BYVAR))
-  } else {
-    x <- read.csv(file.path(OUTPUTS, "GEA_byvar/quino_lfmm_by_predictor.csv"))
-    for (i in seq_len(nrow(x)))
-      gif_rows[[length(gif_rows) + 1]] <- data.frame(
-        analysis = "full_per_predictor", label = "full 59, per predictor, z test",
-        predictor = x$predictor[i], K = 3, gif = x$gif[i],
-        n_loci_tested = length(b$loci), n_significant = x$hits[i], fdr = FDR,
-        p_threshold = NA_real_, neglog10_p_threshold = NA_real_,
-        p_raw_threshold = NA_real_, neglog10_p_raw_threshold = NA_real_,
-        distributions_available = FALSE, distribution_in = "", stringsAsFactors = FALSE)
-    notes <- c(notes, paste(
-      "full_per_predictor: this fit saved only summaries, so no histogram, QQ curve,",
-      "per-predictor p-value or z-score sign is available. Rerun gea_rda_lfmm.R with",
-      "LFMM_BYVAR=1 using the current script, which saves the matrices."))
   }
 } else notes <- c(notes, "full_per_predictor: no byvar fit found")
 
-### ---- the K sweep: gif and hit counts only ----
+### the K sweep: gif and hit counts only
 sw <- file.path(OUTPUTS, "GEA_riverside/quino_lfmm_k_sweep.csv")
 if (file.exists(sw)) {
   x <- read.csv(sw)
+  ### the sweep was run on the same individuals and loci as the Riverside fit
+  ### in the same directory
+  n_sweep <- length(readRDS(file.path(OUTPUTS, "GEA_riverside/quino_gea.rds"))$loci)
   for (i in seq_len(nrow(x))) {
-    ### distributions_available describes THIS row, so it is FALSE for every
+    ### distributions_available describes this row, so it is FALSE for every
     ### sweep row: the sweep itself kept no p-values. Where a complete fit at
     ### the same K exists it is named in distribution_in, which is where the
-    ### thresholds live. Marking these rows TRUE would say a threshold is
-    ### available on a row that carries none.
+    ### thresholds live.
     gif_rows[[length(gif_rows) + 1]] <- data.frame(
       analysis = sprintf("riverside_sweep_K%d", x$K[i]),
       label = "Riverside 30, K sweep", predictor = "", K = x$K[i],
-      gif = x$gif[i], n_loci_tested = 10805580L, n_significant = x$hits[i],
+      gif = x$gif[i], n_loci_tested = n_sweep, n_significant = x$hits[i],
       fdr = FDR, p_threshold = NA_real_, neglog10_p_threshold = NA_real_,
       p_raw_threshold = NA_real_, neglog10_p_raw_threshold = NA_real_,
       distributions_available = FALSE,
@@ -241,7 +222,7 @@ write.csv(H, file.path(OUT, "lfmm_pvalue_histograms.csv"), row.names = FALSE)
 write.csv(Q, file.path(OUT, "lfmm_qq_points.csv"), row.names = FALSE)
 write.csv(G, file.path(OUT, "lfmm_gif_table.csv"), row.names = FALSE)
 
-### ---- significant loci with positions ----
+### significant loci with positions
 rows <- list()
 add <- function(analysis, label, K, loci, p, padj, predictor = "") {
   if (!length(loci)) return(invisible(NULL))
@@ -264,7 +245,7 @@ for (f in FITS) {
 ### its z-score so direction can be shown. A locus significant for several
 ### predictors appears once per predictor, which is what a per-predictor
 ### Manhattan needs.
-if (!is.null(byvar_obj) && byvar_full) {
+if (!is.null(byvar_obj)) {
   b <- byvar_obj
   for (i in seq_along(b$predictors)) {
     pa <- byvar_padj[i, ]
@@ -286,25 +267,6 @@ if (!is.null(byvar_obj) && byvar_full) {
     "joint tests carry the joint p-value and an empty z_sign, the joint test being an",
     "F test with no direction."))
   rm(b); gc(full = TRUE)
-} else if (!is.null(BYVAR)) {
-  bb <- readRDS(file.path(OUTPUTS, BYVAR)); jr <- file.path(OUTPUTS, "GEA/quino_gea.rds")
-  if (file.exists(jr)) {
-    j <- readRDS(jr); keep <- which(bb$any_hit); lo <- bb$loci[keep]
-    i <- match(lo, j$loci)
-    rows[[length(rows) + 1]] <- data.frame(
-      analysis = "full_per_predictor", label = "full 59, per predictor, z test",
-      K = 3, predictor = bb$best_predictor[keep],
-      locus = lo, chromosome = sub(":.*$", "", lo),
-      position = as.numeric(sub("^.*:", "", lo)),
-      p = j$lfmm_p[i], p_adjusted = j$lfmm_padj[i], z_sign = NA_integer_,
-      stringsAsFactors = FALSE)
-    rm(j); gc(full = TRUE)
-    notes <- c(notes, paste(
-      "lfmm_hits_by_predictor_loci.csv: the per-predictor rows fall back to the best",
-      "predictor per locus with the JOINT test's p-values and no z_sign, because this",
-      "byvar fit saved no matrices."))
-  }
-  rm(bb); gc(full = TRUE)
 }
 
 L <- do.call(rbind, rows)

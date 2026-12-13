@@ -1,44 +1,44 @@
 #!/usr/bin/env bash
 # Author: Zachary G. MacDonald (zmacdona@ucr.edu)
-# Claude (Anthropic) was used to standardize and format this script.
 
 # ============================================================
-#  genotype_and_site_filters.sh. Masked Quino all-sites call set, one file per autosome.
-# This is the single input for every all-sites analysis in
-# (heterozygosity, pixy, SFS, SMC++, PSMC, ROH) and for the variant set in
-# 04. The old analyses each read the raw 311-sample file and filtered it
-# differently or not at all. Site-level fields in that file (ALT lists, QUAL,
-# INFO, FILTER) describe all of E. editha, so sites multiallelic elsewhere
-# broke the Quino analyses. Every filter is therefore applied once, here, to
-# the 59 Quino individuals only.
+#  genotype_and_site_filters.sh. Masked Quino all-sites call set, one file
+# per autosome.
+#
+# This is the single input for every all-sites analysis (heterozygosity,
+# pixy, PSMC, and ROH) and for the variant set built by
+# biallelic_snp_set_and_ld_pruning.sh. Site-level fields in the raw
+# 311-sample file (ALT lists, QUAL, INFO, FILTER) describe all of E. editha,
+# so every filter is applied once, here, to the 59 Quino individuals only.
 # One array task per autosome, in the order of all_sites/chromosomes.txt with
 # chrZ skipped (chrZ is not genotyped).
-# STEPS, in order
-#  1. Subset to the 59 (outputs/quino_keep.txt, from depth_bounds_per_individual.sh) and trim ALT
-#     alleles no Quino individual carries (bcftools view -S -a). A record
-#     whose ALT becomes "." is invariant in Quino.
+#
+# Steps, in order:
+#  1. Subset to the 59 (outputs/quino_keep.txt, from
+#     depth_bounds_per_individual.sh) and trim ALT alleles no Quino
+#     individual carries (bcftools view -S -a). A record whose ALT becomes "."
+#     is invariant in Quino.
 #  2. Strip INFO and FILTER, which were computed from all 311 samples, and
 #     every FORMAT field except GT, AD, DP, GQ, RGQ, and PL. AC and AN are
 #     recomputed from the Quino genotypes at the end.
-#  3. Positions with two or more records are dropped entirely. They are rare
-#     (none in chr1:1-2 Mb) and there is no principled way to choose between
-#     conflicting calls.
-#  4. Genotypes are masked (set to./.), individual by individual, in this
+#  3. Positions with two or more records are dropped entirely, since there is
+#     no principled way to choose between conflicting calls.
+#  4. Genotypes are masked (set to ./.), individual by individual, in this
 #     order of precedence:
 #       a. carries a non-SNP allele: a spanning deletion (*), an indel, or an
 #          MNP. Masking the genotype rather than dropping the record keeps
-#          the site for everyone else; 28% of records carry * somewhere in
-#          E. editha. A "padded SNP" (REF CG, ALT TG: same length, differing
-#          only at the first base) is a SNP written against a longer REF
-#          because of a deletion elsewhere; bcftools classifies it as a SNP,
-#          and it is kept and rewritten as C>T in an earlier step.
-#       b. DP outside that individual's inclusive bounds from depth_bounds_per_individual.sh
-#          (min_dp <= DP <= max_dp), or DP missing.
+#          the site for everyone else. A "padded SNP" (REF CG, ALT TG: same
+#          length, differing only at the first base) is a SNP written against
+#          a longer REF because of a deletion elsewhere; bcftools classifies
+#          it as a SNP, and it is kept and rewritten as C>T in step 8.
+#       b. DP outside that individual's inclusive bounds from
+#          depth_bounds_per_individual.sh (min_dp <= DP <= max_dp), or DP
+#          missing.
 #       c. GQ < 20, or missing. RGQ is used where the record has no GQ, as
 #          at GATK invariant records.
-#     Genotypes with any missing allele are written as./. and counted as
+#     Genotypes with any missing allele are written as ./. and counted as
 #     already missing.
-#  5. QUAL >= 30 is required of records that are variant AFTER an earlier step: at
+#  5. QUAL >= 30 is required of records that are variant after step 4: at
 #     least one unmasked Quino genotype carries a SNP allele. A failing
 #     record is dropped for everyone; a variant record with QUAL "." fails.
 #     QUAL is not applied to any other record: GATK's QUAL describes the
@@ -51,29 +51,31 @@
 #     collapsed paralogs, which the depth ceiling does not always catch.
 #     The test is on integers (10 x het >= 9 x called).
 #  7. ALT alleles no longer carried after masking are trimmed (bcftools
-#     view -a, a separate command from an earlier step). A record can become
+#     view -a, a separate command from step 1). A record can become
 #     invariant here; it is kept, since its remaining genotypes are valid
 #     calls.
-#  8. REF and ALT are cut to their first base. After an earlier step every remaining
+#  8. REF and ALT are cut to their first base. After step 7 every remaining
 #     allele is a SNP or padded SNP, so this reduces a padded SNP (CG>TG) to
 #     the single differing base (C>T); any other allele stops the script.
 #     One record per position, and no record now spans a following
 #     position.
-#  9. Records whose REF base is not A, C, G, or T are dropped before an earlier step
-#     (a SNP cannot be classified against an ambiguous base). None were
-#     found in chr1:1-2 Mb.
+#  9. Records whose REF base is not A, C, G, or T are dropped before step 4,
+#     since a SNP cannot be classified against an ambiguous base.
 # Per-individual genotype counts are tallied only for records that are
-# written, so they equal the genotypes in the output (callable_sites_and_heterozygosity.sh checks this).
+# written, so they equal the genotypes in the output
+# (callable_sites_and_heterozygosity.sh checks this).
 # QUAL, GQ, AD, DP, RGQ, and PL are kept as GATK wrote them. PL and AD are
 # subset to the remaining alleles by bcftools in steps 1 and 7.
-# FAILURE. bcftools 1.22 can print a read error and still exit 0 (found in
-# depth_bounds_per_individual.sh), so every stage's stderr is captured and any message stops the task.
-# Output is written to a temporary directory and moved into place only after
-# the record counts from each stage agree and the index is built, so a failed
-# task leaves any earlier output for that chromosome untouched.
-# BOUNDS, OUTDIR, CHRNAME) and REGION restricts the task to one region
-# (records starting inside it only), so the same script can be pointed at a
-# subset. The defaults are the production values.
+#
+# Failure. bcftools 1.22 can print a read error and still exit 0, so every
+# stage's stderr is captured and any message stops the task. Output is written
+# to a temporary directory and moved into place only after the record counts
+# from each stage agree and the index is built, so a failed task leaves any
+# earlier output for that chromosome untouched.
+#
+# Paths can be overridden from the environment (ALLSITES, KEEP, BOUNDS,
+# OUTDIR, CHRNAME), and REGION restricts the task to one region (records
+# starting inside it only). The defaults are the production values.
 # OUTPUTS, per autosome
 #   outputs/masked/<chr>.quino_masked.vcf.gz (+.tbi)
 #   outputs/masked/stats/<chr>.sites.tsv       site counts at each step

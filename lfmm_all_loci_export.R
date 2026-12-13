@@ -1,48 +1,69 @@
 ### Author: Zachary G. MacDonald (zmacdona@ucr.edu)
-### Claude (Anthropic) was used to standardize and format this script.
 
-### ============================================================
-###  lfmm_all_loci_export.R. Every tested locus for every latent-factor analysis, written
-### as parts for the wrapper to concatenate and compress.
-### WHY PARTS RATHER THAN ONE OBJECT. Nine analyses over about ten million loci
-### each is 89.6 million rows, roughly 8.5 GB before compression. Building that
-### as a single table would hold several gigabytes of character vectors in
-### memory for no reason, so each analysis is written as it is finished and the
-### wrapper joins the parts. No part carries a header; the header is written
-### once, separately, so concatenation needs no filtering.
-### PRECISION. P-values are written to six significant digits. That is far more
-### than a plot can show and enough to recompute a Benjamini and Hochberg
-### adjustment, and it roughly halves the file against the 15 to 17 digits
-### needed to round-trip a double exactly. Full precision for the significant
-### loci is already in lfmm_hits_by_predictor_loci.csv, so nothing is lost that
-### is not recoverable there.
-### CHROMOSOME AND POSITION are split from the locus identifier once per locus
-### set rather than once per analysis. Seven of the nine analyses share the
-### full-59 locus set, so splitting per analysis would repeat the same work on
-### the same ten million strings seven times.
-### THE ADJUSTED VALUES for the per-predictor tests are recomputed here by the
-### same Benjamini and Hochberg procedure the fit used, which is exact: they
-### are a deterministic function of the stored p-values.
-### Usage: lfmm_all_loci_export.R WORKDIR
-### ============================================================
+### lfmm_all_loci_export.R. Every tested locus for every latent-factor
+### analysis, in one compressed table, lfmm_pvalues_all.csv.gz, which
+### package_paper_data.R copies and lfmm_manhattan_plots.R draws from.
+###
+### The analyses are the full-59 joint test, the per-predictor tests (the fit
+### in outputs/GEA_byvar2, which stores the p-value matrix), and Riverside at
+### K = 1. The script prints the row count and writes it to the
+### provenance file.
+###
+### Written in parts. Building the whole table in memory would hold several
+### gigabytes of character vectors, so each analysis is written to a part file
+### as it is finished. The parts carry no header; the header is
+### written once, and the parts are concatenated and compressed with gzip. The
+### parts go to a temporary directory (TMPDIR, or node-local scratch under
+### SLURM) and are removed at the end.
+###
+### Precision. P-values are written to six significant digits, which is enough
+### to recompute a Benjamini and Hochberg adjustment and roughly halves the
+### file against the 15 to 17 digits needed to round-trip a double exactly.
+###
+### Chromosome and position are split from the locus identifier once per locus
+### set, since the joint and per-predictor tests share the full-59 locus set.
+###
+### The adjusted values for the per-predictor tests are recomputed here by the
+### Benjamini and Hochberg procedure the fit used; they are a deterministic
+### function of the stored p-values.
+###
+### Failure. The row count and header of the compressed file are checked
+### against what was written, and the file is moved into place only after both
+### checks pass, so a failure cannot leave a truncated file where a good one was.
+###
+### Usage: Rscript lfmm_all_loci_export.R OUTDIR
+###   writes OUTDIR/lfmm_pvalues_all.csv.gz and OUTDIR/lfmm_pvalues_all_provenance.tsv
 
 suppressPackageStartupMessages(library(data.table))
 BASE <- Sys.getenv("BASE", "..")
-OUTPUTS   <- file.path(BASE, "outputs")
+OUTPUTS <- file.path(BASE, "outputs")
 args <- commandArgs(trailingOnly = TRUE)
-if (!length(args)) stop("usage: lfmm_all_loci_export.R WORKDIR")
-WORK <- args[1]
-dir.create(WORK, showWarnings = FALSE, recursive = TRUE)
+if (!length(args)) stop("usage: lfmm_all_loci_export.R OUTDIR")
+OUT <- args[1]
+dir.create(OUT, showWarnings = FALSE, recursive = TRUE)
+DEST <- file.path(OUT, "lfmm_pvalues_all.csv.gz")
 
-FDR   <- 0.05
-DIG   <- 6
-D_ENV <- 7
+### the fits read
+FULL_RDS  <- Sys.getenv("FULL_RDS",  file.path(OUTPUTS, "GEA/quino_gea.rds"))
+BYVAR_RDS <- Sys.getenv("BYVAR_RDS", file.path(OUTPUTS, "GEA_byvar2/quino_lfmm_byvar.rds"))
+RIV_RDS   <- Sys.getenv("RIV_RDS",   file.path(OUTPUTS, "GEA_riverside_k1/quino_gea.rds"))
+for (f in c(FULL_RDS, BYVAR_RDS, RIV_RDS)) if (!file.exists(f)) stop("missing input: ", f)
+
+FDR <- 0.05
+DIG <- 6
+
+tmp_root <- if (nzchar(Sys.getenv("SLURM_JOB_ID")) && dir.exists(file.path("/scratch", Sys.getenv("USER"))))
+  file.path("/scratch", Sys.getenv("USER"), Sys.getenv("SLURM_JOB_ID")) else tempdir()
+WORK <- file.path(tmp_root, paste0("lfmm_all_", Sys.getpid()))
+dir.create(WORK, showWarnings = FALSE, recursive = TRUE)
+on.exit(unlink(WORK, recursive = TRUE), add = TRUE)
 
 COLS <- c("analysis", "predictor", "chromosome", "position", "p", "p_adjusted", "significant")
-writeLines(paste(COLS, collapse = ","), file.path(WORK, "header.csv"))
+HEADER <- paste(COLS, collapse = ",")
+writeLines(HEADER, file.path(WORK, "header.csv"))
 
 part <- 0L
-total <- 0L
+total <- 0
 put <- function(analysis, predictor, chrom, pos, p, padj) {
   part <<- part + 1L
   dt <- data.table(analysis = analysis, predictor = predictor,
@@ -52,46 +73,67 @@ put <- function(analysis, predictor, chrom, pos, p, padj) {
   f <- file.path(WORK, sprintf("part_%02d.csv", part))
   fwrite(dt, f, col.names = FALSE, quote = FALSE, na = "")
   total <<- total + nrow(dt)
-  cat(sprintf("  %-20s %-16s %12s rows, %s significant -> %s\n",
+  cat(sprintf("  %-20s %-16s %12s rows, %s significant\n",
               analysis, if (nzchar(predictor)) predictor else "-",
               format(nrow(dt), big.mark = ","),
-              format(sum(dt$significant, na.rm = TRUE), big.mark = ","),
-              basename(f)))
+              format(sum(dt$significant, na.rm = TRUE), big.mark = ",")))
   rm(dt); gc(full = TRUE)
 }
 
 ### ---- the full-59 joint test, and the locus split the predictors reuse ----
-g <- readRDS(file.path(OUTPUTS, "GEA/quino_gea.rds"))
+g <- readRDS(FULL_RDS)
 full_loci <- g$loci
 full_chr  <- sub(":.*$", "", full_loci)
 full_pos  <- as.numeric(sub("^.*:", "", full_loci))
 put("full_joint", "", full_chr, full_pos, g$lfmm_p, g$lfmm_padj)
 rm(g); gc(full = TRUE)
 
-### ---- the seven per-predictor tests ----
-b <- readRDS(file.path(OUTPUTS, "GEA_byvar2/quino_lfmm_byvar.rds"))
+### ---- the per-predictor tests ----
+b <- readRDS(BYVAR_RDS)
+if (is.null(b$pvalues)) stop(BYVAR_RDS, " holds no p-value matrix")
 if (!identical(b$loci, full_loci))
   stop("the per-predictor fit does not share the full-59 locus set")
 for (k in seq_along(b$predictors)) {
-  p  <- b$pvalues[k, ]
+  p <- b$pvalues[k, ]
   put("full_per_predictor", b$predictors[k], full_chr, full_pos,
       p, p.adjust(p, method = "BH"))
   rm(p); gc(full = TRUE)
 }
+n_pred <- length(b$predictors)
 rm(b, full_loci, full_chr, full_pos); gc(full = TRUE)
 
 ### ---- Riverside at the chosen K ----
-r <- readRDS(file.path(OUTPUTS, "GEA_riverside_k1/quino_gea.rds"))
+r <- readRDS(RIV_RDS)
 rl <- r$loci
 put("riverside_k1", "", sub(":.*$", "", rl), as.numeric(sub("^.*:", "", rl)),
     r$lfmm_p, r$lfmm_padj)
 rm(r, rl); gc(full = TRUE)
 
+### ---- concatenate, compress, and check ----
+cat("\nconcatenating and compressing\n")
+gz <- file.path(WORK, "out.csv.gz")
+parts <- sprintf("part_%02d.csv", seq_len(part))
+cmd <- sprintf("cd %s && cat header.csv %s | gzip -6 > %s",
+               shQuote(WORK), paste(parts, collapse = " "), shQuote(gz))
+if (system(cmd) != 0) stop("compression failed; nothing written")
+
+### one decompression pass reports both the row count and the header
+st <- system(sprintf("zcat %s | awk 'NR == 1 { h = $0 } END { printf \"%%d\\t%%s\", NR - 1, h }'",
+                     shQuote(gz)), intern = TRUE)
+got <- as.numeric(sub("\t.*$", "", st)); hdr <- sub("^[^\t]*\t", "", st)
+cat(sprintf("rows written %s, rows in the compressed file %s\n",
+            format(total, big.mark = ","), format(got, big.mark = ",")))
+if (got != total) stop("row count does not match; nothing written")
+if (hdr != HEADER) stop("unexpected header: ", hdr, "; nothing written")
+
+if (!file.copy(gz, paste0(DEST, ".tmp"), overwrite = TRUE) ||
+    !file.rename(paste0(DEST, ".tmp"), DEST)) stop("could not write ", DEST)
 writeLines(c(sprintf("parts\t%d", part),
-             sprintf("rows\t%d", total),
+             sprintf("rows\t%.0f", total),
+             sprintf("per_predictor_fit\t%s", basename(dirname(BYVAR_RDS))),
+             sprintf("predictors\t%d", n_pred),
              sprintf("significant_digits\t%d", DIG),
              sprintf("fdr\t%g", FDR),
-             "adjusted_values\trecomputed by Benjamini and Hochberg from the stored p-values, identical to the fit",
-             "precision_note\tfull precision for significant loci is in lfmm_hits_by_predictor_loci.csv"),
-           file.path(WORK, "provenance.tsv"))
-cat(sprintf("\n%d parts, %s rows\n", part, format(total, big.mark = ",")))
+             "adjusted_values\trecomputed by Benjamini and Hochberg from the stored p-values"),
+           file.path(OUT, "lfmm_pvalues_all_provenance.tsv"))
+cat("\nWrote", DEST, "\n")

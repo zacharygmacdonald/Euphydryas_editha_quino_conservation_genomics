@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 # Author: Zachary G. MacDonald (zmacdona@ucr.edu)
-# Claude (Anthropic) was used to standardize and format this script.
-# ============================================================
-#  pixy_genomewide_summaries.py. Genome-wide values from the per-chromosome pixy output of pixy_diversity_divergence.sh.
-# WHY NOT AVERAGE THE WINDOWS. Every statistic here is a ratio, and windows
+#
+# pixy_genomewide_summaries.py. Genome-wide values from the per-chromosome
+# pixy output of pixy_diversity_divergence.sh.
+#
+# Windows are summed, not averaged. Every statistic here is a ratio, and windows
 # differ in how many callable sites they hold, so the mean of the window
 # values is not the genome-wide value. Numerators and denominators are summed
 # across windows and chromosomes and divided once, which is what pixy's
@@ -12,31 +13,30 @@
 #   FST          sum wc_fst_a, wc_fst_b, wc_fst_c, then a / (a + b + c)
 #   Tajima's D   sum raw_pi and raw_watterson_theta, sum the components, and
 #                recompute the standard deviation once for the whole total
-# TAJIMA'S D IS NOT AVERAGED ACROSS WINDOWS. It has a summable numerator and
-# denominator: per window, pixy reports raw_pi,
-# raw_watterson_theta, and tajima_d_stdev, and D is exactly
+#
+# Tajima's D has a summable numerator and denominator: per window, pixy
+# reports raw_pi, raw_watterson_theta, and tajima_d_stdev, and D is exactly
 # (raw_pi - raw_watterson_theta) / tajima_d_stdev. This script checks that
 # identity on every window it reads, and stops if it does not hold.
-# THE STANDARD DEVIATION is Tajima's, a function of the number of sequences
+# The standard deviation is Tajima's, a function of the number of sequences
 # sampled and the number of segregating sites. pixy's tajima_d_components
 # column carries the two quantities needed: nsum, the summed number of called
 # alleles over sites, and mut, the number of segregating sites. The mean
 # number of called alleles is nsum / no_sites, and the totals are summed
 # before the formula is applied once. Applying the same function to each
-# window reproduces pixy's own standard deviation to within about 0.005%,
-# which the script reports as a check on itself.
-# COLUMNS ARE FOUND BY NAME, never by position. The FST components happen to
-# sit in columns 8 to 10 in pixy 2.2.4, but that is not assumed. Note that
-# equal totals at two window sizes would not prove the columns were read
-# correctly, since both would be wrong in the same way.
-# NO COLUMN COUNTING SNPs IS USED. The no_snps column of the FST output was
-# wrong in pixy 2.2.3; 09 requires 2.2.4 or newer, and nothing here reads it.
-# EQUAL SAMPLE SIZE. Tajima's D depends on how many sequences were sampled,
-# and the elevation groups are 13 against 46, so 08 also writes replicates of
-# 13 against 13. Their D values are reported individually and as a mean with
-# a standard deviation across replicates, beside the full comparison.
-# Run directly: python3 pixy_genomewide_summaries.py [PIXYDIR] [OUTDIR]
-# ============================================================
+# window should reproduce pixy's own standard deviation; the script reports
+# the largest relative difference and stops if it exceeds MAX_STDEV_DIFF.
+#
+# Columns are found by name, never by position. The no_snps column is not
+# read.
+#
+# Equal sample size. Tajima's D depends on how many sequences were sampled,
+# and the elevation groups are 13 against 46, so population_group_files.sh
+# also writes replicates of 13 against 13. Their D values are reported
+# individually and as a mean with a standard deviation across replicates,
+# beside the full comparison.
+#
+# Usage: python3 pixy_genomewide_summaries.py [PIXYDIR] [OUTDIR]
 
 import math
 import os
@@ -158,14 +158,11 @@ def summarise_set(d, name, out):
                 own = tajima_stdev((float(comp["nsum"]) / (num(r["no_sites"]) or 1)), float(comp["mut"]))
                 if own:
                     worst = max(worst, abs(own - sd) / sd)
-        # Watterson's theta is already summed here as rw, because Tajima's D is
-        # built from it. Writing it out costs nothing and saves a second pass
-        # over the window files. It is reported per site, dividing the summed
-        # raw value by the summed callable sites, which is the same summing
-        # rule used for D itself and never a mean of per-window values.
-        # raw_pi is written beside it so the two are on the same denominator:
-        # the pi file uses pixy's own count_diffs and count_comparisons, and
-        # the two routes should agree closely.
+        # Watterson's theta is summed here as rw, because Tajima's D is built
+        # from it. It is reported per site, dividing the summed raw value by the
+        # summed callable sites, the same summing rule used for D. raw_pi is
+        # written beside it on the same denominator; the pi file uses pixy's
+        # count_diffs and count_comparisons, and the two should agree closely.
         with open(f"{out}/{name}_tajima.tsv", "w") as f:
             f.write("pop\ttajima_d_summed\ttajima_d_window_mean\twindows\tsegregating_sites"
                     "\tmean_alleles\twatterson_theta\tpi_from_tajima_input\tsites\n")

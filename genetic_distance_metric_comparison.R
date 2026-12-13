@@ -1,14 +1,15 @@
 ### Author: Zachary G. MacDonald (zmacdona@ucr.edu)
-### Claude (Anthropic) was used to standardize and format this script.
 
-###  genetic_distance_metric_comparison.R. Does the choice of genetic distance metric change the answer?
-### genetic_distance_ibs.sh computed 1 - IBS as the primary distance and wrote the IBS matrix and a
-### 500,000 marker thinned fileset beside it so that alternative metrics could
-### be compared and the choice shown not to matter. That comparison was never
-### run. This is it.
-### THE METRICS
-###   1 - IBS, full          the primary matrix, over all 24,152,187 SNPs,
-###                          computed by PLINK with flat-missing
+### genetic_distance_metric_comparison.R. Does the choice of genetic distance
+### metric change the answer? genetic_distance_ibs.sh computed 1 - IBS as the
+### primary distance and wrote the IBS matrix and a 500,000 marker thinned
+### fileset beside it so that alternative metrics could be compared.
+###
+### The metrics:
+###   1 - IBS, full          the primary matrix, over every SNP in the variant
+###                          set (the count is read from FULL_BIM and written to
+###                          the provenance file), computed by PLINK with
+###                          flat-missing
 ###   1 - IBS, from the IBS  1 minus the IBS matrix from the same PLINK run.
 ###     matrix               This is an identity check, not a second metric:
 ###                          it must equal the first exactly, and if it does
@@ -18,13 +19,19 @@
 ###                          markers compared
 ###   Manhattan on dosages   the same, divided by the number compared
 ###   Rousset's a            on the thinned set, in the form stated below
-### WHY THE DOSAGE METRICS ARE NORMALISED BY THE MARKERS COMPARED. Under 's
-### per-individual masking, call rates differ between individuals, so pairs do
-### not share the same number of usable markers. An unnormalised sum would make
+###   proportion of shared alleles, on the thinned set. This is the IBS
+###                          similarity, so 1 - IBS is its complement and the
+###                          two carry identical information; it is not an
+###                          independent check.
+###
+### The dosage metrics are normalised by the markers compared. Under the
+### per-individual masking of genotype_and_site_filters.sh, call rates differ
+### between individuals, so pairs do not share the same number of usable
+### markers. An unnormalised sum would make
 ### a pair with more usable markers look more distant purely for that reason,
 ### which is the same artefact flat-missing exists to avoid in the PLINK
 ### matrix. Normalising puts every pair on a per-marker footing.
-### ROUSSET'S a, IN THE FORM USED HERE. Implementations differ, so the formula
+### Rousset's a, in the form used here. Implementations differ, so the formula
 ### is written out rather than named. With p the within-individual frequency of
 ### the counted allele, 0, 0.5 or 1:
 ###   Qij   = p_i p_j + (1 - p_i)(1 - p_j)   identity between the two
@@ -33,7 +40,7 @@
 ###   a_ij  = (Qw - Qij) / (1 - Qw)   with Qw the mean of Qw_i and Qw_j
 ### Each term is averaged over the markers a pair shares before the ratio is
 ### taken, which is the order that keeps the denominator stable.
-### WHAT IS TESTED. Every pair of metrics against each other, and every metric
+### What is tested: every pair of metrics against each other, and every metric
 ### against geographic distance. The second is the one that matters: if the
 ### metrics disagree with each other but all give the same isolation-by-distance
 ### answer, the choice does not affect any conclusion drawn here.
@@ -48,6 +55,11 @@ OUT <- args[1]; TRAW <- args[2]
 dir.create(OUT, recursive = TRUE, showWarnings = FALSE)
 
 NPERM <- 9999
+### the full PLINK set the 1 - IBS matrix was computed from, for its marker count
+FULL_BIM <- Sys.getenv("FULL_BIM", file.path(OUTPUTS, "variants/quino.bim"))
+if (!file.exists(FULL_BIM)) stop("missing ", FULL_BIM, "; set FULL_BIM")
+N_FULL <- as.numeric(strsplit(trimws(system2("wc", c("-l", shQuote(FULL_BIM)), stdout = TRUE)), " +")[[1]][1])
+cat(sprintf("markers in the full set: %.0f\n", N_FULL))
 SEED  <- 20261005
 set.seed(SEED)
 
@@ -72,10 +84,10 @@ tr <- data.table::fread(TRAW, showProgress = FALSE)
 meta_cols <- c("CHR", "SNP", "(C)M", "POS", "COUNTED", "ALT")
 gcols <- setdiff(names(tr), meta_cols)
 X <- as.matrix(tr[, ..gcols])
-### The genotype columns are in.fam order, and PLINK heads them FID_IID.
+### The genotype columns are in .fam order, and PLINK heads them FID_IID.
 ### With --double-id both halves are the full sample name, so splitting on the
 ### first underscore mangles names that contain underscores, which these all
-### do. Taking the order from the.fam avoids parsing the header at all.
+### do. Taking the order from the .fam avoids parsing the header at all.
 fam <- read.table(file.path(OUTPUTS, "landscape/quino_ibd_thin.fam"), stringsAsFactors = FALSE)
 if (length(gcols) != nrow(fam))
   stop("the dosage file has ", length(gcols), " genotype columns and the fam has ", nrow(fam))
@@ -142,14 +154,12 @@ cat(sprintf("geographic distance: %.1f to %.1f km between individuals\n",
 ### Mantel
 
 ### The proportion of shared alleles is the IBS similarity, and 1 - IBS is its
-### complement, so the two carry identical information with opposite sign. It
-### is included because it was asked for, and the comparison between them is
-### reported as the identity it is rather than as agreement between two
-### measures.
+### complement, so the two carry identical information with opposite sign and
+### the comparison between them is an identity, not an independent check.
 SIM <- 1 - IBSt
 diag(SIM) <- 1
 
-### The four metrics asked for, all on the thinned set, written out as matrices
+### The four metrics, all on the thinned set, written out as matrices
 REQ <- list(one_minus_ibs = IBSt, euclidean_dosage = EUC,
             proportion_shared_alleles = SIM, rousset_a = ROU)
 REQ_LAB <- c(one_minus_ibs = "1 - identity by state",
@@ -162,7 +172,7 @@ for (k in names(REQ)) {
 }
 cat("\nwrote", length(REQ), "matrices, 59 x 59, row and column names are sample IDs\n")
 
-### every pair among the four requested metrics
+### every pair among the four metrics
 qrows <- list()
 qn <- names(REQ)
 for (i in seq_along(qn)) for (j in seq_along(qn)) if (i < j) {
@@ -181,7 +191,7 @@ for (i in seq_along(qn)) for (j in seq_along(qn)) if (i < j) {
 }
 Q <- do.call(rbind, qrows)
 write.csv(Q, file.path(OUT, "genetic_distance_metric_comparison.csv"), row.names = FALSE)
-cat("\n=== the four requested metrics, every pair ===\n")
+cat("\n=== the four metrics, every pair ===\n")
 for (k in which(Q$method == "pearson")) {
   sp <- Q[Q$metric_a == Q$metric_a[k] & Q$metric_b == Q$metric_b[k] & Q$method == "spearman", ]
   cat(sprintf("  %-28s vs %-28s Pearson %+.4f (p %.4f)  Spearman %+.4f (p %.4f)%s\n",
@@ -235,7 +245,7 @@ write.csv(as.data.frame(rc), file.path(OUT, "mantel_metric_rank_correlation.csv"
 writeLines(c(sprintf("permutations\t%d", NPERM), sprintf("seed\t%d", SEED),
              sprintf("individuals\t%d", n),
              sprintf("thinned_markers\t%d", nrow(X)),
-             sprintf("full_markers\t%d", 24152187L),
+             sprintf("full_markers\t%.0f", N_FULL),
              sprintf("mdist_vs_1_minus_mibs_max_diff\t%.3e", agree),
              "dosage_metrics\tpairwise-complete markers, normalised per marker compared",
              "rousset_form\t(Qw - Qij)/(1 - Qw), Qw averaged over the two individuals, terms averaged over shared markers before the ratio",

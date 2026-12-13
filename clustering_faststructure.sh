@@ -1,35 +1,31 @@
 #!/usr/bin/env bash
 # Author: Zachary G. MacDonald (zmacdona@ucr.edu)
-# Claude (Anthropic) was used to standardize and format this script.
 
 # ============================================================
-#  clustering_faststructure.sh. fastSTRUCTURE on the LD-pruned variant set from biallelic_snp_set_and_ld_pruning.sh.
+#  clustering_faststructure.sh. fastSTRUCTURE on the LD-pruned variant set.
 # Conversion to PLINK format and LD pruning happen in
 # biallelic_snp_set_and_ld_pruning.sh, on the masked genotypes from
 # genotype_and_site_filters.sh, so this script only runs fastSTRUCTURE.
 # Nothing here re-filters or re-prunes: the pruned fileset is taken as given,
 # which is also what the PCA in R reads.
-# ONE ARRAY TASK PER REPLICATE. Five replicates of six values of K run in
-# series would take over five hours on the 4.8 million pruned SNPs, for no
-# reason, since the replicates are independent. Each
-# replicate is now its own task, and each runs K = 1 to 6 with the replicate
-# number as the seed, exactly as before.
-# WHY REPLICATES. Variational inference converges to a local optimum that
+# One array task per replicate, running K = 1 to KMAX with the replicate
+# number as the seed.
+# Replicates. Variational inference converges to a local optimum that
 # depends on its seed, so agreement across seeds is evidence that the
 # structure found is a property of the data. chooseK.py is run within each
 # replicate, and MODE=combine reports whether the replicates agree.
-# chooseK REPORTS TWO CRITERIA, the K maximising marginal likelihood and the
+# chooseK reports two criteria: the K maximising marginal likelihood and the
 # number of model components used to explain structure. They need not agree,
 # and both are kept.
-# OUTPUT LAYOUT, which the plotting code reads:
+# Output layout, which the plotting code reads:
 # one directory per replicate holding quino.<K>.meanQ, and sample_order.txt
 # beside them, since the meanQ rows carry no identifiers.
-# FAILURE. fastSTRUCTURE writes its outputs incrementally and can leave a
+# Failure. fastSTRUCTURE writes its outputs incrementally and can leave a
 # partial set behind, so each task works in a temporary directory and moves
 # the replicate into place only once every K has produced a meanQ of the
-# right shape: 59 rows, K columns, each row summing to one.
-# OUTDIR, KMAX, NREP, REP, MODE, EXPECT) so the same script runs on a small
-# fileset.
+# right shape: one row per individual, K columns, each row summing to one.
+# Settings can be overridden from the environment: PRUNED, OUTDIR, KMAX,
+# NREP, REP, MODE, and EXPECT.
 # OUTPUTS
 #   outputs/fastSTRUCTURE/replicate_<n>/quino.<K>.meanQ
 #   outputs/fastSTRUCTURE/replicate_<n>/chooseK.txt

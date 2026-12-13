@@ -1,50 +1,54 @@
 #!/usr/bin/env bash
 # Author: Zachary G. MacDonald (zmacdona@ucr.edu)
-# Claude (Anthropic) was used to standardize and format this script.
 
 # ============================================================
-#  biallelic_snp_set_and_ld_pruning.sh. Quino variant set and its LD-pruned subset, from the masked
-# all-sites call set (genotype_and_site_filters.sh).
-# WHY FROM genotype_and_site_filters.sh. Diversity, differentiation, and structure should rest on
-# identical genotypes. genotype_and_site_filters.sh already applied every genotype mask (depth
-# bounds, GQ, non-SNP alleles) and every site filter (QUAL >= 30 on
+#  biallelic_snp_set_and_ld_pruning.sh. Quino variant set and its LD-pruned
+# subset, from the masked all-sites call set (genotype_and_site_filters.sh).
+#
+# Input. Diversity, differentiation, and structure should rest on identical
+# genotypes. genotype_and_site_filters.sh already applied every genotype mask
+# (depth bounds, GQ, non-SNP alleles) and every site filter (QUAL >= 30 on
 # variant records after masking, one record per position, excess
 # heterozygosity), within Quino only, and trimmed ALT alleles no Quino
 # individual carries. Only the frequency-dependent filters are left for here.
-# Reading the raw 311-sample file instead would put -M2 before any Quino
-# trimming, which is the wrong order.
-# SITE FILTERS, per autosome (MODE=chrom, one array task each)
+# The biallelic filter (-M2) must follow Quino ALT trimming, which this order
+# ensures.
+#
+# Site filters, per autosome (MODE=chrom, one array task each)
 #   1. Biallelic SNPs: exactly one ALT (-m2 -M2 -v snps). Sites with two
 #      ALTs in Quino are dropped; invariant records are not variants.
 #      Samples are put in keep-list order, identical on every autosome.
 #   2. AC, AN, MAF, and F_MISSING are recomputed from the masked Quino
 #      genotypes, in the same command.
 #   3. F_MISSING < 0.25 and minor allele count >= 2 (AC >= 2 and
-#      AN - AC >= 2, from called genotypes), in a SEPARATE later command.
-#      A MAF threshold of 0.01 was used before. With 59 individuals it kept a
-#      singleton only where 45 to 50 individuals were called (AN <= 100), so
-#      whether a singleton survived depended on missingness. A count
-#      threshold drops every singleton regardless. It is tested on the
-#      integers AC and AN, so no floating-point tag is involved.
-# COMBINE (MODE=combine, run once after every task)
+#      AN - AC >= 2, from called genotypes), in a separate later command.
+#      Under a MAF threshold, whether a singleton survived would depend on
+#      how many individuals were called at the site. A count threshold drops
+#      every singleton regardless. It is tested on the integers AC and AN,
+#      so no floating-point tag is involved.
+#
+# Combine (MODE=combine, run once after every task)
 #   Concatenates the autosomes in assembly order, converts to PLINK binary,
 #   and prunes with --indep-pairwise 50 5 0.2 (50 SNP window, 5 SNP step,
-#   r2 0.2). Structure, PCA, and kinship assume roughly
-#   independent markers and use the pruned set; FST, windowed statistics,
-#   and genetic distance use every marker. The pruned set is written both as
-#   PLINK binary and as VCF, selected by position from the full VCF, so the
-#   two cannot drift apart.
+#   r2 0.2). Structure, PCA, and kinship assume roughly independent markers
+#   and use the pruned set; FST, windowed statistics, and genetic distance
+#   use every marker. The pruned set is written both as PLINK binary and as
+#   VCF, selected by position from the full VCF, so the two cannot drift
+#   apart.
 #   --keep-allele-order keeps REF as the PLINK reference allele. Variant IDs
-#   are CHROM:POS (genotype_and_site_filters.sh leaves one record per position, so they are unique).
-#   plink --vcf rejects half-missing genotypes by default; genotype_and_site_filters.sh writes none,
-#   so one appearing stops the step.
-# FAILURE. bcftools 1.22 can report a read error and exit 0 (found in depth_bounds_per_individual.sh),
-# so bcftools stderr is captured and any message stops the task. Outputs go
-# to a temporary directory and are moved into place only after the counts
-# from each stage agree.
-# OUTDIR, CHRNAME, CHROMS, NAUTO, EXPECT) so the same script runs on mock
-# data and a subset of it. The defaults are the
-# production values.
+#   are CHROM:POS (genotype_and_site_filters.sh leaves one record per
+#   position, so they are unique). plink --vcf rejects half-missing genotypes
+#   by default; genotype_and_site_filters.sh writes none, so one appearing
+#   stops the step.
+#
+# Failure. bcftools 1.22 can report a read error and exit 0, so bcftools
+# stderr is captured and any message stops the task. Outputs go to a
+# temporary directory and are moved into place only after the counts from
+# each stage agree.
+#
+# Settings can be overridden from the environment: CHROMS, KEEP, MASKED,
+# OUTDIR, CHRNAME, MODE, NAUTO, and EXPECT. The defaults are the production
+# values.
 # OUTPUTS
 #   outputs/variants/chroms/<chr>.snps.vcf.gz (+.tbi)     per autosome
 #   outputs/variants/chroms/<chr>.counts.tsv               per autosome
@@ -153,7 +157,8 @@ if [[ "${MODE}" == "chrom" ]]; then
         -Oz -o "${WORK}/snps.vcf.gz" "${WORK}/biallelic.bcf"
     run index2 bcftools index -t "${WORK}/snps.vcf.gz"
 
-    # Record and variant counts in, from the index and from genotype_and_site_filters.sh's own table
+    # Record and variant counts in, from the index and from the site table
+    # written by genotype_and_site_filters.sh
     NIN=$(bcftools index -n "${IN}")
     NVAR=$(awk -F'\t' '$1 == "variant_out" {print $2}' "${SSTATS}")
     [[ "$(awk -F'\t' '$1 == "records_out" {print $2}' "${SSTATS}")" == "${NIN}" && -n "${NVAR}" ]] || {
@@ -214,7 +219,7 @@ check_samples "${WORK}/quino_variants.vcf.gz"
 echo
 echo "converting to PLINK binary"
 cd "${WORK}"
-# plink writes progress to stdout and its own.log; a nonzero exit is its failure signal
+# plink writes progress to stdout and its own .log; a nonzero exit is its failure signal
 plink --vcf quino_variants.vcf.gz --double-id --allow-extra-chr --keep-allele-order \
       --set-missing-var-ids @:# --make-bed --out quino > plink_convert.txt 2>&1 \
     || { echo "ERROR: plink conversion failed:"; tail -20 plink_convert.txt; exit 1; }

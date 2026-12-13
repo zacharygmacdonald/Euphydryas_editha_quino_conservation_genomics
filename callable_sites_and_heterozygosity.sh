@@ -1,40 +1,43 @@
 #!/usr/bin/env bash
 # Author: Zachary G. MacDonald (zmacdona@ucr.edu)
-# Claude (Anthropic) was used to standardize and format this script.
 
 # ============================================================
-#  callable_sites_and_heterozygosity.sh. Per-individual callable sites, heterozygosity, and callable
-# intervals, from the masked Quino call set (genotype_and_site_filters.sh).
-# WHY FROM genotype_and_site_filters.sh. All masking (depth bounds, GQ, non-SNP alleles, QUAL,
-# duplicate positions) is applied once in genotype_and_site_filters.sh, so a genotype that survives
-# there is callable, and nothing is re-filtered here. The old an earlier step applied
-# its own masks to the raw call set, so its denominators could differ from
-# what other analyses used.
-# DEFINITIONS
-#   callable   a non-missing genotype in genotype_and_site_filters.sh
+#  callable_sites_and_heterozygosity.sh. Per-individual callable sites,
+# heterozygosity, and callable intervals, from the masked Quino call set
+# (genotype_and_site_filters.sh).
+#
+# All masking (depth bounds, GQ, non-SNP alleles, QUAL, duplicate positions)
+# is applied once in genotype_and_site_filters.sh, so a genotype that survives
+# there is callable, and nothing is re-filtered here.
+#
+# Definitions:
+#   callable   a non-missing genotype in genotype_and_site_filters.sh output
 #   het        two different alleles, including 0/2 and 1/2. Counting only
 #              0/1 would miss heterozygotes at sites that are multiallelic
 #              in Quino
 #   hom_alt    two copies of the same non-reference allele
-# Heterozygosity is het / callable.
-# Heterozygosity is a ratio, so it must be summed over the genome, not
-# averaged over chromosomes. Each array task writes counts for one autosome;
-# MODE=combine (run once, after every task) sums them into the genome-wide
-# table and checks that all autosomes are present.
-# CALLABLE INTERVALS. One BED per individual per autosome, 0-based and
+# Heterozygosity is het / callable. It is a ratio, so it is summed over the
+# genome, not averaged over chromosomes. Each array task writes counts for one
+# autosome; MODE=combine (run once, after every task) sums them into the
+# genome-wide table and checks that all autosomes are present.
+#
+# Callable intervals. One BED per individual per autosome, 0-based and
 # half-open, contiguous callable positions merged. BCFtools/RoH has no mask
-# argument, so ROH (runs_of_homozygosity.sh) restricts each individual to its own intervals; PSMC
-# (psmc_select_individuals.sh) and SMC++ (the SMC++ analysis) use them too.
-# CHECKS. genotype_and_site_filters.sh's output holds one record per position and single-base
-# alleles only; anything else here means the input is not genotype_and_site_filters.sh output, and
-# stops the task. Each individual's callable count must equal the "kept"
-# count genotype_and_site_filters.sh wrote for that chromosome, and the summed length of its BED
-# intervals must equal its callable count. bcftools stderr is captured,
-# since bcftools 1.22 can report a read error and exit 0 (found in depth_bounds_per_individual.sh).
-# Outputs are written to a temporary directory and moved into place only
-# after all checks pass.
-# OUTDIR, CHRNAME, FAI, NAUTO) so the same script can be pointed at a subset.
-# The defaults are the production values.
+# argument, so runs_of_homozygosity.sh restricts each individual to its own
+# intervals; psmc_select_individuals.sh uses the per-autosome counts.
+#
+# Checks. The masked call set holds one record per position and single-base
+# alleles only; anything else means the input is not output of
+# genotype_and_site_filters.sh, and stops the task. Each individual's callable
+# count must equal the "kept" count genotype_and_site_filters.sh wrote for
+# that chromosome, and the summed length of its BED intervals must equal its
+# callable count. bcftools stderr is captured, since bcftools 1.22 can report
+# a read error and exit 0. Outputs are written to a temporary directory and
+# moved into place only after all checks pass.
+#
+# Settings can be overridden from the environment: CHROMS, FAI, KEEP,
+# MASKED, OUTDIR, CHRNAME, MODE, NAUTO, and EXPECT. The defaults are the
+# production values.
 # OUTPUTS
 #   outputs/callable/counts/<chr>.callable_het.tsv   per autosome
 #   outputs/callable/bed/<sample>.<chr>.bed          per individual, per autosome
