@@ -36,7 +36,7 @@ These scripts start from the two SNP sets:
   `pca_and_permutation_test.R`.
 - `$SNP_PLINK`, the full SNP set in PLINK format, which is not on Dryad but is
   made from the VCF with the same command `biallelic_snp_set_and_ld_pruning.sh`
-  uses: `genomic_distance_ibs.sh`, `genomic_distance_metric_comparison.R`, and
+  uses: `genetic_distance_ibs.sh`, `genetic_distance_metric_comparison.R`, and
   `variant_sharing_between_groups.py`.
 
 ```
@@ -46,7 +46,7 @@ plink --vcf quino_snps_filtered.vcf.gz --double-id --allow-extra-chr --keep-alle
 
 The four tables on Dryad are not read by any script. They give, in a
 documented form with no coordinates, the values the analyses used:
-`genetic_distance_1minusIBS.tsv` is the matrix `genomic_distance_ibs.sh` writes
+`genetic_distance_1minusIBS.tsv` is the matrix `genetic_distance_ibs.sh` writes
 as `quino_ibs.mdist`; `locality_environment.tsv` holds the values
 `locality_environmental_values.py` writes to `mlpe_inputs/`, rounded; and
 `resistance_distances_locality.tsv` holds the Circuitscape distances
@@ -132,7 +132,7 @@ no coordinates and no locality names beyond the identifiers used throughout.
 | What | Why | Where the scripts expect it |
 |---|---|---|
 | Filtered SNP set and LD-pruned set | On Dryad (https://doi.org/10.5061/dryad.98sf7m11d) | `$VCF`, `$PRUNED` |
-| Locality environment, genomic distance, resistance distance, and sample tables | On Dryad, as documented tables; not read by the scripts | `$DATA_DIR/` |
+| Locality environment, genetic distance, resistance distance, and sample tables | On Dryad, as documented tables; not read by the scripts | `$DATA_DIR/` |
 | Per-sample gVCFs | Size. Produced by the California Conservation Genomics Project variant-calling pipeline, based on snpArcher (Mirchandani et al. 2024, Molecular Biology and Evolution 41: msad270; https://github.com/harvardinformatics/snpArcher), which handled read alignment and per-sample calling | `$SAMPLE_MAP` |
 | Joint all-sites VCFs, masked all-sites VCFs, and callable intervals | Size; rebuilt from the gVCFs by steps 1 to 4 | `$OUT_DIR/all_sites/`, `$OUT_DIR/masked/`, `$OUT_DIR/callable/` |
 | Reference assembly `ilEupEdit1.0.hap1` (GCA_036937285.1) | Published separately | `$REFERENCE` |
@@ -190,9 +190,9 @@ From the gVCFs to the SNP sets (needs `$SAMPLE_MAP`, `$REFERENCE`, and
 Structure, diversity, inbreeding, and demographic history:
 
 8. `linkage_disequilibrium_decay.sh`, `clustering_faststructure.sh`,
-   `clustering_admixture.sh`, `genomic_distance_ibs.sh`,
+   `clustering_admixture.sh`, `genetic_distance_ibs.sh`,
    `pca_and_permutation_test.R`
-9. `genomic_distance_metric_comparison.R`
+9. `genetic_distance_metric_comparison.R`
 10. `pixy_diversity_divergence.sh`
 11. `pixy_genomewide_summaries.py`
 12. `tajima_d_block_bootstrap.py`
@@ -250,7 +250,7 @@ Dependencies that set this order:
   `inputs/sample_list_quino.txt`, which every step from 3 onward reads, so its
   result is already in that list.
 - `locality_environmental_values.py` reads the distance matrix from
-  `genomic_distance_ibs.sh` and the environmental values extracted by
+  `genetic_distance_ibs.sh` and the environmental values extracted by
   `gea_rda_lfmm.R`.
 - `mlpe_landscape_models.R` reads the Circuitscape output of step 22, the
   locality nodes from step 21, and the tables from
@@ -283,9 +283,9 @@ Dependencies that set this order:
 | `linkage_disequilibrium_decay.sh` | bash, PLINK | r2 against physical distance, binned, from thinned SNPs on one autosome | `$VCF` | `$OUT_DIR/ld_decay/` |
 | `clustering_faststructure.sh` | bash, fastSTRUCTURE | fastSTRUCTURE over K = 1 to 6, five replicates, with the marginal likelihood per K | `$PRUNED` | `$OUT_DIR/fastSTRUCTURE/` |
 | `clustering_admixture.sh` | bash, ADMIXTURE | ADMIXTURE over K = 1 to 6 with cross-validation, keeping the best of five seeds per K by log likelihood | `$PRUNED` | `$OUT_DIR/admixture/` |
-| `genomic_distance_ibs.sh` | bash, PLINK | The 1 minus IBS distance matrix over all SNPs (not pruned), and a thinned set with its allele dosages for the metric comparison | `$SNP_PLINK` | `$OUT_DIR/landscape/` |
+| `genetic_distance_ibs.sh` | bash, PLINK | The 1 minus IBS distance matrix over all SNPs (not pruned), and a thinned set with its allele dosages for the metric comparison | `$SNP_PLINK` | `$OUT_DIR/landscape/` |
 | `pca_and_permutation_test.R` | R | Principal components on complete-case genotypes, the permutation null for the eigenvalues, the reclustering into five groups, and the test of whether those groups are closer geographically than chance | `$PRUNED`, `$METADATA` | `$OUT_DIR/tables/`, `$OUT_DIR/figures/PCA/` |
-| `genomic_distance_metric_comparison.R` | R | 1 minus IBS, Euclidean distance on allele dosages, the proportion of shared alleles, and Rousset's a, compared pairwise by Mantel test with 9,999 permutations | thinned set, `$SNP_PLINK`, `$METADATA` | `$OUT_DIR/landscape/` |
+| `genetic_distance_metric_comparison.R` | R | 1 minus IBS, Euclidean distance on allele dosages, the proportion of shared alleles, and Rousset's a, compared pairwise by Mantel test with 9,999 permutations | thinned set, `$SNP_PLINK`, `$METADATA` | `$OUT_DIR/landscape/` |
 | `pixy_diversity_divergence.sh` | bash, pixy | pi, dXY, FST, and Tajima's D components per window, per chromosome and grouping | masked VCFs, `inputs/pop_*.txt` | `$OUT_DIR/pixy/` |
 | `pixy_genomewide_summaries.py` | Python | Genome-wide pi, dXY, and FST by summing components across windows rather than averaging window values, plus Watterson's theta per group | pixy windows | `$OUT_DIR/pixy/genome_wide/` |
 | `tajima_d_block_bootstrap.py` | Python | Nucleotide diversity and Tajima's D for the four groups with confidence intervals from a 1 Mb block bootstrap, and for Riverside Low at 13 individuals, from 20 subsamples | pixy windows | `$OUT_DIR/figure_data/` |
@@ -312,11 +312,11 @@ Dependencies that set this order:
 | `genomic_offset_common.R` | R | Helper: the offset axis count, each model's own axis weights by name, the ordination positions, the weighted distance, and the canonical coefficients | | |
 | `genomic_offset_future_climate.R` | R | Genomic offset per individual and per locality under three future scenarios, eigenvalue-weighted over the constrained axes | RDA fit, `$CLIMATE_DIR`, `$METADATA` | `$OUT_DIR/offset/` |
 | `genomic_offset_elevation_and_climate.R` | R | Whether the offset tracks elevation or the magnitude of projected climate change, and elevation's association once that magnitude is controlled for; also how strongly the genotype principal components the conditioned model uses track elevation and county | offsets, environment, elevations, `$CLIMATE_DIR`, `$METADATA`, `inputs/pop_county.txt` | `$OUT_DIR/supplementary/` |
-| `genomic_offset_translocations.R` | R | Offset for the past translocations, each source to each recipient site, with the environmental and genomic (1 minus IBS) distance alongside | RDA fit, offsets, distance matrix, `$SITES_FILE`, `$CLIMATE_DIR` | `$OUT_DIR/translocation_offset/` |
+| `genomic_offset_translocations.R` | R | Offset for the past translocations, each source to each recipient site, with the environmental and genetic (1 minus IBS) distance alongside | RDA fit, offsets, distance matrix, `$SITES_FILE`, `$CLIMATE_DIR` | `$OUT_DIR/translocation_offset/` |
 | `genomic_offset_locality_pairs.R` | R | Offset for every pair of localities under both models, and the positions of localities and sites on the constrained axes | RDA fit, offsets, `$SITES_FILE`, `$CLIMATE_DIR` | `$OUT_DIR/locality_pair_offset/` |
 | `assisted_migration_source_combinations.R` | R | Candidate source localities and source mixtures for the projected refuge patch, scored by offset | RDA fit, `$REFUGIA_TIF`, `$CLIMATE_DIR` | `$OUT_DIR/source_matching/` |
 | `assisted_migration_permutation_null.R` | R | Permutation null for the source-mixing result (Appendix Table S12): whether the reduction a combination gives over the best single source is larger than under permuted genotype-environment associations, and the complete combinations table | source matching results, genotype matrices, `$REFUGIA_TIF`, `inputs/table_S12_published.csv` | `$OUT_DIR/source_matching/` |
-| `mlpe_landscape_models.R` | R | Maximum-likelihood population-effects mixed models of genomic distance (1 minus IBS) against distance, resistance, and environment, with model selection, variance partitioning, variable importance, and the permutation test of the environmental term. `R2_RE_COUNT` (default 2) sets how many times the individual random-effect variance enters the marginal R2 denominator; 2 counts both random effects each pair carries | `$OUT_DIR/mlpe_inputs/`, Circuitscape output and `site_nodes.csv` | `$OUT_DIR/tables/` |
+| `mlpe_landscape_models.R` | R | Maximum-likelihood population-effects mixed models of genetic distance (1 minus IBS) against distance, resistance, and environment, with model selection, variance partitioning, variable importance, and the permutation test of the environmental term. `R2_RE_COUNT` (default 2) sets how many times the individual random-effect variance enters the marginal R2 denominator; 2 counts both random effects each pair carries | `$OUT_DIR/mlpe_inputs/`, Circuitscape output and `site_nodes.csv` | `$OUT_DIR/tables/` |
 | `individual_summary_table.py` | Python | One row per individual: locality, county, elevation group and elevation, mean depth, callable fraction, heterozygosity, and F_ROH (runs of at least 100 kb and quality at least 30 over the analyzed autosomes, the measure Figure 2d plots; runs of every length are kept as `F_ROH_all_runs`) | depth, heterozygosity, ROH summary, `$METADATA` | `$OUT_DIR/figure_data/` |
 | `figure_data_tables.R` | R | Collects the tables the figure scripts read into one folder, with a manifest and a README | outputs of the steps above | `$OUT_DIR/figure_tables/` |
 | `fst_windows_and_chromosome_divergence.py` | Python | The twenty highest-FST 10 kb windows per contrast and their overlap, under two rankings, and per-chromosome dXY against chromosome length | pixy tables in `figure_tables/` | `$OUT_DIR/supplementary/` |
@@ -331,7 +331,7 @@ Dependencies that set this order:
 | `rda_ordination_figure.R` | R | The redundancy analysis ordination, with site and predictor scores | `figure_tables` | `$OUT_DIR/figures/GEA/` |
 | `lfmm_diagnostic_figure.R` | R | p-value histograms, quantile-quantile plots, and the genomic inflation factors | `figure_tables` | `$OUT_DIR/figures/LFMM/` |
 | `genomic_offset_figure.R` | R | Genomic offset for the translocation recipients and the locality pairs | `figure_tables` | `$OUT_DIR/figures/genomic_offset/` |
-| `differentiation_figure.R` | R | Genomic distance against geographic distance, the partial effect of summer temperature difference, and the variance partition between distance and environment | landscape model tables | `$OUT_DIR/figures/differentiation/` |
+| `differentiation_figure.R` | R | Genetic distance against geographic distance, the partial effect of summer temperature difference, and the variance partition between distance and environment | landscape model tables | `$OUT_DIR/figures/differentiation/` |
 | `sampling_map_figure.R` | R | The sampling map over the suitability surface and satellite imagery | principal components, present suitability, `$DATA_DIR/map/` | `$OUT_DIR/figures/map/` |
 
 ## Which figure or table each script feeds
@@ -492,8 +492,8 @@ little.
 | `linkage_disequilibrium_decay.sh` | 32 GB | 3 m |
 | `clustering_faststructure.sh` | 32 GB | 1 h 40 m |
 | `clustering_admixture.sh` | 32 GB | 1 h 8 m |
-| `genomic_distance_ibs.sh` | 32 GB | 21 s |
-| `genomic_distance_metric_comparison.R` | 16 GB | 4 m |
+| `genetic_distance_ibs.sh` | 32 GB | 21 s |
+| `genetic_distance_metric_comparison.R` | 16 GB | 4 m |
 | `pixy_diversity_divergence.sh` | 48 GB | 5 m per chromosome |
 | `pixy_genomewide_summaries.py` | | 4 m |
 | `tajima_d_block_bootstrap.py` | | 2 m |
@@ -526,9 +526,9 @@ little.
 | `tajima_d_block_bootstrap.py` | `SEED`, for the block bootstrap | 1 |
 | `variant_sharing_between_groups.py` | `SEED`, for the equal-sample-size draws | 20260922 |
 | `assisted_migration_permutation_null.R` | `SEED`, with `set.seed(SEED + p)` per permutation | 20261204 |
-| `genomic_distance_metric_comparison.R` | `set.seed(SEED)` at the top, for the 9,999 Mantel permutations | 20261005 |
+| `genetic_distance_metric_comparison.R` | `set.seed(SEED)` at the top, for the 9,999 Mantel permutations | 20261005 |
 | `linkage_disequilibrium_decay.sh` | `THIN_SEED`, passed to PLINK thinning | 1 |
-| `genomic_distance_ibs.sh` | `THIN_SEED`, passed to PLINK thinning | 1 |
+| `genetic_distance_ibs.sh` | `THIN_SEED`, passed to PLINK thinning | 1 |
 | `population_group_files.sh` | `random.Random(1000 + i)` for equal-size replicate i | 1001 to 1005 |
 | `lfmm_thinned_loci_table.R` | `SEED`, for the background draw | 20261002 |
 | `roh_length_class_figure.R` | `set.seed(1)` before the jittered points of panel b | 1 |

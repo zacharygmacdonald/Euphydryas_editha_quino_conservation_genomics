@@ -14,7 +14,7 @@
 #          (from gea_rda_lfmm.R); $OUT_DIR/offset/offset_by_individual.csv and
 #          offset_by_locality.csv (from genomic_offset_future_climate.R);
 #          $OUT_DIR/landscape/quino_ibs.mdist and quino_ibs.mdist.id (1 minus
-#          IBS, from genomic_distance_ibs.sh); $METADATA;
+#          IBS, from genetic_distance_ibs.sh); $METADATA;
 #          $CLIMATE_DIR/climatena_300m_reduced.tif and
 #          $CLIMATE_DIR/ssp245_2071-2100.tif, ssp370_2071-2100.tif, and
 #          ssp585_2071-2100.tif
@@ -268,7 +268,7 @@ for (i in seq_len(nrow(cl))) for (S in names(SCEN))
     env_distance_standardized = NA, stringsAsFactors = FALSE))
 write.csv(OFF, file.path(OUT, "translocation_offset.csv"), row.names = FALSE)
 
-### environmental and genomic distance from each source to the sampled
+### environmental and genetic distance from each source to the sampled
 ### San Diego localities
 
 sd_loc <- sort(unique(loc[meta$lat < LAT_CUT]))
@@ -289,7 +289,7 @@ for (s in SOURCE_LOCALITY) for (tl in sd_loc) {
     source_locality = s,
     source_site = names(SOURCE_LOCALITY)[match(s, SOURCE_LOCALITY)],
     target_locality = tl, env_distance_standardized = eudist(Zl[s, ], Zl[tl, ]),
-    genomic_distance_1minus_ibs = gl(s, tl), stringsAsFactors = FALSE)
+    genetic_distance_1minus_ibs = gl(s, tl), stringsAsFactors = FALSE)
 }
 D <- do.call(rbind, drows)
 write.csv(D, file.path(OUT, "translocation_source_to_sandiego.csv"), row.names = FALSE)
@@ -298,8 +298,8 @@ for (s in SOURCE_LOCALITY) {
   g <- D[D$source_locality == s, ]
   cat(sprintf("  %-4s env distance %.3f to %.3f (mean %.3f), 1-IBS %.4f to %.4f (mean %.4f)\n",
               s, min(g$env_distance_standardized), max(g$env_distance_standardized),
-              mean(g$env_distance_standardized), min(g$genomic_distance_1minus_ibs),
-              max(g$genomic_distance_1minus_ibs), mean(g$genomic_distance_1minus_ibs)))
+              mean(g$env_distance_standardized), min(g$genetic_distance_1minus_ibs),
+              max(g$genetic_distance_1minus_ibs), mean(g$genetic_distance_1minus_ibs)))
 }
 cat("\nWrote", file.path(OUT, "translocation_environment.csv"),
     ", translocation_offset.csv, and translocation_source_to_sandiego.csv\n")

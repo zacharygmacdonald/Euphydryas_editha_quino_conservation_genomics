@@ -31,7 +31,7 @@
 ### differently, and the offset is read for its ranking, so both are computed
 ### and their correlation is printed. The weighted version is the default.
 ### Each model uses its own eigenvalues. Two ordinations are fitted, one
-### unconditioned and one conditioned on genomic principal components, and
+### unconditioned and one conditioned on genotype principal components, and
 ### their eigenvalue proportions differ. The offset of each is weighted by that
 ### model's own proportions, taken from the fit by name. The axis count is
 ### shared between the two models; genomic_offset_common.R explains the choice.

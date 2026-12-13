@@ -279,7 +279,7 @@ paste(sprintf("- `%s`: %s", names(MODELS),
 "from, named by their location identifier. A source site and the nearest",
 "sampled locality are separate rows; the translocation offsets use the site rows.", "",
 "## Caveat", "",
-sprintf("The conditioned model explains %.2f%% of genomic variation (adjusted R2) and the unconditioned %.2f%%.",
+sprintf("The conditioned model explains %.2f%% of genetic variation (adjusted R2) and the unconditioned %.2f%%.",
         100 * gea$part_r2$adj.r.squared, 100 * gea$rda_r2$adj.r.squared),
 "Genomic offset has not been validated against fitness."),
   file.path(OUT, "locality_pair_offset_README.md"))

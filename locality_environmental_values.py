@@ -8,7 +8,7 @@
 # locality, and the locality of each individual.
 #
 # Inputs:  $OUT_DIR/landscape/quino_ibs.mdist and quino_ibs.mdist.id
-#          (genomic_distance_ibs.sh), $OUT_DIR/GEA/environment_extracted.csv
+#          (genetic_distance_ibs.sh), $OUT_DIR/GEA/environment_extracted.csv
 #          (gea_rda_lfmm.sh), $METADATA (sample metadata), and
 #          <repo>/inputs/sample_list_quino.txt
 # Outputs: $OUT_DIR/mlpe_inputs/quino_ibs_matrix.csv,

@@ -2,7 +2,7 @@
 # Claude (Anthropic) was used to standardize formatting and annotation across all scripts.
 #
 # differentiation_figure.R. Figure of isolation by distance and by
-# environment: pairwise genomic distance against distance, partial residuals
+# environment: pairwise genetic distance against distance, partial residuals
 # against the difference in summer temperature, both from refitted MLPE
 # models, and the variance partition of distance and environment.
 #
@@ -20,15 +20,15 @@
 ###
 ### Three panels:
 ###
-###   a  Genomic distance against distance between sites for every pair of
+###   a  Genetic distance against distance between sites for every pair of
 ###      individuals, with the fitted MLPE relationship (isolation by
 ###      distance).
-###   b  Partial residuals of genomic distance, with distance removed, against
+###   b  Partial residuals of genetic distance, with distance removed, against
 ###      the difference in summer temperature between sites (isolation by
 ###      environment).
 ###   c  Variance partition between distance and environment.
 ###
-### Panel b plots partial residuals rather than raw genomic distance, since
+### Panel b plots partial residuals rather than raw genetic distance, since
 ### climatically different sites also tend to be far apart: without removing
 ### distance first, panel b would mostly redraw panel a.
 ###
@@ -137,14 +137,14 @@ cf_d <- lme4::fixef(m_d); cf_dt <- lme4::fixef(m_dt)
 ### Panel b is a partial residual plot, so the terms removed from the points
 ### must match those excluded from the line. Two terms are removed: the
 ### distance effect, centered on mean resistance so the points keep the scale
-### and location of genomic distance; and the sum of each pair's two
+### and location of genetic distance; and the sum of each pair's two
 ### individual random effects, which the fitted temperature slope does not
 ### include. Leaving the random effects in the points would make the cloud
 ### steeper and wider than the line.
 re_dt <- lme4::ranef(m_dt)$grp[, 1]
 pw$re_pair <- re_dt[pw$i] + re_dt[pw$j]
 pw$resid_d <- pw$gen - cf_dt["distance"] * (pw$cs_flat - mean(pw$cs_flat)) - pw$re_pair
-cat(sprintf("individual random effects span %.4f to %.4f, %.0f%% of the standard deviation of genomic distance\n",
+cat(sprintf("individual random effects span %.4f to %.4f, %.0f%% of the standard deviation of genetic distance\n",
             min(re_dt), max(re_dt), 100 * sd(pw$re_pair) / sd(pw$gen)))
 
 ### Panel a draws its line against kilometers while the model is fitted on
@@ -196,7 +196,7 @@ panel_tag <- function(tag) {
 panel_a <- function() {
   par(mar = c(4.6, 5.8, 1.2, 1.6), mgp = c(4.0, 0.9, 0), cex = 1)
   plot(pw$geo_km, pw$gen, pch = 16, cex = 1.3, col = pw$col, ylim = YLIM_AB,
-       xlab = "", ylab = "Genomic distance",
+       xlab = "", ylab = "Genetic distance",
        las = 1, cex.lab = CEX_LAB, cex.axis = CEX_AXIS)
   panel_tag("a")
   title(xlab = "Distance between sites (km)", line = XLAB_LINE, cex.lab = CEX_LAB)
@@ -230,7 +230,7 @@ SHOW_BINS <- FALSE     ### binned means over the cloud; off by default
 panel_b <- function() {
   par(mar = c(4.6, 5.8, 1.2, 1.6), mgp = c(4.0, 0.9, 0), cex = 1)
   plot(pw$env_temp_summer, pw$resid_d, pch = 16, cex = 1.3, col = pw$col,
-       ylim = YLIM_AB, xlab = "", ylab = "Genomic distance (distance removed)",
+       ylim = YLIM_AB, xlab = "", ylab = "Genetic distance (distance removed)",
        las = 1, cex.lab = CEX_LAB, cex.axis = CEX_AXIS)
   panel_tag("b")
   title(xlab = expression(paste("Difference in summer temperature (", degree, "C)")),

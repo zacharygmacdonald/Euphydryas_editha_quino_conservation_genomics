@@ -2,7 +2,7 @@
 # Claude (Anthropic) was used to standardize formatting and annotation across all scripts.
 #
 # mlpe_landscape_models.R. Compares isolation by distance, resistance, and
-# environment with MLPE mixed models of pairwise genomic distance, with
+# environment with MLPE mixed models of pairwise genetic distance, with
 # all-subsets environmental models, a locality-level permutation test, and a
 # variance partition of distance and environment.
 #
@@ -20,7 +20,7 @@
 ### Isolation by distance (IBD), resistance (IBR), and environment (IBE) for
 ### Quino, compared with maximum likelihood population effects (MLPE) models.
 ###
-### Each model regresses pairwise genomic distance between individuals on one
+### Each model regresses pairwise genetic distance between individuals on one
 ### pairwise predictor. Pairs are not independent, since every individual
 ### appears in n - 1 of them, so MLPE gives each individual a random effect and
 ### lets every pair carry the random effects of both its members. This is the
@@ -39,7 +39,7 @@
 ###        variable in ENV_VARS (the GEA variables plus elevation), alone and
 ###        together with distance
 ### Each predictor is standardized, so its coefficient is the change in
-### genomic distance per standard deviation and coefficients are comparable
+### genetic distance per standard deviation and coefficients are comparable
 ### across models.
 ###
 ### Models are fitted by maximum likelihood, not REML, because REML
@@ -50,7 +50,7 @@
 ### Pairs within a site are kept. Individuals at the same site, including
 ### those at localities that fall in the same 300 m cell, have zero distance,
 ### zero resistance, and zero environmental difference between them. They are
-### the pairs that fix the expected genomic distance at separation zero. Every
+### the pairs that fix the expected genetic distance at separation zero. Every
 ### model uses the same pairs, which is what AIC requires; see WITHIN_SITE
 ### below for dropping them instead.
 ###
@@ -117,7 +117,7 @@ stopifnot(nrow(G) == ncol(G),
           isTRUE(all.equal(G, t(G), check.attributes = FALSE)),
           all(diag(G) == 0))
 N_IND <- nrow(G)
-cat("genomic distance matrix:", N_IND, "individuals, range",
+cat("genetic distance matrix:", N_IND, "individuals, range",
     round(min(G[lower.tri(G)]), 4), "to", round(max(G), 4), "\n")
 
 ### The circuitscape_node column of individual_locality.csv is not used;
@@ -194,7 +194,7 @@ pairs$node_j <- ind$node[pairs$j]
 
 ### Pairs of individuals from the same site sit at zero on every predictor:
 ### zero distance, zero resistance, zero environmental difference. They are
-### kept, because they carry the expected genomic distance between two
+### kept, because they carry the expected genetic distance between two
 ### individuals separated by nothing, which is where the fitted line starts.
 ### They can be dropped by setting WITHIN_SITE to FALSE.
 WITHIN_SITE <- TRUE
@@ -234,9 +234,9 @@ for (v in ENV_VARS) {
 ### then replaced before fitting.
 ###
 ### Continuous predictors are standardized, so each coefficient is the change
-### in genomic distance per standard deviation. A two-valued predictor, the
+### in genetic distance per standard deviation. A two-valued predictor, the
 ### different-county indicator, is left as 0 and 1, so its coefficient is the
-### extra genomic distance between counties.
+### extra genetic distance between counties.
 
 mlpe <- function(y, a, b, X = NULL) {
   ids <- sort(unique(c(a, b)))
@@ -343,7 +343,7 @@ write.csv(round(cm, 3), file.path(RES_DIR, "quino_MLPE_predictor_correlations.cs
 ### The county test and multivariable environment models
 ###
 ### Riverside and San Diego differ in climate, and no sites were sampled in
-### the gap between them. If the genomic break between the counties is
+### the gap between them. If the genetic break between the counties is
 ### sharper than distance predicts, any environmental variable that differs
 ### between counties will absorb it and look like isolation by environment.
 ### Two tests separate the two:
@@ -520,7 +520,7 @@ cat(sprintf("distance only: AIC %.1f | best model: AIC %.1f  %s  (%+.1f)\n",
 ###
 ### Each permutation shuffles the environmental values among nodes, keeping
 ### each node's values together so their correlations are preserved, and
-### recomputes every pairwise environmental difference. The genomic distances,
+### recomputes every pairwise environmental difference. The genetic distances,
 ### the pairs, and distance itself are untouched. The whole selection is then
 ### rerun: every candidate combination is fitted and the best improvement over
 ### the baseline kept. Rerunning the selection matters, because the observed

@@ -34,7 +34,7 @@
 #   Concatenates the autosomes in assembly order, converts to PLINK binary,
 #   and prunes with --indep-pairwise 50 5 0.2 (50 SNP window, 5 SNP step,
 #   r2 0.2). Structure, PCA, and kinship assume roughly independent markers
-#   and use the pruned set; FST, windowed statistics, and genomic distance
+#   and use the pruned set; FST, windowed statistics, and genetic distance
 #   use every marker. The pruned set is written both as PLINK binary and as
 #   VCF, selected by position from the full VCF, so the two cannot drift
 #   apart.

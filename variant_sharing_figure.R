@@ -12,7 +12,7 @@
 #          quino_variant_sharing_{counties,elevation,expectations}.{pdf,jpg}
 # Usage:   Rscript variant_sharing_figure.R
 
-### How much genomic variation each group holds, and how much of it they share,
+### How much genetic variation each group holds, and how much of it they share,
 ### drawn as proportional circles.
 ###
 ### Each circle's area is the number of sites at which that group is variable,
