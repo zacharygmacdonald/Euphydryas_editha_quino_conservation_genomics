@@ -1,4 +1,5 @@
 ### Author: Kentaro Matsunaga (kenmat@g.ucla.edu)
+### Claude (Anthropic) was used to standardize and format this script.
 
 ### Species distribution models for Quino and its five larval host plants.
 ### Every model is a down-sampled random forest (Valavi et al. 2021) with
