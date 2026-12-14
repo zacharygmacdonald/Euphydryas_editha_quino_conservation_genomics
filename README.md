@@ -102,10 +102,8 @@ County), the group files (`pop_*.txt`, which `population_group_files.sh`
 writes from the metadata), the twenty equal-size Riverside Low subsamples
 (`rivlow_subsamples/`, 13 of the 17 Riverside Low individuals each, drawn
 without a recorded seed), the
-locality elevations (`locality_elevations.tsv`), the scaling constants for
-PSMC (`scaling_decisions.tsv`), and the published Appendix Table S12
-(`table_S12_published.csv`), which `assisted_migration_permutation_null.R`
-checks its observed reductions against.
+locality elevations (`locality_elevations.tsv`), and the scaling constants for
+PSMC (`scaling_decisions.tsv`).
 
 Running from the gVCFs, step 5 writes the three SNP sets to
 `$OUT_DIR/variants/` under the Dryad names. To have later steps read them from
@@ -315,7 +313,7 @@ Dependencies that set this order:
 | `genomic_offset_translocations.R` | R | Offset for the past translocations, each source to each recipient site, with the environmental and genetic (1 minus IBS) distance alongside | RDA fit, offsets, distance matrix, `$SITES_FILE`, `$CLIMATE_DIR` | `$OUT_DIR/translocation_offset/` |
 | `genomic_offset_locality_pairs.R` | R | Offset for every pair of localities under both models, and the positions of localities and sites on the constrained axes | RDA fit, offsets, `$SITES_FILE`, `$CLIMATE_DIR` | `$OUT_DIR/locality_pair_offset/` |
 | `assisted_migration_source_combinations.R` | R | Candidate source localities and source mixtures for the projected refuge patch, scored by offset | RDA fit, `$REFUGIA_TIF`, `$CLIMATE_DIR` | `$OUT_DIR/source_matching/` |
-| `assisted_migration_permutation_null.R` | R | Permutation null for the source-mixing result (Appendix Table S12): whether the reduction a combination gives over the best single source is larger than under permuted genotype-environment associations, and the complete combinations table | source matching results, genotype matrices, `$REFUGIA_TIF`, `inputs/table_S12_published.csv` | `$OUT_DIR/source_matching/` |
+| `assisted_migration_permutation_null.R` | R | Permutation null for the source-mixing result (Appendix Table S12): whether the reduction a combination gives over the best single source is larger than under permuted genotype-environment associations, and the complete combinations table | source matching results, genotype matrices, `$REFUGIA_TIF` | `$OUT_DIR/source_matching/` |
 | `mlpe_landscape_models.R` | R | Maximum-likelihood population-effects mixed models of genetic distance (1 minus IBS) against distance, resistance, and environment, with model selection, variance partitioning, variable importance, and the permutation test of the environmental term. `R2_RE_COUNT` (default 2) sets how many times the individual random-effect variance enters the marginal R2 denominator; 2 counts both random effects each pair carries | `$OUT_DIR/mlpe_inputs/`, Circuitscape output and `site_nodes.csv` | `$OUT_DIR/tables/` |
 | `individual_summary_table.py` | Python | One row per individual: locality, county, elevation group and elevation, mean depth, callable fraction, heterozygosity, and F_ROH (runs of at least 100 kb and quality at least 30 over the analyzed autosomes, the measure Figure 2d plots; runs of every length are kept as `F_ROH_all_runs`) | depth, heterozygosity, ROH summary, `$METADATA` | `$OUT_DIR/figure_data/` |
 | `figure_data_tables.R` | R | Collects the tables the figure scripts read into one folder, with a manifest and a README | outputs of the steps above | `$OUT_DIR/figure_tables/` |
