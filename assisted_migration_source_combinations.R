@@ -77,14 +77,14 @@ USE <- c(continentality = "Normal_1991_2020_TD", temp_winter = "Normal_1991_2020
 CMAP <- c(continentality = "TD", temp_winter = "Tave_wt", temp_summer = "Tave_sm",
           precip_winter = "PPT_wt", precip_summer = "PPT_sm")
 HELD <- c("EVI_median", "heatload")      # carried from the present, not projected
-NAX <- 4; MINCELL <- 3; TOPN <- 3
+MINCELL <- 3; TOPN <- 3
 TOPN_MIX <- 10                  # best combinations saved per size
 VERSIONS <- "climate_only"      # held predictors set to the source's own values
 
 ### the fits, and genomic_offset_future_climate.R's standardization
 
 gea <- readRDS(file.path(OUT_DIR, "GEA/quino_gea.rds"))
-stopifnot(offset_axis_count(gea) == NAX)
+NAX <- offset_axis_count(gea)
 MODELS <- list(
   conditioned_PC1_3 = list(B = offset_coefficients(gea, "conditioned"),
                            W = offset_axis_weights(gea, "conditioned",   NAX)),

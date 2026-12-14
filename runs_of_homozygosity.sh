@@ -60,8 +60,7 @@
 # runs_of_homozygosity_per_individual.py tests whether F_ROH tracks depth.
 #
 # Run length is the physical length of the segment, gaps included, since
-# autozygosity is a property of the segment. Counting only callable base pairs
-# inside a run would not be comparable with published F_ROH values.
+# autozygosity is a property of the segment.
 #
 # F_ROH is also reported for runs of at least 100 kb. Short runs reflect
 # background linkage disequilibrium rather than recent common ancestry, and

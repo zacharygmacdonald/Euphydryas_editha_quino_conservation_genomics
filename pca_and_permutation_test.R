@@ -58,10 +58,6 @@ ELEV_TSV   <- file.path(REPO, "inputs", "locality_elevations.tsv")
 FIG_DIR    <- file.path(OUT_DIR, "figures", "PCA")
 RES_DIR    <- file.path(OUT_DIR, "tables")
 
-### Individuals to drop here. Empty: one of each pair with popkin kinship
-### above 0.10 is already excluded upstream in the variant set
-RELATED <- character(0)
-
 ### The latitude separating Riverside County (north) from San Diego County
 ### (south). It is withheld with the coordinates and supplied as the LAT_CUT
 ### environment variable.
@@ -99,13 +95,6 @@ source(file.path(REPO, "figure_common.R"))
 d <- read_plink(BED_PREFIX)
 dose_all <- d$X
 cat("loaded:", nrow(dose_all), "loci x", ncol(dose_all), "individuals\n")
-
-
-drop <- intersect(RELATED, colnames(dose_all))
-dose_all <- dose_all[, !colnames(dose_all) %in% drop, drop = FALSE]
-cat("dropped", length(drop), "individuals from related pairs:",
-    paste(drop, collapse = ", "), "\n")
-cat("retained:", ncol(dose_all), "individuals\n")
 
 miss <- colMeans(is.na(dose_all))
 

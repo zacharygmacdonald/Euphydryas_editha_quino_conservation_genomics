@@ -8,8 +8,8 @@
 #
 # Inputs:  $OUT_DIR/mlpe_inputs/quino_ibs_matrix.csv, individual_locality.csv,
 #          and locality_environment.csv; <repo>/inputs/locality_elevations.tsv;
-#          $OUT_DIR/sdm/circuitscape/buffer_20km/surfaces/site_nodes.csv and
-#          $OUT_DIR/sdm/circuitscape/buffer_20km/out/*_resistances_3columns.out
+#          $OUT_DIR/sdm/circuitscape/buffer_<km>km/surfaces/site_nodes.csv and
+#          $OUT_DIR/sdm/circuitscape/buffer_<km>km/out/*_resistances_3columns.out
 # Outputs: $OUT_DIR/tables/quino_MLPE_tables.xlsx, quino_MLPE_models.csv,
 #          quino_MLPE_predictor_correlations.csv, quino_MLPE_pairs.csv,
 #          quino_MLPE_subsets_{all,riverside}_{models,importance,top_coefficients}.csv,
@@ -74,7 +74,8 @@ IN_DIR   <- file.path(OUT_DIR, "mlpe_inputs")
 ### Resistance surfaces and Circuitscape output from the species distribution
 ### modeling: the *_resistances_3columns.out files and site_nodes.csv are read
 ### directly.
-CS_DIR   <- file.path(OUT_DIR, "sdm", "circuitscape", "buffer_20km")
+CS_DIR   <- file.path(OUT_DIR, "sdm", "circuitscape",
+                     sprintf("buffer_%gkm", as.numeric(Sys.getenv("CS_BUFFER_KM", "20"))))
 RES_DIR  <- file.path(OUT_DIR, "tables")
 
 ### How many random-effect variances enter the denominator of marginal R2.
@@ -120,8 +121,7 @@ N_IND <- nrow(G)
 cat("genetic distance matrix:", N_IND, "individuals, range",
     round(min(G[lower.tri(G)]), 4), "to", round(max(G), 4), "\n")
 
-### The circuitscape_node column of individual_locality.csv is not used;
-### nodes are taken from site_nodes.csv
+### Circuitscape nodes are taken from site_nodes.csv
 ind <- read.csv(IND_CSV, stringsAsFactors = FALSE)
 stopifnot(identical(ind$sample, rownames(G)))
 

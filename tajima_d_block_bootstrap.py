@@ -8,7 +8,8 @@
 #
 # Inputs:  $OUT_DIR/pixy/{county,elevation,riverside_elev}_10kb/
 #          chr*_{pi,tajima_d}.txt and $OUT_DIR/pixy/rivlow_sub*_10kb/ (all from
-#          pixy_diversity_divergence.sh)
+#          pixy_diversity_divergence.sh); <repo>/inputs/pop_*.txt and
+#          inputs/rivlow_subsamples/ for the group sizes
 # Outputs: $OUT_DIR/figure_data/group_stats.tsv
 # Usage:   python3 tajima_d_block_bootstrap.py
 #
@@ -46,19 +47,26 @@ from collections import defaultdict
 REPO = os.path.dirname(os.path.abspath(__file__))
 OUT_DIR = os.environ.get("OUT_DIR", os.path.join(REPO, "results"))
 PIXY = os.path.join(OUT_DIR, "pixy")
+POP_DIR = os.path.join(REPO, "inputs")
 OUT = os.path.join(OUT_DIR, "figure_data")
 BLOCK = int(os.environ.get("BLOCK", "1000000"))
 NBOOT = int(os.environ.get("NBOOT", "1000"))
 SEED = int(os.environ.get("SEED", "1"))
 REQUIRE_EQUAL_N = os.environ.get("REQUIRE_EQUAL_N", "1") == "1"
 
-### group label -> (pixy directory, population name inside it, n)
+### group label -> (pixy directory, population name inside it, population file)
 GROUPS = [
-    ("Riverside",      "county_10kb",        "Riverside",    30),
-    ("San Diego",      "county_10kb",        "SanDiego",     29),
-    ("Riverside High", "elevation_10kb",     "high",         13),
-    ("Riverside Low",  "riverside_elev_10kb", "RiversideLow", 17),
+    ("Riverside",      "county_10kb",         "Riverside",    "pop_county.txt"),
+    ("San Diego",      "county_10kb",         "SanDiego",     "pop_county.txt"),
+    ("Riverside High", "elevation_10kb",      "high",         "pop_elevation.txt"),
+    ("Riverside Low",  "riverside_elev_10kb", "RiversideLow", "pop_riverside_elev.txt"),
 ]
+
+
+def group_size(popfile, pop):
+    """Number of individuals assigned to pop in a pixy population file."""
+    with open(popfile) as f:
+        return sum(1 for line in f if line.rstrip("\n").split("\t")[1:2] == [pop])
 
 
 def tajima_stdev(n, S):
@@ -149,7 +157,8 @@ def main():
     os.makedirs(OUT, exist_ok=True)
     rng = random.Random(SEED)
     rows = []
-    for label, d, pop, n in GROUPS:
+    for label, d, pop, popfile in GROUPS:
+        n = group_size(os.path.join(POP_DIR, popfile), pop)
         if not os.path.isdir(f"{PIXY}/{d}"):
             sys.exit(f"ERROR: {label} needs {PIXY}/{d}, which is not present; nothing written")
         _, bmap = load_blocks(d, pop)
@@ -173,12 +182,15 @@ def main():
             rows.append((label, n, stat, est, lo, hi, "FALSE"))
         print(f"  {label:16s} n={n:2d}  blocks={nb:5d}  pi={pi:.6f}  tajima_d={td:+.4f}")
 
-    ### Equal sample size: Riverside Low cut to 13, 20 subsamples
+    ### Equal sample size: Riverside Low subsampled to the size of Riverside High
     subs = sorted(glob.glob(f"{PIXY}/rivlow_sub*_10kb"))
     if not subs and REQUIRE_EQUAL_N:
         sys.exit(f"ERROR: no {PIXY}/rivlow_sub*_10kb; set REQUIRE_EQUAL_N=0 to skip; nothing written")
     if subs:
-        print(f"\n  equal sample size: {len(subs)} subsamples of 13 from Riverside Low")
+        nsub = group_size(os.path.join(POP_DIR, "rivlow_subsamples",
+                                       "pop_" + os.path.basename(subs[0]).replace("_10kb", "") + ".txt"),
+                          "RiversideLowSub")
+        print(f"\n  equal sample size: {len(subs)} subsamples of {nsub} from Riverside Low")
         per = []
         for d in subs:
             nm = os.path.basename(d).replace("_10kb", "")
@@ -206,7 +218,7 @@ def main():
             good = sorted(x for x in bs if x == x)
             lo = good[int(0.025 * len(good))] if good else float("nan")
             hi = good[int(0.975 * len(good))] if good else float("nan")
-            rows.append(("Riverside Low", 13, stat, est, lo, hi, "TRUE"))
+            rows.append(("Riverside Low", nsub, stat, est, lo, hi, "TRUE"))
         print(f"    pi       mean {pi_m:.6f}  across subsamples {min(pis):.6f} to {max(pis):.6f}")
         print(f"    tajima_d mean {td_m:+.4f}  across subsamples {min(tds):+.4f} to {max(tds):+.4f}")
 

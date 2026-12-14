@@ -35,9 +35,8 @@
 # finds an older version. pixy_genomewide_summaries.py works from the
 # component columns; divergence_along_genome_figure.R uses no_snps to set a
 # minimum number of SNPs per FST window.
-# pixy is taken from the conda environment named in PIXY_ENV (default pixy);
-# set PIXY_ENV empty to use the pixy already on PATH without activating an
-# environment.
+# pixy is taken from PATH, or from the conda environment named in PIXY_ENV
+# if that is set.
 #
 # FST is the Weir and Cockerham estimator. The
 # --fst_components and --tajima_components options write the per-window
@@ -80,7 +79,7 @@ MASKED="${OUT_DIR}/masked"
 POPDIR="${REPO}/inputs"
 OUTDIR="${OUT_DIR}/pixy"
 ### Empty means use the pixy already on PATH
-PIXY_ENV="${PIXY_ENV-pixy}"
+PIXY_ENV="${PIXY_ENV-}"
 
 WINDOWS="${WINDOWS:-10000 20000}"
 NCORES="${NCORES:-8}"

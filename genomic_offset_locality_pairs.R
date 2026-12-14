@@ -4,8 +4,8 @@
 # genomic_offset_locality_pairs.R. Two figure inputs: the offset between
 # every pair of sampled localities under the conditioned and unconditioned RDA
 # models, and the position of every locality and translocation site on the
-# first four constrained axes, both raw and scaled so that Euclidean distance
-# equals the offset.
+# constrained axes used for the offset, both raw and scaled so that
+# Euclidean distance equals the offset.
 #
 # Inputs:  $SITES_FILE (translocation sites: site, lat, lon; withheld);
 #          $OUT_DIR/GEA/quino_gea.rds (from gea_rda_lfmm.R);
@@ -83,7 +83,6 @@ USE <- c(continentality = "Normal_1991_2020_TD", temp_winter = "Normal_1991_2020
          heatload = "heatload_unmasked")
 CMAP <- c(continentality = "TD", temp_winter = "Tave_wt", temp_summer = "Tave_sm",
           precip_winter = "PPT_wt", precip_summer = "PPT_sm")
-NAX <- 4
 ### The latitude separating Riverside County from San Diego County. It is
 ### withheld with the coordinates and supplied as the LAT_CUT environment
 ### variable.
@@ -111,7 +110,7 @@ env_ind <- terra::extract(present, ptsI)[, -1]
 ctr <- colMeans(env_ind); sdv <- apply(env_ind, 2, sd)
 Zi <- scale(env_ind, center = ctr, scale = sdv)
 
-stopifnot(offset_axis_count(gea) == NAX)
+NAX <- offset_axis_count(gea)
 ### One entry per model: its coefficients, its own axis weights, and the square
 ### roots of those weights, which are what the scaled position columns use.
 MODELS <- setNames(lapply(names(MODEL_NAMES), function(m)

@@ -54,11 +54,11 @@ D_ENV  <- 7        ### predictors in the model
 ### contribute a histogram or a QQ curve, and is handled separately below.
 FITS <- list(
   list(key = "full_joint",      rds = "GEA/quino_gea.rds",
-       label = "full 59, joint F test", K = 3,  n = 59),
+       label = "full 59, joint F test", K = 3),
   list(key = "riverside_k1",    rds = "GEA_riverside_k1/quino_gea.rds",
-       label = "Riverside 30, joint F test, chosen K", K = 1, n = 30),
+       label = "Riverside 30, joint F test, chosen K", K = 1),
   list(key = "riverside_k3",    rds = "GEA_riverside/quino_gea.rds",
-       label = "Riverside 30, joint F test, K carried over", K = 3, n = 30))
+       label = "Riverside 30, joint F test, K carried over", K = 3))
 
 hist_rows <- list(); qq_rows <- list(); gif_rows <- list(); summary_lines <- character(0)
 
@@ -79,7 +79,7 @@ for (f in FITS) {
   padj <- as.numeric(g$lfmm_padj)
   gif  <- as.numeric(g$gif)[1]
   m    <- length(p_gc)
-  df2  <- f$n - D_ENV - 1
+  df2  <- g$n - D_ENV - 1
 
   ### recover the uncontrolled p-values, exactly, from the stored ones
   fstat <- qf(p_gc, D_ENV, df2, lower.tail = FALSE) * gif

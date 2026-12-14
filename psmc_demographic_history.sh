@@ -60,10 +60,10 @@
 # <sample>.r<R>.psmc.unfitted and must not be plotted. The methods report the
 # fitted theta/rho, taken from the last TR line, not the starting value.
 #
-# The interval pattern is the human default. Li and Durbin recommend checking
-# that each interval holds enough recombination events; the counts are read
-# from the RS lines by psmc_trajectories_and_diagnostics.py, which keeps only
-# parameter blocks where every genome has at least 4,000 events.
+# The interval pattern is the default of Li and Durbin (2011), who recommend
+# checking that each interval holds enough recombination events. The counts
+# are read from the RS lines by psmc_trajectories_and_diagnostics.py, which
+# keeps only parameter blocks where every genome has at least 4,000 events.
 #
 # Failure. The consensus, psmcfa, and PSMC runs are written to a temporary
 # directory and moved into place only when at least one starting value has

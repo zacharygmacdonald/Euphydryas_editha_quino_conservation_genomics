@@ -209,24 +209,6 @@ panel_a <- function() {
   lines(xs, cf_d["(Intercept)"] + cf_d["distance"] * rs, lwd = 3.4, col = "gray15")
 }
 
-### the residuals in bins of temperature difference, which show the trend:
-### the overlapping points of every pair cannot show a slope, and bins expose
-### curvature that a straight line would hide
-NBIN <- 10
-bin_means <- function() {
-  br <- quantile(pw$env_temp_summer, seq(0, 1, length.out = NBIN + 1))
-  br <- unique(br)
-  b  <- cut(pw$env_temp_summer, br, include.lowest = TRUE)
-  do.call(rbind, lapply(split(pw, b), function(d) {
-    se <- sd(d$resid_d) / sqrt(nrow(d))
-    data.frame(x = mean(d$env_temp_summer), y = mean(d$resid_d),
-               lo = mean(d$resid_d) - 1.96 * se, hi = mean(d$resid_d) + 1.96 * se,
-               n = nrow(d))
-  }))
-}
-
-SHOW_BINS <- FALSE     ### binned means over the cloud; off by default
-
 panel_b <- function() {
   par(mar = c(4.6, 5.8, 1.2, 1.6), mgp = c(4.0, 0.9, 0), cex = 1)
   plot(pw$env_temp_summer, pw$resid_d, pch = 16, cex = 1.3, col = pw$col,
@@ -239,12 +221,6 @@ panel_b <- function() {
   xs <- seq(min(pw$env_temp_summer), max(pw$env_temp_summer), length.out = 100)
   lines(xs, cf_dt["(Intercept)"] + cf_dt["distance"] * mean(pw$cs_flat) +
           cf_dt["temp"] * xs, lwd = 3.4, col = "gray15")
-
-  if (SHOW_BINS) {
-    bm <- bin_means()
-    segments(bm$x, bm$lo, bm$x, bm$hi, lwd = 2.4, col = "gray15")
-    points(bm$x, bm$y, pch = 21, cex = 2.2, lwd = 1.4, bg = "white", col = "gray15")
-  }
 }
 
 panel_c <- function() {

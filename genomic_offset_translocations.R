@@ -4,7 +4,7 @@
 # genomic_offset_translocations.R. Genomic offset for each documented
 # translocation pair, every source and recipient read from the coordinates
 # file, under the unconditioned and conditioned RDA models, with its percentile
-# among all pairs of sampled localities, and the environmental and genomic
+# among all pairs of sampled localities, and the environmental and genetic
 # (1 minus IBS) distance from each source to the sampled San Diego localities.
 #
 # Inputs:  $SITES_FILE (translocation sites: site, role, lat, lon, locality,

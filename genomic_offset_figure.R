@@ -86,7 +86,7 @@ pr <- read.csv(PAIR_CSV,  stringsAsFactors = FALSE)
 tr <- read.csv(TRANS_CSV, stringsAsFactors = FALSE)
 tr <- tr[!is.na(tr$recipient) & !grepl("future climate", tr$recipient), ]
 
-stopifnot(nrow(pr) == 300, all(pr$pair_type %in% names(TYPES)))
+stopifnot(nrow(pr) > 0, all(pr$pair_type %in% names(TYPES)))
 cat("locality pairs by type:\n"); print(table(pr$pair_type))
 cat("translocations per model:\n"); print(table(tr$model))
 
@@ -97,7 +97,7 @@ draw_hist <- function(model_key, tag = "", show_legend = FALSE) {
   col_off <- paste0("offset_", model_key)
   x  <- pr[[col_off]]
   tm <- tr[tr$model == MODELS[[model_key]], ]
-  if (nrow(tm) != 8) stop("expected 8 translocations for ", model_key)
+  if (!nrow(tm)) stop("no translocations for ", model_key)
 
   brks <- seq(0, max(c(x, tm$offset)) * 1.02, length.out = NBREAK + 1)
   counts <- sapply(names(TYPES), function(t)

@@ -47,9 +47,9 @@ D_ENV  <- 7
 
 JOINT <- list(
   list(key = "full_joint",   rds = "GEA/quino_gea.rds",
-       label = "full 59, joint F test", K = 3, n = 59),
+       label = "full 59, joint F test", K = 3),
   list(key = "riverside_k1", rds = "GEA_riverside_k1/quino_gea.rds",
-       label = "Riverside 30, joint F test, chosen K", K = 1, n = 30))
+       label = "Riverside 30, joint F test, chosen K", K = 1))
 BY_PREDICTOR <- "GEA_by_predictor/quino_lfmm_by_predictor.rds"
 
 for (f in c(sapply(JOINT, `[[`, "rds"), BY_PREDICTOR))
@@ -105,7 +105,7 @@ emit <- function(analysis, label, predictor, K, locus, chr, position,
 ### The joint tests
 for (f in JOINT) {
   g <- readRDS(file.path(OUT_DIR, f$rds))
-  df2 <- f$n - D_ENV - 1
+  df2 <- g$n - D_ENV - 1
   gif <- as.numeric(g$gif)[1]
   praw_of <- function(p) pf(qf(p, D_ENV, df2, lower.tail = FALSE) * gif,
                             D_ENV, df2, lower.tail = FALSE)

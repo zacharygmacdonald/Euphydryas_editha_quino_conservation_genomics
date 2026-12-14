@@ -51,11 +51,12 @@
 ###
 ### The offset. The construction of assisted_migration_source_combinations.R
 ### is reused: the same thinned pruned SNP set, the same standardization, PC1
-### to PC3 conditioning, the first four constrained axes weighted by each
-### model's own share of constrained variance, and the climate-only treatment
-### of EVI_median and heatload. Because the climate-only target replaces the
+### to PC3 conditioning, the constrained axes kept by the by-axis test in
+### genomic_offset_common.R, weighted by each model's own share of
+### constrained variance, and the climate-only treatment of EVI_median and
+### heatload. Because the climate-only target replaces the
 ### patch's held predictors with the source's own, their difference is zero, so
-###     offset(source) = || (z_source[climate] - z_patch[climate]) B[climate, 1:4] ||_W
+###     offset(source) = || (z_source[climate] - z_patch[climate]) B[climate, 1:NAX] ||_W
 ### which depends on the five climate columns alone and lets a combination be
 ### evaluated by averaging its members' climate deltas.
 ###
@@ -74,6 +75,7 @@ script_dir <- function() {
   if (length(a)) dirname(normalizePath(sub("^--file=", "", a[1]))) else getwd()
 }
 REPO        <- script_dir()
+source(file.path(REPO, "genomic_offset_common.R"))
 DATA_DIR    <- Sys.getenv("DATA_DIR", file.path(REPO, "data"))
 OUT_DIR     <- Sys.getenv("OUT_DIR",  file.path(REPO, "results"))
 METADATA    <- Sys.getenv("METADATA", file.path(DATA_DIR, "sample_metadata.csv"))
@@ -100,13 +102,14 @@ USE <- c(continentality="Normal_1991_2020_TD", temp_winter="Normal_1991_2020_Tav
 CMAP <- c(continentality="TD", temp_winter="Tave_wt", temp_summer="Tave_sm",
           precip_winter="PPT_wt", precip_summer="PPT_sm")
 HELD <- c("EVI_median","heatload"); CLIM <- setdiff(names(USE), HELD)
-NAX <- 4; MINCELL <- 3; N_PC <- 3; THIN_BP <- 6000
+MINCELL <- 3; N_PC <- 3; THIN_BP <- 6000
 MODS <- c("conditioned_PC1_3","unconditioned")
 TAG <- c(ssp245="SSP245", ssp370="SSP370", ssp585="SSP585")
 
 ### inputs, built as gea_rda_lfmm.R and assisted_migration_source_combinations.R build them
 
 gea <- readRDS(file.path(OUT_DIR, "GEA/quino_gea.rds"))
+NAX <- offset_axis_count(gea)
 present <- rast(PRESENT)[[USE]]; names(present) <- names(USE)
 build_future <- function(f) { pr <- rast(f); cl <- pr[[CMAP]]; names(cl) <- names(CMAP)
   c(cl, present[[HELD]])[[names(USE)]] }

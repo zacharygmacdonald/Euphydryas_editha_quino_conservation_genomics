@@ -21,10 +21,6 @@
 # stopping, if individuals from one locality differ in coordinates or
 # environment, since collapsing the environment to one row per locality is
 # lossless only when they do not.
-#
-# The circuitscape_node column of individual_locality.csv holds the value
-# PENDING and is not used: mlpe_landscape_models.R takes the Circuitscape
-# nodes from site_nodes.csv.
 
 import csv
 import os
@@ -78,13 +74,13 @@ def main():
     print(f"locality_environment.csv: {len(byloc)} localities, "
           f"localities with inconsistent values: {bad}")
 
-    ### individual to locality; the circuitscape_node column is not used
+    ### individual to locality
     with open(METADATA, newline="") as f:
         meta = {r["sample"].strip(): r for r in csv.DictReader(f)}
     with open(f"{OUT}/individual_locality.csv", "w", newline="") as f:
-        w = csv.writer(f); w.writerow(["sample", "location_ID", "circuitscape_node"])
+        w = csv.writer(f); w.writerow(["sample", "location_ID"])
         for s in ids:
-            w.writerow([s, meta[s]["location_ID"].strip(), "PENDING"])
+            w.writerow([s, meta[s]["location_ID"].strip()])
     print(f"individual_locality.csv: {n} individuals")
     print(f"\nWrote {OUT}")
 

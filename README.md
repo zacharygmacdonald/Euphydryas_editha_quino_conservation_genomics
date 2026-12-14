@@ -117,13 +117,11 @@ export SNP_PLINK=results/variants/quino_snps_filtered
 
 The elevations in `inputs/locality_elevations.tsv` are rounded to whole
 meters, to protect the locations of a federally endangered species. The
-paper's results were computed from the unrounded values. Run from the rounded
-file, one reported number differs in the third decimal: the partial
-correlation between elevation and genomic offset, holding climate change
-constant, is 0.635 rather than 0.636 in one of the three scenarios. Nothing
-else changes at the precision reported, and no locality crosses the 1,100 m
-line that defines the elevation groups. The file holds elevations only, with
-no coordinates and no locality names beyond the identifiers used throughout.
+paper's results were computed from the unrounded values, so results that use
+elevation can differ slightly in the last reported decimal. No locality
+crosses the 1,100 m line that defines the elevation groups. The file holds
+elevations only, with no coordinates and no locality names beyond the
+identifiers used throughout.
 
 ## Data not included
 
@@ -286,7 +284,7 @@ Dependencies that set this order:
 | `genetic_distance_metric_comparison.R` | R | 1 minus IBS, Euclidean distance on allele dosages, the proportion of shared alleles, and Rousset's a, compared pairwise by Mantel test with 9,999 permutations | thinned set, `$SNP_PLINK`, `$METADATA` | `$OUT_DIR/landscape/` |
 | `pixy_diversity_divergence.sh` | bash, pixy | pi, dXY, FST, and Tajima's D components per window, per chromosome and grouping | masked VCFs, `inputs/pop_*.txt` | `$OUT_DIR/pixy/` |
 | `pixy_genomewide_summaries.py` | Python | Genome-wide pi, dXY, and FST by summing components across windows rather than averaging window values, plus Watterson's theta per group | pixy windows | `$OUT_DIR/pixy/genome_wide/` |
-| `tajima_d_block_bootstrap.py` | Python | Nucleotide diversity and Tajima's D for the four groups with confidence intervals from a 1 Mb block bootstrap, and for Riverside Low at 13 individuals, from 20 subsamples | pixy windows | `$OUT_DIR/figure_data/` |
+| `tajima_d_block_bootstrap.py` | Python | Nucleotide diversity and Tajima's D for the four groups with confidence intervals from a 1 Mb block bootstrap, and for Riverside Low at 13 individuals, from 20 subsamples | pixy windows, `inputs/pop_*.txt` | `$OUT_DIR/figure_data/` |
 | `runs_of_homozygosity.sh` | bash, bcftools | Runs of homozygosity from genotype likelihoods, the runs the paper reports, over the whole autosomes and within each individual's callable intervals. `GT_ONLY=1` uses genotype calls only (`-G30`) and is the sensitivity analysis | `$VCF`, callable intervals | `$OUT_DIR/roh/` |
 | `runs_of_homozygosity_per_individual.py` | Python | Per-individual run counts, total run length, and F_ROH by length class, with permutation tests between groups | ROH calls, depth, heterozygosity, `$METADATA` | `$OUT_DIR/roh/` |
 | `runs_of_homozygosity_ages.py` | Python | The age in generations implied by each run-length class across a range of recombination rates, since no genetic map exists for this species, and the longest run observed | ROH calls | `$OUT_DIR/supplementary/` |
@@ -464,9 +462,8 @@ step.
 | Python | 3.6.8 | the scripts that do not need numpy |
 
 pixy 2.2.3 miscounts the `no_snps` column of its FST output, so the pixy script
-refuses to run on anything older than 2.2.4. It activates the conda
-environment named by `PIXY_ENV` (default `pixy`); set `PIXY_ENV=""` to use the
-pixy on `PATH`.
+refuses to run on anything older than 2.2.4. It uses the pixy on `PATH`, or
+activates the conda environment named by `PIXY_ENV` if that is set.
 
 Fixed parameters: mutation rate 2.9e-9 per base per generation, generation time
 1 year with 2 years as a sensitivity analysis, PSMC bin size 100 bp. These are in
