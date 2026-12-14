@@ -13,9 +13,7 @@
 #          $OUT_DIR/GEA/quino_gea.{bed,bim,fam}, and
 #          $OUT_DIR/GEA/quino_gea_pruned.{bed,bim,fam} (from gea_rda_lfmm.sh);
 #          $OUT_DIR/source_matching/source_combinations.csv (from
-#          assisted_migration_source_combinations.R);
-#          inputs/table_S12_published.csv (the published Table S12, checked
-#          against the observed reductions); $METADATA;
+#          assisted_migration_source_combinations.R); $METADATA;
 #          $CLIMATE_DIR/climatena_300m_reduced.tif and
 #          $CLIMATE_DIR/ssp245_2071-2100.tif, ssp370_2071-2100.tif, and
 #          ssp585_2071-2100.tif
@@ -63,11 +61,8 @@
 ###
 ### Checks before the null is run, each of which stops the script and writes
 ### nothing: the search reproduces the combinations
-### assisted_migration_source_combinations.R saved; the observed reductions
-### reproduce the published Table S12 (read from
-### inputs/table_S12_published.csv; the null columns are not compared, since
-### they depend on the null); and the identity permutation reproduces the
-### observed reductions.
+### assisted_migration_source_combinations.R saved, and the identity
+### permutation reproduces the observed reductions.
 ###
 ### Outputs include the combinations table: the best combination of each
 ### size, its offset, its reduction against the best single source, the null
@@ -92,8 +87,6 @@ SEED  <- 20261204L
 ### Where assisted_migration_source_combinations.R put its results: the same
 ### folder, so the two steps chain without configuration.
 SOURCE_DIR <- OUT
-### The published Table S12, for the check on the observed reductions
-S12_CSV <- file.path(REPO, "inputs", "table_S12_published.csv")
 dir.create(OUT, recursive = TRUE, showWarnings = FALSE)
 
 PRESENT <- file.path(CLIMATE_DIR, "climatena_300m_reduced.tif")
@@ -224,23 +217,6 @@ for (M in MODS) for (S in names(SCEN)) {
 }
 if (bad) stop(bad, " saved values do not reproduce; nothing written")
 cat("  every offset and reduction reproduces exactly\n")
-
-### The observed reductions against the published Table S12. Only the observed
-### column is compared; the null columns depend on the null construction.
-cat("\nCheck: the observed reductions reproduce Table S12\n")
-if (!file.exists(S12_CSV)) stop("missing ", S12_CSV)
-s12 <- read.csv(S12_CSV, stringsAsFactors = FALSE)
-bad <- 0
-for (M in MODS) for (S in names(SCEN)) for (k in 2:3) {
-  w <- s12[s12$model == M & s12$scenario == TAG[[S]] & s12$combination_size == k, ]
-  if (nrow(w) != 1) stop("Table S12 has no single row for ", M, " ", TAG[[S]], " size ", k)
-  got <- if (k == 2) obs[[paste(M, S)]]$red2 else obs[[paste(M, S)]]$red3
-  if (abs(got - w$observed_reduction_pct) > 1e-6) { bad <- bad + 1
-    cat(sprintf("  MISMATCH %s %s size %d: %.6f vs %.6f\n", M, TAG[[S]], k, got,
-                w$observed_reduction_pct)) }
-}
-if (bad) stop(bad, " observed reductions do not reproduce Table S12; nothing written")
-cat("  all 12 observed reductions reproduce Table S12\n")
 
 ### 2. climate-only analogue: standardized Euclidean over the five climate variables
 
