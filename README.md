@@ -430,10 +430,9 @@ CS_BUFFER_KM=20 julia circuitscape_pairwise_resistance.jl
 CS_BUFFER_KM=20 Rscript circuitscape_resistance.R matrices
 ```
 
-`mlpe_landscape_models.R` reads `buffer_20km/out/*_resistances_3columns.out`
-and `buffer_20km/surfaces/site_nodes.csv` under `$OUT_DIR/sdm/circuitscape/`
-directly (the 20 km buffer is set in the script), not the matrices of the last
-step.
+`mlpe_landscape_models.R` reads `buffer_<km>km/out/*_resistances_3columns.out`
+and `buffer_<km>km/surfaces/site_nodes.csv` under `$OUT_DIR/sdm/circuitscape/`
+directly (`CS_BUFFER_KM`, default 20), not the matrices of the last step.
 
 ## Software
 
